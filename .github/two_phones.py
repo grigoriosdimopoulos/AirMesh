@@ -31,7 +31,11 @@ class Phone:
         self.serial, self.name = serial, name
 
     def adb(self, *command, timeout=60):
-        return subprocess.run(["adb", "-s", self.serial, *command], capture_output=True, timeout=timeout)
+        try:
+            return subprocess.run(["adb", "-s", self.serial, *command], capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired as expired:
+            print(f"    {self.name} did not answer to {command} for {timeout} s", flush=True)
+            return subprocess.CompletedProcess(command, -1, expired.stdout or b"", expired.stderr or b"")
 
     def sh(self, command, timeout=60):
         return self.adb("shell", command, timeout=timeout).stdout.decode(errors="replace").strip()
@@ -170,6 +174,8 @@ def _():
         phone.sh("svc bluetooth enable")
         phone.sh("logcat -G 4M; logcat -c")
     time.sleep(10)
+    for phone in phones:
+        phone.picture("started")
     return ", ".join(f"Bluetooth of {phone.name}: {phone.sh('settings get global bluetooth_on')}" for phone in phones)
 
 
@@ -184,9 +190,9 @@ def _():
 @step("The first minute with the app", vital=True)
 def _():
     for phone in phones:
-        phone.sh(f"am start -W -n {PACKAGE}/.MainActivity")
+        print("   ", phone.name, " ".join(phone.sh(f"am start -W -n {PACKAGE}/.MainActivity").split()))
     for phone in phones:
-        phone.tap("Your name", seconds=60)
+        phone.tap("Your name", seconds=90)
         phone.type(phone.name)
         time.sleep(1)
         phone.picture("name")

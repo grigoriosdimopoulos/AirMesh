@@ -51,12 +51,16 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
 
   two-phones:
-    name: Two phones in one room
+    name: Two phones in one room (${{ matrix.flavour }})
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        flavour: [default, google_apis]
     env:
-      IMAGE: system-images;android-34;google_apis;x86_64
+      IMAGE: system-images;android-34;${{ matrix.flavour }};x86_64
       # The tools that create and start emulators do not agree on a place by themselves.
       ANDROID_AVD_HOME: /home/runner/avd
     steps:
@@ -86,10 +90,16 @@ jobs:
       - name: Switch them on
         run: |
           emulator -version | head -1
+          # There is no graphics card, so fewer frames leave more time for everything else.
           start() {
-            nohup emulator -avd "$1" -port "$2" -no-window -no-audio -no-boot-anim -no-snapshot \
-              -gpu swiftshader -memory 3072 -cores 2 -packet-streamer-endpoint default > "$1.log" 2>&1 &
+            nohup emulator -avd "$1" -port "$2" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
+              -gpu swiftshader -vsync-rate 20 -memory 3072 -cores 2 \
+              -packet-streamer-endpoint default > "$1.log" 2>&1 &
           }
+          nohup bash -c 'while sleep 5; do
+            echo "$(date +%T) load $(cut -d" " -f1 /proc/loadavg), $(free -m | awk "/Mem/ {print \$7}") MB free," \
+              "emulators $(ps -C qemu-system-x86 -o rss=,pcpu= | xargs)"
+          done' > vitals.log 2>&1 &
           start ariadne 5554
           sleep 15
           start nikos 5556
@@ -107,9 +117,11 @@ jobs:
         if: always()
         run: |
           tail -n 40 ariadne.log nikos.log
+          cat vitals.log
+          sudo dmesg | grep -i "oom\|killed\|segfault\|trap" | tail -n 20 || true
           find "${TMPDIR:-/tmp}" "$XDG_RUNTIME_DIR" -path "*netsim*" -name "*.log" 2> /dev/null | xargs -r tail -n 40
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pictures
+          name: pictures-${{ matrix.flavour }}
           path: pictures
