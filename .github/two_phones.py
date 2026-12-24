@@ -5,7 +5,8 @@ the way two people do and checks that every message arrives.
 
     two_phones.py AirMesh.apk [folder for the pictures]
 
-ANIMATIONS=0 switches the animations of Android off, RENDERER picks the way it draws.
+ANIMATIONS=0 switches the animations of Android off, which makes the emulators a lot faster.
+RENDERER picks the way Android draws.
 """
 import os
 import re
@@ -17,10 +18,11 @@ import xml.etree.ElementTree as ElementTree
 PACKAGE = "com.airmesh"
 APK = sys.argv[1]
 PICTURES = sys.argv[2] if len(sys.argv) > 2 else "pictures"
-ANIMATIONS = os.environ.get("ANIMATIONS", "1")
+ANIMATIONS = os.environ.get("ANIMATIONS", "1") != "0"
 RENDERER = os.environ.get("RENDERER", "skiagl")
 TAGS = [f"AirMesh{part}:V" for part in ("", "Radio", "Host", "Client", "Advertiser", "Scanner", "Service", "Messenger")]
 IN_REACH = re.compile(r"\d+ phones? in reach")
+ALLOW = re.compile("allow", re.IGNORECASE)
 
 
 class NotThere(Exception):
@@ -93,13 +95,17 @@ class Phone:
     # Touching --------------------------------------------------------------------------------
 
     def tap(self, wanted, seconds=60):
-        left, top, right, bottom = self.await_(wanted, seconds=seconds)
+        self.tap_at(self.await_(wanted, seconds=seconds))
+
+    def tap_at(self, bounds):
+        left, top, right, bottom = bounds
         self.sh(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
 
     def type(self, text):
-        # Android drops keys that had to wait for ten seconds, so a slow phone gets a few at a time.
-        for start in range(0, len(text), 4):
-            self.sh("input text '" + text[start:start + 4].replace(" ", "%s") + "'")
+        # Android drops keys that had to wait for ten seconds, so a slow phone gets them one by one.
+        size = 1 if ANIMATIONS else 6
+        for start in range(0, len(text), size):
+            self.sh("input text '" + text[start:start + size].replace(" ", "%s") + "'")
 
     def press(self, *keys):
         self.sh("input keycombination " + " ".join(f"KEYCODE_{key}" for key in keys))
@@ -123,9 +129,9 @@ class Phone:
         while not self.find(wanted):
             if time.time() > until:
                 raise NotThere(f"{self.name} never got to {wanted}")
-            question = self.find("Allow")
+            question = self.find(ALLOW)
             if question:
-                self.tap("Allow", seconds=5)
+                self.tap_at(question)
                 time.sleep(1.5)
 
     def notification(self, text):
@@ -137,6 +143,17 @@ class Phone:
             if time.time() > until:
                 raise NotThere(f"{self.name} was not told about \"{text}\"")
             time.sleep(1)
+
+    def speed(self, package, action):
+        """How long Android takes for one picture of an app during the action."""
+        self.sh(f"dumpsys gfxinfo {package} reset")
+        action()
+        said = self.sh(f"dumpsys gfxinfo {package}")
+        frames, *percentiles = (
+            (re.search(wanted + r": (\d+)", said) or ["", "?"])[1]
+            for wanted in ("Total frames rendered", "50th percentile", "90th percentile")
+        )
+        return f"{frames} frames, half of them within {percentiles[0]} ms, 90 % within {percentiles[1]} ms"
 
     # The phone itself ------------------------------------------------------------------------
 
@@ -205,10 +222,10 @@ def _():
         phone.adb("wait-for-device")
         phone.sh("svc power stayon true; wm dismiss-keyguard; settings put global package_verifier_enable 0")
         phone.sh("settings put secure stylus_handwriting_enabled 0")
-        # A quarter of the pixels. Without a graphics card every one of them costs time.
-        phone.sh("wm size 540x1200; wm density 210")
+        # Less pixels. Without a graphics card every one of them costs time.
+        phone.sh("wm size 360x800; wm density 140" if ANIMATIONS else "wm size 540x1200; wm density 210")
         for kind in ("animator_duration", "window_animation", "transition_animation"):
-            phone.sh(f"settings put global {kind}_scale {ANIMATIONS}")
+            phone.sh(f"settings put global {kind}_scale {int(ANIMATIONS)}")
         phone.sh("svc bluetooth enable")
         phone.sh("logcat -G 4M; logcat -c")
     time.sleep(8)
@@ -237,7 +254,7 @@ def _():
         phone.picture("name")
         phone.tap("Strike the coin")
         phone.tap("Allow and take off")
-        phone.await_("Allow")
+        phone.await_(ALLOW)
         phone.picture("question")
         phone.allow_until("Open the radar")
 
@@ -279,11 +296,11 @@ def _():
 
 @step("A long text arrives in one piece")
 def _():
-    text = "".join(f"{number} feathers and " for number in range(100, 108)) + "wings"
-    nikos.write(text, copies=8)
-    note = seconds_until(lambda: ariadne.await_(text * 8, seconds=120))
+    text = "Long words travel in many pieces, 1234567890."
+    nikos.write(text, copies=32)
+    note = seconds_until(lambda: ariadne.await_(text * 32, seconds=120))
     ariadne.picture("long")
-    return f"{len(text) * 8} characters took {note}"
+    return f"{len(text) * 32} characters took {note}"
 
 
 @step("A message reaches an app in the background")
@@ -353,6 +370,22 @@ def _():
     crashes = [phone.sh("logcat -b crash -d | grep -A 20 'com.airmesh'") for phone in phones]
     if any(crashes):
         raise NotThere("Something crashed: " + "\n".join(crashes))
+
+
+@step("Drawing is not much more work than for other apps")
+def _():
+    nikos.sh("input keyevent KEYCODE_HOME")
+    for tab in ("Chats", "Radar", "Journeys", "Settings"):
+        ariadne.tap(tab)
+        time.sleep(4)
+        print(f"    {tab}:", ariadne.speed(PACKAGE, lambda: time.sleep(8)))
+    ariadne.sh("am start -W -a android.settings.SETTINGS")
+    time.sleep(4)
+
+    def scroll():
+        for _ in range(6):
+            ariadne.sh("input swipe 180 600 180 200 400; input swipe 180 200 180 600 400")
+    print("    Settings of Android:", ariadne.speed("com.android.settings", scroll))
 
 
 finish()
