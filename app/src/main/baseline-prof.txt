@@ -1,0 +1,4 @@
+# Android compiles this ahead of time instead of finding out what is used often. The animations
+# are smooth from the beginning that way.
+HSPLcom/airmesh/**->**(**)**
+Lcom/airmesh/**;

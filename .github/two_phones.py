@@ -9,7 +9,7 @@ import time
 from phones import PACKAGE, NotThere, Phone, finish, first_minute, install, no_crash, phones, seconds_until, start, step
 
 IN_REACH = re.compile(r"\d+ phones? in reach")
-REPLY, SEND = (re.compile(label, re.IGNORECASE) for label in ("reply", "send"))
+REPLY = re.compile("reply", re.IGNORECASE)
 
 ariadne = Phone("emulator-5554", "Ariadne")
 nikos = Phone("emulator-5556", "Nikos")
@@ -82,7 +82,8 @@ def _():
     time.sleep(2)
     nikos.type("Not any more")
     nikos.picture("reply")
-    nikos.tap(SEND)
+    # There is a button, too. But as long as something moves next to it, nobody can tell where it is.
+    nikos.sh("input keyevent KEYCODE_ENTER")
     note = seconds_until(lambda: ariadne.await_("Not any more"))
     ariadne.await_("Read")
     nikos.sh("cmd statusbar collapse")
@@ -103,12 +104,32 @@ def _():
     return f"It arrived {note} after Bluetooth was back"
 
 
+# Bluetooth keeps the connection when only the app ends that accepted it. Which one of them that is
+# depends on their ids, so both have to go through this.
+
+
 @step("The app is killed and comes back by itself")
 def _():
     before = nikos.kill()
     ariadne.write("Written for a dead app")
-    note = seconds_until(lambda: nikos.await_notification("Written for a dead app", 180))
+    note = seconds_until(lambda: nikos.await_notification("Written for a dead app", 60))
     return f"Process {before} became {nikos.sh(f'pidof {PACKAGE}')}, the message took {note}"
+
+
+@step("The other app is killed as well")
+def _():
+    before = ariadne.kill()
+    time.sleep(2)
+    ariadne.sh(f"am start -W -n {PACKAGE}/.MainActivity")
+    after = ariadne.sh(f"pidof {PACKAGE}")
+    if before == after:
+        raise NotThere("The app was not killed")
+    ariadne.await_("Written for a dead app")
+    time.sleep(3)
+    ariadne.tap("Written for a dead app")
+    ariadne.write("Written after my own end")
+    note = seconds_until(lambda: nikos.await_notification("Written after my own end", 60))
+    return f"The message took {note}"
 
 
 @step("The phone restarts and nobody opens the app")

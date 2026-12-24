@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,7 +87,8 @@ private fun Float.within(range: ClosedFloatingPointRange<Float>) = stretch(range
 /**
  * Hermes arrives: a spark flies in and strikes, the staff grows out of it, the snakes climb, the
  * wings open and ΕΡΜΗΣ becomes AIRMESH. Then everything flies to its place on the screen below,
- * which starts to show at [onLanding]. A tap skips ahead.
+ * which starts to show at [onLanding] and takes the touches from then on. Before that a tap skips
+ * ahead.
  */
 @Composable
 fun Intro(firstTime: Boolean, landing: Landing, onLanding: () -> Unit, onEnd: () -> Unit) {
@@ -116,16 +118,16 @@ fun Intro(firstTime: Boolean, landing: Landing, onLanding: () -> Unit, onEnd: ()
         }
     }
 
-    Canvas(
-        Modifier.fillMaxSize().pointerInput(script) {
-            detectTapGestures {
-                if (time.value < script.land.start) scope.launch {
-                    time.snapTo(script.land.start)
-                    play()
-                }
+    val landed by remember { derivedStateOf { time.value >= script.land.start } }
+    val skipping = Modifier.pointerInput(script) {
+        detectTapGestures {
+            scope.launch {
+                time.snapTo(maxOf(time.value, script.land.start))
+                play()
             }
-        },
-    ) {
+        }
+    }
+    Canvas(Modifier.fillMaxSize().then(if (landed) Modifier else skipping)) {
         drawIntro(time.value, script, glyphs, sparks, landing)
     }
 }

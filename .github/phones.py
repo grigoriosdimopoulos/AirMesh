@@ -110,7 +110,9 @@ class Phone:
         self.tap_at(self.await_(wanted, seconds=seconds))
 
     def tap_at(self, bounds):
-        self.sh(f"input tap {middle(bounds)}")
+        complaint = self.sh(f"input tap {middle(bounds)} 2>&1")
+        if complaint:
+            print(f"    {self.name} could not be touched: {complaint}", flush=True)
 
     def hold(self, wanted):
         point = middle(self.await_(wanted))
@@ -201,6 +203,12 @@ class Phone:
     def log(self):
         return self.sh("logcat -d -v time " + " ".join(TAGS) + " AndroidRuntime:E *:S")
 
+    def touches(self):
+        """What Android did with the last touches, to find out why one of them had no effect."""
+        said = self.sh("dumpsys input")
+        lines = said[said.find("Input Dispatcher State"):].splitlines()
+        return "\n".join(f"      {line[:260]}" for line in lines[:110] if line.strip())
+
     def crash(self):
         return self.old_crash + self.sh(f"logcat -b crash -d | grep -A 20 '{PACKAGE}'")
 
@@ -230,6 +238,7 @@ def step(title, vital=False):
             print(f"    FAILED after {time.time() - begin:.1f} s: {error}", flush=True)
             for phone in phones:
                 phone.picture("failed")
+                print(f"    --- Touches of {phone.name}\n{phone.touches()}", flush=True)
             if vital:
                 finish()
     return run
@@ -283,7 +292,10 @@ def first_minute():
     for phone in phones:
         print("   ", phone.name, " ".join(phone.sh(f"am start -W -n {PACKAGE}/.MainActivity").split()))
     for phone in phones:
-        phone.tap("Your name", seconds=90)
+        phone.await_("Your name", seconds=90)
+        # During the intro a tap only skips ahead.
+        time.sleep(5)
+        phone.tap("Your name")
         phone.type(phone.name)
         phone.await_(phone.name, seconds=20)
         phone.picture("name")

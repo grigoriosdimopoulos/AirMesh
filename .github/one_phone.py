@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-One emulator with an Android so old that it comes without Bluetooth. Everything else has to work
+One emulator with an Android so old that its Bluetooth reaches nobody. Everything else has to work
 there as well: the first minute, writing, keeping what was written and running in the background.
 """
 import time
@@ -14,9 +14,9 @@ step("Installing", vital=True)(install)
 step("The first minute with the app", vital=True)(first_minute)
 
 
-@step("It says what is missing")
+@step("It says how the radio is doing")
 def _():
-    hermes.await_("This phone has no Bluetooth LE", "Bluetooth is off")
+    hermes.await_("This phone has no Bluetooth LE", "Bluetooth is off", "Looking for company")
     hermes.picture("chats")
 
 
