@@ -1,0 +1,450 @@
+package com.airmesh.mesh
+
+import kotlinx.coroutines.test.runTest
+import kotlin.math.abs
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private const val SECOND = 1_000L
+private const val MINUTE = 60 * SECOND
+private const val HOUR = 60 * MINUTE
+
+class MeshEngineTest {
+    private fun world(block: World.() -> Unit) = runTest {
+        World(this).apply {
+            block()
+            assertEquals(emptyList(), phones.flatMap { it.errors }.map { it.toString() })
+        }
+    }
+
+    @Test
+    fun `two phones side by side exchange messages at once`() = world {
+        val nikos = phone("Νίκος")
+        val maria = phone("Μαρία")
+        connect(nikos, maria)
+        pass(SECOND)
+        assertEquals(listOf("Μαρία"), nikos.reachable)
+        assertEquals(listOf("Νίκος"), maria.reachable)
+
+        val hello = nikos.write("Μαρία", "Γεια!", sealFor = maria)
+        val answer = maria.write("Νίκος", "Καλώς τον", sealFor = nikos)
+        pass(SECOND)
+        assertEquals("Γεια!", maria.inbox.single().text)
+        assertEquals("Καλώς τον", nikos.inbox.single().text)
+        assertTrue(maria.inbox.single().sealed)
+        assertTrue(nikos.has(ReceiptKind.DELIVERED, hello))
+        assertTrue(maria.has(ReceiptKind.DELIVERED, answer))
+        assertEquals(listOf(hello to "Μαρία"), nikos.handedOver)
+
+        maria.read(maria.inbox.single())
+        pass(SECOND)
+        assertTrue(nikos.has(ReceiptKind.READ, hello))
+        assertTrue(nikos.store.messages().isEmpty())
+    }
+
+    @Test
+    fun `a message hops over phones in between and the receipt comes back`() = world {
+        val line = listOf("A", "B", "C", "D", "E").map { phone(it) }
+        line.zipWithNext { a, b -> connect(a, b) }
+        pass(5 * SECOND)
+        assertEquals(listOf("B", "C", "D", "E"), line[0].reachable)
+        assertEquals(4, line[0].engine.peers.value.last().hops)
+
+        val id = line[0].write("E", "over four hops", sealFor = line[4])
+        pass(5 * SECOND)
+        assertEquals("over four hops", line[4].inbox.single().text)
+        assertEquals(listOf("B", "C", "D"), line[4].inbox.single().path)
+        assertTrue(line[0].has(ReceiptKind.DELIVERED, id))
+        assertEquals(listOf("B", "C", "D"), line[0].receipts.single().path)
+        assertEquals(listOf(0, 1, 1, 1, 0), line.map { it.carried })
+        assertTrue(line.subList(1, 4).all { it.inbox.isEmpty() })
+        assertTrue(line.all { it.store.messages().isEmpty() }, "carriers drop delivered messages")
+    }
+
+    @Test
+    fun `a phone carries a message to somebody the sender never meets`() = world {
+        val sender = phone("Sender", clockSkewMs = 5 * HOUR)
+        val courier = phone("Courier", clockSkewMs = -3 * HOUR)
+        val recipient = phone("Recipient")
+        val id = sender.write("recipient", "see you at eight")
+        pass(HOUR)
+        connect(sender, courier)
+        pass(5 * SECOND)
+        part(sender, courier)
+        assertEquals(listOf(id to "Courier"), sender.handedOver)
+        pass(2 * HOUR)
+        connect(courier, recipient)
+        pass(5 * SECOND)
+        part(courier, recipient)
+
+        val message = recipient.inbox.single()
+        assertEquals("see you at eight", message.text)
+        assertFalse(message.sealed)
+        assertEquals(listOf("Courier"), message.path)
+        val writtenAgo = 1_700_000_000_000 + 3 * HOUR + 10 * SECOND - message.writtenAt
+        assertTrue(abs(writtenAgo - 3 * HOUR) < 20 * SECOND, "wrong clocks do not matter, was $writtenAgo ms ago")
+
+        assertFalse(sender.has(ReceiptKind.DELIVERED, id))
+        pass(HOUR)
+        connect(courier, sender)
+        pass(5 * SECOND)
+        assertTrue(sender.has(ReceiptKind.DELIVERED, id))
+        assertEquals(listOf("Courier"), sender.receipts.single().path)
+        assertTrue(courier.store.messages().isEmpty())
+    }
+
+    @Test
+    fun `keys travel ahead so that strangers can write encrypted`() = world {
+        val anna = phone("Anna")
+        val courier = phone("Courier")
+        val zoe = phone("Zoe")
+        connect(zoe, courier)
+        pass(5 * SECOND)
+        part(zoe, courier)
+        pass(3 * HOUR)
+        connect(courier, anna)
+        pass(5 * SECOND)
+        assertEquals(PublicKeyBytes(zoe.identity.publicKey), anna.known["Zoe"]?.key)
+        assertEquals(listOf("Courier"), anna.reachable, "Zoe is known but not around")
+    }
+
+    @Test
+    fun `an open message is sealed as soon as the key is known`() = world {
+        val anna = phone("Anna")
+        val zoe = phone("Zoe")
+        val courier = phone("Courier")
+        val id = anna.write("Zoe", "hi")
+        pass(SECOND)
+        anna.rewrite(id, "Zoe", "hi", sealFor = zoe)
+        pass(SECOND)
+        assertTrue((anna.store.messages().single().body as Body.Message).sealed)
+        connect(anna, courier)
+        pass(SECOND)
+        connect(courier, zoe)
+        pass(SECOND)
+        assertTrue(zoe.inbox.single().sealed)
+        assertTrue(anna.has(ReceiptKind.DELIVERED, id))
+    }
+
+    @Test
+    fun `long texts get through the smallest packets`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        connect(a, b, chunk = 20, latencyMs = 5)
+        pass(5 * SECOND)
+        val text = "Μῆνιν ἄειδε θεὰ ".repeat(250)
+        val id = a.write("B", text, sealFor = b)
+        pass(30 * SECOND)
+        assertEquals(text, b.inbox.single().text)
+        assertTrue(a.has(ReceiptKind.DELIVERED, id))
+    }
+
+    @Test
+    fun `a connection that breaks halfway loses nothing`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val texts = List(6) { "message $it " + "x".repeat(200) }
+        texts.forEach { a.write("B", it, sealFor = b); pass(SECOND) }
+        var attempts = 0
+        while (b.inbox.size < texts.size || a.receipts.size < texts.size) {
+            connect(a, b, chunk = 100, breakAfter = 900 + 611 * attempts)
+            pass(20 * SECOND)
+            part(a, b)
+            assertTrue(++attempts < 20, "gave up with ${b.inbox.size} messages")
+        }
+        assertEquals(texts, b.inbox.sortedBy { it.writtenAt }.map { it.text })
+        assertTrue(attempts > 2, "the test should have broken a few connections")
+    }
+
+    @Test
+    fun `both phones connecting at once end up with one connection`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        connect(a, b)
+        connect(b, a)
+        pass(5 * SECOND)
+        assertTrue(connected(a, b))
+        val id = a.write("B", "once", sealFor = b)
+        pass(5 * SECOND)
+        assertEquals(1, b.inbox.size)
+        assertEquals(0, b.copies)
+        assertTrue(a.has(ReceiptKind.DELIVERED, id))
+        assertEquals(listOf("B"), a.reachable)
+    }
+
+    @Test
+    fun `a phone that comes back replaces its dead connection`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        connect(a, b)
+        pass(SECOND)
+        connect(a, b)
+        pass(5 * SECOND)
+        a.write("B", "still there?", sealFor = b)
+        pass(5 * SECOND)
+        assertEquals("still there?", b.inbox.single().text)
+    }
+
+    @Test
+    fun `a message for a phone with a closed route is passed to the others`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val c = phone("C")
+        connect(a, b, breakAfter = 1_200)
+        connect(a, c)
+        connect(c, b)
+        pass(2 * SECOND)
+        val id = a.write("B", "x".repeat(900), sealFor = b)
+        pass(MINUTE)
+        assertEquals(1, b.inbox.size)
+        assertTrue(a.has(ReceiptKind.DELIVERED, id))
+    }
+
+    @Test
+    fun `everybody drops a message once it has arrived`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val others = List(4) { phone("other$it") }
+        others.forEach { connect(a, it) }
+        pass(SECOND)
+        val id = a.write("B", "hello", sealFor = b)
+        pass(SECOND)
+        assertTrue(others.all { it.store.messages().size == 1 })
+        connect(others[2], b)
+        pass(5 * SECOND)
+        assertTrue(a.has(ReceiptKind.DELIVERED, id))
+        assertTrue(others.all { it.store.messages().isEmpty() })
+        others.filter { it !== others[2] }.forEach { connect(it, b) }
+        pass(5 * MINUTE)
+        assertEquals(1, b.inbox.size)
+    }
+
+    @Test
+    fun `packets stop after ten hops`() = world {
+        val line = List(14) { phone("p$it") }
+        line.zipWithNext { a, b -> connect(a, b) }
+        pass(MINUTE)
+        line[0].write("p10", "ten", sealFor = line[10])
+        line[0].write("p12", "twelve", sealFor = line[12])
+        pass(MINUTE)
+        assertEquals(1, line[10].inbox.size)
+        assertEquals(0, line[12].inbox.size)
+        assertEquals(0, line[11].carried)
+    }
+
+    @Test
+    fun `nobody but the recipient can confirm a message`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val liar = phone("B")
+        val courier = phone("Courier")
+        connect(a, courier)
+        connect(courier, liar)
+        pass(SECOND)
+        val id = a.write("B", "secret", sealFor = b)
+        pass(SECOND)
+        val forged = PacketFactory(liar.identity)
+            .receipt("B", ReceiptKind.DELIVERED, listOf(id), a.identity.node, emptyList(), 0)
+        liar.plant(forged)
+        pass(3 * MINUTE)
+        assertFalse(a.has(ReceiptKind.DELIVERED, id))
+        assertEquals(1, a.store.messages().size)
+        assertEquals(1, courier.store.messages().size)
+        connect(courier, b)
+        pass(5 * SECOND)
+        assertEquals("secret", b.inbox.single().text)
+        assertTrue(a.has(ReceiptKind.DELIVERED, id))
+    }
+
+    @Test
+    fun `a receipt signed with the wrong key is refused by carriers and sender`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val liar = phone("Liar")
+        val courier = phone("Courier")
+        connect(a, courier)
+        connect(courier, liar)
+        connect(a, liar)
+        pass(SECOND)
+        val id = a.write("B", "secret", sealFor = b)
+        pass(SECOND)
+        val real = PacketFactory(b.identity).receipt("B", ReceiptKind.DELIVERED, listOf(id), a.identity.node, emptyList(), 0)
+        val body = real.body as Body.Receipt
+        val forged = Body.Receipt(
+            body.kind, body.messageIds, body.toNode, body.recipientKey, body.path,
+            signature = liar.identity.sign(byteArrayOf(1)),
+        )
+        liar.plant(Packet(real.id, real.origin, real.originName, real.createdAt, forged))
+        pass(3 * MINUTE)
+        assertTrue(a.receipts.isEmpty())
+        assertEquals(1, a.store.messages().size)
+        assertEquals(1, courier.store.messages().size)
+    }
+
+    @Test
+    fun `nobody can announce or write in the name of another phone`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val liar = phone("Liar")
+        connect(a, liar)
+        pass(SECOND)
+        val announce = PacketFactory(b.identity).announce("B", 5)
+        val fakeName = Packet(announce.id, announce.origin, "Hacked", announce.createdAt, announce.body)
+        liar.plant(fakeName)
+        val message = PacketFactory(liar.identity)
+            .message("B", OutgoingMessage(java.util.UUID.randomUUID(), "A", a.identity.publicKey, "I am B", 5))
+        liar.plant(Packet(message.id, b.identity.node, "B", message.createdAt, message.body))
+        pass(3 * MINUTE)
+        assertNull(a.known["Hacked"])
+        assertTrue(a.inbox.isEmpty())
+    }
+
+    @Test
+    fun `phones that leave are no longer shown`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val c = phone("C")
+        connect(a, b)
+        connect(b, c)
+        pass(5 * SECOND)
+        assertEquals(listOf("B", "C"), a.reachable)
+        part(b, c)
+        pass(4 * MINUTE)
+        assertEquals(listOf("B"), a.reachable)
+        part(a, b)
+        pass(SECOND)
+        assertEquals(emptyList(), a.reachable)
+        connect(a, b)
+        pass(SECOND)
+        assertEquals(listOf("B"), a.reachable)
+    }
+
+    @Test
+    fun `a new name reaches everybody`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val c = phone("C")
+        connect(a, b)
+        connect(b, c)
+        pass(5 * SECOND)
+        c.engine.rename("Ερμής")
+        pass(5 * SECOND)
+        assertEquals(listOf("B", "Ερμής"), a.reachable)
+        assertEquals(c.identity.node, a.known["Ερμής"]?.node)
+    }
+
+    @Test
+    fun `everything survives a restart`() = world {
+        val store = MemoryStore()
+        val identity = Identity.generate()
+        val a = phone("A", store = store, identity = identity)
+        val b = phone("B")
+        val courier = phone("Courier")
+        connect(b, courier)
+        pass(SECOND)
+        part(b, courier)
+        connect(a, courier)
+        pass(SECOND)
+        partAll()
+        val id = a.write("B", "written before the restart", sealFor = b)
+        pass(SECOND)
+        a.switchOff()
+        pass(HOUR)
+
+        val restarted = phone("A", store = store, identity = identity)
+        restarted.sent[id] = b.identity.node
+        connect(restarted, b)
+        pass(5 * SECOND)
+        assertEquals("written before the restart", b.inbox.single().text)
+        assertTrue(restarted.has(ReceiptKind.DELIVERED, id))
+    }
+
+    @Test
+    fun `typing shows only next to each other and ends when the phone leaves`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        connect(a, b)
+        pass(SECOND)
+        a.engine.typing(b.identity.node, true)
+        pass(SECOND)
+        assertEquals(a.identity.node, b.typingFrom)
+        a.engine.typing(b.identity.node, false)
+        pass(SECOND)
+        assertNull(b.typingFrom)
+        a.engine.typing(b.identity.node, true)
+        pass(SECOND)
+        part(a, b)
+        pass(SECOND)
+        assertNull(b.typingFrom)
+    }
+
+    @Test
+    fun `a cancelled message is not sent`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val id = a.write("B", "never mind", sealFor = b)
+        pass(SECOND)
+        a.cancel(id)
+        pass(SECOND)
+        connect(a, b)
+        pass(5 * SECOND)
+        assertTrue(b.inbox.isEmpty())
+    }
+
+    @Test
+    fun `a silent connection is given up`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        connect(a, b)
+        pass(SECOND)
+        b.switchOff()
+        pass(5 * MINUTE)
+        assertEquals(emptyList(), a.reachable)
+        assertFalse(connected(a, b))
+    }
+
+    @Test
+    fun `random meetings deliver everything exactly once`() {
+        repeat(8) { seed ->
+            world {
+                val random = Random(seed)
+                val people = List(9) { phone("P$it", clockSkewMs = random.nextLong(-6 * HOUR, 6 * HOUR)) }
+                val expected = mutableMapOf<World.Phone, MutableList<String>>()
+                repeat(60) { round ->
+                    val (a, b) = people.shuffled(random)
+                    if (connected(a, b)) part(a, b)
+                    else connect(
+                        a, b,
+                        chunk = listOf(20, 180, 509).random(random),
+                        breakAfter = if (random.nextInt(4) == 0) random.nextInt(200, 6_000) else Int.MAX_VALUE,
+                    )
+                    if (round % 2 == 0) {
+                        val (from, to) = people.shuffled(random)
+                        val text = "$round: $from to $to"
+                        from.write(to.name, text, sealFor = to.takeIf { random.nextBoolean() })
+                        expected.getOrPut(to) { mutableListOf() } += text
+                    }
+                    pass(random.nextLong(200, 90 * SECOND))
+                }
+                partAll()
+                pass(SECOND)
+                people.zipWithNext { a, b -> connect(a, b) }
+                pass(5 * MINUTE)
+                people.forEach { person ->
+                    val received = person.inbox.map { it.text }.sorted()
+                    assertEquals(expected[person].orEmpty().sorted(), received, "seed $seed, inbox of $person")
+                    person.sent.keys.forEach { id ->
+                        assertNotNull(person.receipts.firstOrNull { id in it.messageIds }, "seed $seed, receipt for $person")
+                    }
+                }
+                val leftovers = people.flatMap { it.store.messages() }
+                assertEquals(emptyList(), leftovers, "seed $seed: delivered messages still carried")
+            }
+        }
+    }
+}

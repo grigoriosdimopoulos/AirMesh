@@ -14,4 +14,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "AirMesh"
+include(":mesh-core")
 include(":app")
