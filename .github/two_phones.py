@@ -4,6 +4,8 @@ Two emulators share a room, with Bluetooth between them. This installs AirMesh o
 the way two people do and checks that every message arrives.
 
     two_phones.py AirMesh.apk [folder for the pictures]
+
+ANIMATIONS=0 switches the animations of Android off, RENDERER picks the way it draws.
 """
 import os
 import re
@@ -15,6 +17,8 @@ import xml.etree.ElementTree as ElementTree
 PACKAGE = "com.airmesh"
 APK = sys.argv[1]
 PICTURES = sys.argv[2] if len(sys.argv) > 2 else "pictures"
+ANIMATIONS = os.environ.get("ANIMATIONS", "1")
+RENDERER = os.environ.get("RENDERER", "skiagl")
 TAGS = [f"AirMesh{part}:V" for part in ("", "Radio", "Host", "Client", "Advertiser", "Scanner", "Service", "Messenger")]
 IN_REACH = re.compile(r"\d+ phones? in reach")
 
@@ -48,8 +52,13 @@ class Phone:
         end = raw.rfind("</hierarchy>")
         if end < 0:
             return []
+        try:
+            nodes = ElementTree.fromstring(raw[raw.index("<"):end + len("</hierarchy>")]).iter("node")
+        except ElementTree.ParseError as error:
+            print(f"    {self.name} shows something unreadable: {error}", flush=True)
+            return []
         found = []
-        for node in ElementTree.fromstring(raw[raw.index("<"):end + len("</hierarchy>")]).iter("node"):
+        for node in nodes:
             bounds = [int(number) for number in re.findall(r"-?\d+", node.get("bounds"))]
             for label in (node.get("text"), node.get("content-desc")):
                 if label:
@@ -64,7 +73,7 @@ class Phone:
         ]
         return matches[-1] if matches else None
 
-    def await_(self, *wanted, seconds=30):
+    def await_(self, *wanted, seconds=60):
         until = time.time() + seconds
         while True:
             for one in wanted:
@@ -83,7 +92,7 @@ class Phone:
 
     # Touching --------------------------------------------------------------------------------
 
-    def tap(self, wanted, seconds=30):
+    def tap(self, wanted, seconds=60):
         left, top, right, bottom = self.await_(wanted, seconds=seconds)
         self.sh(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
 
@@ -95,6 +104,17 @@ class Phone:
         time.sleep(1)
         self.type(text)
         self.tap("Send")
+
+    def allow_until(self, wanted, seconds=90):
+        """Android asks more than once, depending on its version."""
+        until = time.time() + seconds
+        while not self.find(wanted):
+            if time.time() > until:
+                raise NotThere(f"{self.name} never got to {wanted}")
+            question = self.find("Allow")
+            if question:
+                self.tap("Allow", seconds=5)
+                time.sleep(1.5)
 
     def notification(self, text):
         return text in self.sh("dumpsys notification --noredact")
@@ -166,15 +186,21 @@ os.makedirs(PICTURES, exist_ok=True)
 def _():
     for phone in phones:
         phone.await_boot()
+        phone.adb("root")
+    time.sleep(4)
     for phone in phones:
+        phone.adb("wait-for-device")
         phone.sh("svc power stayon true; wm dismiss-keyguard; settings put global package_verifier_enable 0")
         phone.sh("settings put secure stylus_handwriting_enabled 0")
         # A quarter of the pixels. Without a graphics card every one of them costs time.
         phone.sh("wm size 540x1200; wm density 210")
+        for kind in ("animator_duration", "window_animation", "transition_animation"):
+            phone.sh(f"settings put global {kind}_scale {ANIMATIONS}")
         phone.sh("svc bluetooth enable")
         phone.sh("logcat -G 4M; logcat -c")
-    time.sleep(10)
+    time.sleep(8)
     for phone in phones:
+        phone.sh(f"setprop debug.hwui.renderer {RENDERER}")
         phone.picture("started")
     return ", ".join(f"Bluetooth of {phone.name}: {phone.sh('settings get global bluetooth_on')}" for phone in phones)
 
@@ -200,10 +226,7 @@ def _():
         phone.tap("Allow and take off")
         phone.await_("Allow")
         phone.picture("question")
-        phone.tap("Allow")
-        time.sleep(1.5)
-        phone.tap("Allow")
-        phone.await_("Open the radar")
+        phone.allow_until("Open the radar")
 
 
 @step("They find each other")
@@ -278,8 +301,6 @@ def _():
 
 @step("The app is killed and comes back by itself")
 def _():
-    nikos.adb("root")
-    time.sleep(4)
     before = nikos.sh(f"pidof {PACKAGE}")
     nikos.sh(f"kill -9 {before}")
     ariadne.write("Written for a dead app")
