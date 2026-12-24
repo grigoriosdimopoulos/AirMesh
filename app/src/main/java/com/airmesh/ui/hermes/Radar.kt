@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -18,10 +19,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -41,8 +45,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import com.airmesh.ui.theme.Palette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -66,15 +71,16 @@ data class RadarPeer(
 class RadarPulse(val id: String, val inbound: Boolean)
 
 /** Where a coin is on its orbit. Everything springs to its new place when people come and go. */
-private class Orbit(angle: Float, distance: Float) {
+private class Orbit(angle: Float, peer: RadarPeer) {
     val angle = Animatable(angle)
-    val distance = Animatable(distance)
+    val distance = Animatable(peer.distance)
     val presence = Animatable(0f)
-    var peer: RadarPeer? = null
+    var peer by mutableStateOf(peer)
 
-    fun position(center: Offset, radius: Float, seconds: Float): Offset {
+    /** The middle of the coin and its name together. [edge] is how far this may get from the centre. */
+    fun position(center: Offset, radius: Float, edge: Float, seconds: Float): Offset {
         val turn = angle.value + seconds * 0.035f
-        val reach = radius * mix(0.38f, 0.86f, distance.value) * mix(1.25f, 1f, presence.value)
+        val reach = mix(radius * 0.44f, edge, distance.value) * mix(1.25f, 1f, presence.value)
         return center + Offset(cos(turn) * reach, sin(turn) * reach)
     }
 }
@@ -109,25 +115,33 @@ fun Radar(
     BoxWithConstraints(modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
         val radius = with(LocalDensity.current) { maxWidth.toPx() / 2 }
         val center = Offset(radius, radius)
+        // The names are in the list as well. With many people around there is no room for them here.
+        val named = orbits.size <= 9
+        val coin = if (named) 48.dp else 38.dp
+        val edge = with(LocalDensity.current) { radius * 0.92f - (coin / 2 + if (named) 9.dp else 2.dp).toPx() }
+        val place: (Orbit) -> Offset = { it.position(center, radius, edge, seconds.floatValue) }
         RadarDial(seconds, searching)
         Canvas(Modifier.fillMaxSize()) {
             val time = seconds.floatValue
-            val places = orbits.mapValues { (_, orbit) -> orbit.position(center, radius, time) }
+            val lift = Offset(0f, if (named) NameHeight.toPx() / 2 else 0f)
+            val places = orbits.mapValues { (_, orbit) -> place(orbit) - lift }
             orbits.forEach { (id, orbit) ->
-                val peer = orbit.peer ?: return@forEach
-                val from = peer.via?.let(places::get) ?: center
-                drawThread(from, places.getValue(id), peer.halo, orbit.presence.value, time)
+                val from = orbit.peer.via?.let(places::get) ?: center
+                drawThread(from, places.getValue(id), orbit.peer.halo, orbit.presence.value, time)
             }
-            for (one in active) places[one.pulse.id]?.let { place ->
+            for (one in active) {
                 val progress = (time - one.start) / PULSE_SECONDS
-                if (progress in 0f..1f) drawPulse(center, place, progress, one.pulse.inbound)
+                val end = places[one.pulse.id]
+                if (end == null || progress !in 0f..1f) continue
+                val relay = orbits[one.pulse.id]?.peer?.via?.let(places::get)
+                val stops = if (relay == null) listOf(center, end) else listOf(center, relay, end)
+                drawPulse(if (one.pulse.inbound) stops.asReversed() else stops, progress)
             }
         }
-        middle()
+        Box(Modifier.fillMaxSize(0.245f)) { middle() }
         orbits.forEach { (id, orbit) ->
             key(id) {
-                val peer = orbit.peer
-                if (peer != null) RadarCoin(peer, orbit, center, radius, seconds, searching) { onPeer(peer) }
+                RadarCoin(orbit, coin, named, { place(orbit) - center }, seconds, searching) { onPeer(orbit.peer) }
             }
         }
     }
@@ -138,7 +152,7 @@ private fun CoroutineScope.arrange(peers: List<RadarPeer>, orbits: MutableMap<St
     val sorted = peers.sortedBy { it.id.hashCode() }
     sorted.forEachIndexed { index, peer ->
         val wanted = index * TURN / sorted.size - TURN * 0.2f
-        val orbit = orbits.getOrPut(peer.id) { Orbit(wanted, peer.distance) }
+        val orbit = orbits.getOrPut(peer.id) { Orbit(wanted, peer) }
         orbit.peer = peer
         // The short way around.
         val turns = ((orbit.angle.value - wanted) / TURN).roundToInt()
@@ -157,19 +171,14 @@ private fun CoroutineScope.arrange(peers: List<RadarPeer>, orbits: MutableMap<St
 
 @Composable
 private fun RadarCoin(
-    peer: RadarPeer, orbit: Orbit, center: Offset, radius: Float, seconds: FloatState, searching: Boolean,
+    orbit: Orbit, coin: Dp, named: Boolean, place: () -> Offset, seconds: FloatState, searching: Boolean,
     onClick: () -> Unit,
 ) {
-    val width = 84.dp
-    val coin = 48.dp
+    val peer = orbit.peer
     Column(
         Modifier
-            .width(width)
-            .offset {
-                val place = orbit.position(center, radius, seconds.floatValue)
-                // The box aligns its children to the middle, the coin itself should be there.
-                IntOffset((place.x - center.x).roundToInt(), (place.y - center.y + 10.dp.toPx()).roundToInt())
-            }
+            .width(84.dp)
+            .offset { place().round() }
             .graphicsLayer {
                 val presence = orbit.presence.value
                 val lit = if (searching) sweepLight(orbit, seconds.floatValue) else 0f
@@ -183,8 +192,9 @@ private fun RadarCoin(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Coin(peer.name, size = coin, halo = peer.halo)
-        Text(
+        if (named) Text(
             peer.name,
+            Modifier.height(NameHeight),
             style = MaterialTheme.typography.labelMedium,
             color = if (peer.halo == Halo.NONE) Palette.Dust else Palette.Ivory,
             maxLines = 1,
@@ -194,6 +204,7 @@ private fun RadarCoin(
     }
 }
 
+private val NameHeight = 18.dp
 private const val SWEEP_SPEED = 0.95f
 private const val PULSE_SECONDS = 1.1f
 
@@ -290,18 +301,22 @@ private fun bend(from: Offset, to: Offset, time: Float): Offset {
     return (from + to) / 2f + Offset(-along.y, along.x) * sway
 }
 
-private fun DrawScope.drawPulse(center: Offset, place: Offset, progress: Float, inbound: Boolean) {
+/** A winged spark that flies from the first of the [stops] to the last one. */
+private fun DrawScope.drawPulse(stops: List<Offset>, progress: Float) {
+    val legs = stops.size - 1
+    fun at(t: Float): Offset {
+        val leg = (t * legs).toInt().coerceIn(0, legs - 1)
+        val (from, to) = stops[leg] to stops[leg + 1]
+        return curve(from, bend(from, to, 0f), to, t * legs - leg)
+    }
     val t = easeInOut(progress)
-    val from = if (inbound) place else center
-    val to = if (inbound) center else place
-    val bend = bend(from, to, 0f)
     for (index in 12 downTo 0) {
         val share = 1 - index / 12f
-        val at = t - index * 0.022f
-        if (at < 0) continue
-        drawCircle(goldTone(0.4f + 0.6f * share), (0.8f + 3.4f * share).dp.toPx(), curve(from, bend, to, at), alpha = share)
+        val behind = t - index * 0.022f
+        if (behind < 0) continue
+        drawCircle(goldTone(0.4f + 0.6f * share), (0.8f + 3.4f * share).dp.toPx(), at(behind), alpha = share)
     }
-    val head = curve(from, bend, to, t)
+    val head = at(t)
     drawWing(head, 17.dp.toPx(), 1f, beat = progress * 30f, beatSize = 1.8f)
     drawWing(head, 17.dp.toPx(), 1f, beat = progress * 30f, beatSize = 1.8f, mirrored = true)
 }

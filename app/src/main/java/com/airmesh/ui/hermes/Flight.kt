@@ -3,6 +3,7 @@ package com.airmesh.ui.hermes
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -25,7 +26,9 @@ fun Modifier.winged(progress: () -> Float, fromX: Dp, fromY: Dp, dust: List<Spar
         val scale = 1 - 0.22f * left
         scaleX = scale
         scaleY = scale
-        alpha = (at * 4).coerceAtMost(1f)
+        // A layer of its own would cut off the wings, which reach beyond the message.
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+        alpha = (at * 5).coerceAtMost(1f)
     }.drawBehind {
         val at = progress()
         if (at >= 1f) return@drawBehind

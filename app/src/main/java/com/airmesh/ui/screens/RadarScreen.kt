@@ -82,7 +82,7 @@ fun RadarScreen(
                 pulses = pulses,
                 onPeer = { peer -> state.neighbours.firstOrNull { it.id == peer.id }?.let(onOpen) },
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp).widthIn(max = 460.dp).fillMaxWidth(),
-            ) { LivingEmblem(beats, Modifier.size(92.dp)) }
+            ) { LivingEmblem(beats, Modifier.fillMaxSize()) }
         }
         if (state.neighbours.isEmpty() && state.searching) item("empty") {
             Text(

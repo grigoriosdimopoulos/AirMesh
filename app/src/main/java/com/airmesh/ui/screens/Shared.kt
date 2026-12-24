@@ -41,6 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -63,6 +65,7 @@ import kotlin.math.sin
 @OptIn(ExperimentalSharedTransitionApi::class)
 val LocalSharedScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
 val LocalScreenScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
+val LocalStageScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
 
 /** Lets an element fly from its place on one screen to the one with the same [key] on the next. */
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -72,6 +75,21 @@ fun Modifier.travels(key: String): Modifier {
     val screen = LocalScreenScope.current ?: return this
     return with(shared) {
         sharedElement(rememberSharedContentState(key), screen, boundsTransform = { _, _ -> spring(0.82f, 320f) })
+    }
+}
+
+/** Lets the emblem and the name fly along when the welcome makes room for the app. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.changesStage(key: String): Modifier {
+    val shared = LocalSharedScope.current ?: return this
+    val stage = LocalStageScope.current ?: return this
+    return with(shared) {
+        sharedBounds(
+            rememberSharedContentState(key), stage,
+            boundsTransform = { _, _ -> tween(820, easing = Glide) },
+            resizeMode = SharedTransitionScope.ResizeMode.ScaleToBounds(),
+        )
     }
 }
 
@@ -133,12 +151,16 @@ fun ObstacleBanner(obstacle: Obstacle?, onFix: (Obstacle) -> Unit, modifier: Mod
                 Obstacle.LOCATION_OFF -> Icons.LocationOff
                 else -> Icons.Alert
             }
+            // On small screens and with large letters the button gets a line of its own.
+            val roomy = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale > 340
+            val button = @Composable { if (texts.button != null) QuietButton(stringResource(texts.button), { onFix(shown) }) }
             Icon(icon, null, Modifier.size(24.dp), tint = Palette.Terracotta)
             Column(Modifier.weight(1f)) {
                 Text(stringResource(texts.title), style = MaterialTheme.typography.titleSmall, color = Palette.Ivory)
                 Text(stringResource(texts.text), style = MaterialTheme.typography.bodySmall, color = Palette.Sand)
+                if (!roomy) Box(Modifier.padding(top = 8.dp)) { button() }
             }
-            if (texts.button != null) QuietButton(stringResource(texts.button), { onFix(shown) })
+            if (roomy) button()
         }
     }
 }
@@ -155,6 +177,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
             Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.Sand)
             Row(
                 Modifier.fillMaxWidth().padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
             ) {
                 QuietButton(stringResource(R.string.cancel), onDismiss)

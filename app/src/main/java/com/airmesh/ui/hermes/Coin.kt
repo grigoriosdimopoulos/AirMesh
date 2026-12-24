@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.TextLayoutResult
@@ -53,7 +54,7 @@ fun Coin(
 ) {
     val tilt = LocalTilt.current
     val measurer = rememberTextMeasurer()
-    val letter = remember(name) { name.trim().take(1).uppercase().ifEmpty { "?" } }
+    val letter = remember(name) { initialOf(name).ifEmpty { "?" } }
     val seconds = rememberSeconds(halo == Halo.LINKED)
     Spacer(
         modifier.size(size).drawWithCache {
@@ -145,8 +146,12 @@ fun DrawScope.drawCoin(center: Offset, radius: Float, metal: Metal, tilt: Offset
 fun DrawScope.drawStruck(text: TextLayoutResult, center: Offset, metal: Metal) {
     val at = center - Offset(text.size.width / 2f, text.size.height / 2f)
     val depth = text.size.height * 0.014f + 0.5f
-    drawText(text, metal.light, at + Offset(depth, depth * 1.3f), alpha = 0.8f)
-    drawText(text, metal.shade, at)
+    // The text remembers how it was drawn the last time, so the style has to be named every time.
+    drawText(text, metal.light, at + Offset(depth, depth * 1.3f), alpha = 0.8f, drawStyle = Fill)
+    drawText(text, metal.shade, at, drawStyle = Fill)
+    // The thin lines of the typeface are lost on small coins, so they are cut a little wider there.
+    val wider = 0.95.dp.toPx() - text.size.height * 0.02f
+    if (wider > 0f) drawText(text, metal.shade, at, drawStyle = Stroke(wider))
 }
 
 /** Letters that follow the rim of a coin, evenly spread over [arc] radians around [middle]. */

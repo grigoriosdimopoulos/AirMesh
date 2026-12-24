@@ -7,7 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -34,13 +36,14 @@ fun Medal(level: Int, progress: Float, modifier: Modifier = Modifier) {
         val radius = size.minDimension * 0.43f
         val middle = Offset(size.width / 2, size.height * 0.49f)
         val lit = progress * LEAVES * grown.value
+        drawStems(middle, radius, progress, grown.value)
         for (index in 0 until LEAVES) {
             // The light starts at the ribbon and wanders up on both sides.
             val gold = (lit - index).coerceIn(0f, 1f)
             val shine = 0.5f + 0.5f * sin(time * 1.6f - index * 0.55f)
             drawLeaves(middle, radius, index, gold, shine, grown.value)
         }
-        drawRibbon(middle + Offset(0f, radius))
+        drawBand(middle + Offset(0f, radius))
         val side = radius * 1.36f
         val glint = time % 6f - 1.5f
         withTransform({
@@ -64,12 +67,28 @@ fun Medal(level: Int, progress: Float, modifier: Modifier = Modifier) {
 
 private const val LEAVES = 12
 
+/** In degrees from the lowest point of the wreath. */
+private const val FIRST_LEAF = 10f
+private const val LAST_LEAF = 152f
+
+/** Two branches that cross at the bottom, gold as far as their leaves are. */
+private fun DrawScope.drawStems(middle: Offset, radius: Float, gold: Float, grown: Float) {
+    val box = Offset(middle.x - radius, middle.y - radius) to Size(2 * radius, 2 * radius)
+    val stroke = Stroke(radius * 0.028f, cap = StrokeCap.Round)
+    val length = (LAST_LEAF + 8f) * grown
+    for (side in intArrayOf(-1, 1)) {
+        val from = 90f + side * 9f
+        drawArc(Palette.Hairline, from, -side * length, false, box.first, box.second, style = stroke)
+        // The cut ends below the band are always gold.
+        drawArc(LeafEdge, from, -side * (18f + (length - 18f).coerceAtLeast(0f) * gold), false, box.first, box.second, style = stroke)
+    }
+}
+
 private fun DrawScope.drawLeaves(
     middle: Offset, radius: Float, index: Int, gold: Float, shine: Float, grown: Float,
 ) {
     val share = (index + 0.5f) / LEAVES
-    // From the bottom, 90 degrees, to just beside the top.
-    val turn = mix(12f, 152f, share)
+    val turn = mix(FIRST_LEAF, LAST_LEAF, share)
     val length = radius * mix(0.30f, 0.20f, share) * easeOut(grown.stretch(share * 0.5f, 0.5f + share * 0.5f))
     if (length <= 0f) return
     for (side in intArrayOf(-1, 1)) {
@@ -94,18 +113,19 @@ private fun DrawScope.drawLeaves(
     }
 }
 
-private fun DrawScope.drawRibbon(at: Offset) {
+/** The band that holds the two branches together. */
+private fun DrawScope.drawBand(at: Offset) {
     val unit = 1.dp.toPx()
-    for (side in intArrayOf(-1, 1)) {
-        val end = Path().apply {
-            moveTo(at.x, at.y)
-            quadraticTo(at.x + side * 9 * unit, at.y + 3 * unit, at.x + side * 12 * unit, at.y + 13 * unit)
-        }
-        drawPath(end, Palette.GoldDeep, style = Stroke(3.2f * unit, cap = StrokeCap.Round))
-        drawPath(end, Palette.GoldLight, alpha = 0.6f, style = Stroke(unit, cap = StrokeCap.Round))
+    val size = Size(9 * unit, 13 * unit)
+    val corner = at - Offset(size.width / 2, size.height / 2)
+    val metal = Brush.horizontalGradient(
+        listOf(Palette.GoldDeep, Palette.Glint, Palette.Gold, Palette.GoldShade), corner.x, corner.x + size.width,
+    )
+    drawRoundRect(metal, corner, size, CornerRadius(2.5f * unit))
+    for (line in 1..2) {
+        val y = corner.y + size.height * line / 3
+        drawLine(Palette.GoldShade, Offset(corner.x, y), Offset(corner.x + size.width, y), 0.8f * unit, alpha = 0.8f)
     }
-    drawCircle(goldTone(0.6f), 4.2f * unit, at)
-    drawCircle(goldTone(1f), 1.6f * unit, at - Offset(unit, unit))
 }
 
 private val Leaf = Path().apply {
@@ -114,6 +134,8 @@ private val Leaf = Path().apply {
     cubicTo(0.7f, 0.24f, 0.25f, 0.26f, 0f, 0f)
     close()
 }
+
+private val LeafEdge = goldTone(0.36f)
 
 private val LeafGold = Brush.linearGradient(
     listOf(Palette.GoldDeep, Palette.Gold, Palette.GoldLight), Offset(0f, 0.25f), Offset(0.8f, -0.25f),

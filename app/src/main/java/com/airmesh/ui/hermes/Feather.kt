@@ -64,11 +64,11 @@ fun WritingFeather(modifier: Modifier = Modifier) {
             for (step in 1..steps) point(written * step / steps).let { lineTo(it.x, it.y) }
         }
         drawPath(line, Palette.Gold, fade, Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
-        val tip = point(written)
+        val tip = point(written) - Offset(0f, 6.dp.toPx() * at.stretch(0.8f, 1f))
+        val scale = 0.29.dp.toPx()
         withTransform({
-            translate(tip.x, tip.y - 6.dp.toPx() * at.stretch(0.8f, 1f))
+            translate(tip.x, tip.y)
             rotate(-52f + sin(written * 26f) * 7f, Offset.Zero)
-            val scale = 0.29.dp.toPx()
             scale(scale, scale, Offset.Zero)
             translate(48f, -5f)
         }) { drawFeather(barbs = 6, alpha = fade) }
@@ -80,7 +80,7 @@ private fun DrawScope.drawFeather(barbs: Int, alpha: Float = 1f) {
     drawPath(Vane, VaneFill, alpha)
     for (index in 0 until barbs) {
         val x = -22f + index * 60f / barbs
-        val edge = halfWidth(x)
+        val edge = halfWidth(x + 6.5f)
         drawLine(Palette.GoldShade, Offset(x, 0f), Offset(x + 6.5f, -edge), 0.5f, alpha = 0.45f * alpha)
         drawLine(Palette.GoldShade, Offset(x, 0f), Offset(x + 6.5f, edge), 0.5f, alpha = 0.45f * alpha)
     }

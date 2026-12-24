@@ -2,6 +2,7 @@ package com.airmesh.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -30,7 +31,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airmesh.bluetooth.Obstacle
-import com.airmesh.ui.hermes.Glide
 import com.airmesh.ui.hermes.Landing
 import com.airmesh.ui.model.AppViewModel
 import com.airmesh.ui.model.ChatsViewModel
@@ -41,17 +41,20 @@ import com.airmesh.ui.rememberRepairs
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+/** As long as the pages move they swallow every tap, so this must not take long to come to a rest. */
+private val Turn = tween<Float>(420, easing = CubicBezierEasing(0.25f, 0.85f, 0.3f, 1f))
+
 /** The four tabs, one swipe apart. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MainScreen(app: AppViewModel, landing: Landing, arrival: Arrival, onOpenChat: (Long) -> Unit) {
+fun MainScreen(app: AppViewModel, landing: Landing, arrival: Arrival, onOpenChat: (id: Long, name: String) -> Unit) {
     val pages = rememberPagerState { Tab.entries.size }
     val scope = rememberCoroutineScope()
     val repairs = rememberRepairs(app::refresh)
     val chats: ChatsViewModel = hiltViewModel()
     val chatsState by chats.state.collectAsStateWithLifecycle()
     fun show(tab: Tab) {
-        scope.launch { pages.animateScrollToPage(tab.ordinal, animationSpec = tween(560, easing = Glide)) }
+        scope.launch { pages.animateScrollToPage(tab.ordinal, animationSpec = Turn) }
     }
 
     BackHandler(pages.currentPage != Tab.CHATS.ordinal) { show(Tab.CHATS) }
@@ -75,7 +78,7 @@ fun MainScreen(app: AppViewModel, landing: Landing, arrival: Arrival, onOpenChat
                     when (Tab.entries[page]) {
                         Tab.CHATS -> ChatsScreen(
                             chatsState, landing, arrival, app.beats, padding,
-                            onOpen = onOpenChat,
+                            onOpen = { onOpenChat(it.id, it.name) },
                             onDelete = app::deleteChat,
                             onRadar = { show(Tab.RADAR) },
                             onFix = repairs.fix,
@@ -109,14 +112,14 @@ fun MainScreen(app: AppViewModel, landing: Landing, arrival: Arrival, onOpenChat
 
 @Composable
 private fun RadarPage(
-    app: AppViewModel, padding: PaddingValues, onFix: (Obstacle) -> Unit, onOpenChat: (Long) -> Unit,
+    app: AppViewModel, padding: PaddingValues, onFix: (Obstacle) -> Unit, onOpenChat: (id: Long, name: String) -> Unit,
 ) {
     val model: RadarViewModel = hiltViewModel()
     val state by model.state.collectAsStateWithLifecycle()
     RadarScreen(
         state, model.pulses, app.beats, padding,
-        onOpen = { app.chatWith(it, onOpenChat) },
-        onOpenName = { app.chatNamed(it, onOpenChat) },
+        onOpen = { neighbour -> app.chatWith(neighbour) { onOpenChat(it, neighbour.name) } },
+        onOpenName = { name -> app.chatNamed(name) { onOpenChat(it, name.trim()) } },
         onFix = onFix,
     )
 }

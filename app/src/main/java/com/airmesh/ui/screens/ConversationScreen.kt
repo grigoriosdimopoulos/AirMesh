@@ -39,9 +39,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,19 +64,24 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.airmesh.R
 import com.airmesh.bluetooth.Obstacle
 import com.airmesh.ui.hermes.Coin
@@ -93,6 +100,7 @@ import com.airmesh.ui.hermes.WaitingFeather
 import com.airmesh.ui.hermes.WritingFeather
 import com.airmesh.ui.hermes.goldFrame
 import com.airmesh.ui.hermes.sparks
+import com.airmesh.ui.hermes.stretch
 import com.airmesh.ui.hermes.sweepBrush
 import com.airmesh.ui.hermes.winged
 import com.airmesh.ui.model.Bubble
@@ -101,6 +109,7 @@ import com.airmesh.ui.model.Presence
 import com.airmesh.ui.rememberClock
 import com.airmesh.ui.theme.Palette
 import kotlinx.coroutines.launch
+import kotlin.math.ceil
 
 class ConversationActions(
     val onBack: () -> Unit,
@@ -123,8 +132,8 @@ fun ConversationScreen(chatId: Long, state: ConversationState, input: String, ac
         TwinBanner(state, actions.onSamePerson)
         Box(Modifier.weight(1f)) {
             GoldDust(Modifier.fillMaxSize(), grains = 14)
-            if (state.loaded && state.bubbles.isEmpty()) EmptyConversation(state, Modifier.align(Alignment.Center))
             Messages(state) { selected = it }
+            if (state.loaded && state.bubbles.isEmpty()) EmptyConversation(state, Modifier.align(Alignment.Center))
         }
         InputBar(input, actions)
     }
@@ -166,7 +175,11 @@ private fun Header(chatId: Long, state: ConversationState, onBack: () -> Unit, o
                     overflow = TextOverflow.Ellipsis,
                 )
                 AnimatedContent(
-                    if (state.typing) stringResource(R.string.presence_typing) else presenceText(state.presence),
+                    when {
+                        !state.loaded -> ""
+                        state.typing -> stringResource(R.string.presence_typing)
+                        else -> presenceText(state.presence)
+                    },
                     transitionSpec = {
                         (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut())
                     },
@@ -182,12 +195,14 @@ private fun Header(chatId: Long, state: ConversationState, onBack: () -> Unit, o
                 }
             }
         }
-        Icon(
-            if (state.seal != null) Icons.Lock else Icons.LockOpen,
-            null,
-            Modifier.size(20.dp),
-            tint = if (state.seal != null) Palette.Gold else Palette.Dust,
-        )
+        if (state.loaded) {
+            Icon(
+                if (state.seal != null) Icons.Lock else Icons.LockOpen,
+                null,
+                Modifier.size(20.dp),
+                tint = if (state.seal != null) Palette.Gold else Palette.Dust,
+            )
+        }
     }
 }
 
@@ -344,15 +359,19 @@ private fun MessageRow(entry: Entry.Message, flies: Boolean, onClick: () -> Unit
     LaunchedEffect(Unit) {
         if (flight.value < 1f) flight.animateTo(1f, tween(if (calm) 220 else 760, easing = LinearEasing))
     }
+    val flying by remember { derivedStateOf { flight.value < 1f } }
     val dust = remember { if (flies && !calm) sparks(16, bubble.id.hashCode()) else emptyList() }
+    // The time is written down once the message has landed.
+    val landed = Modifier.graphicsLayer { alpha = flight.value.stretch(0.72f, 1f) }
     val shape = bubbleShape(bubble.outgoing, entry.first, entry.last)
     Row(
-        modifier.fillMaxWidth().padding(top = if (entry.first) 9.dp else 2.dp),
+        // Passes in front of the messages it flies over.
+        modifier.zIndex(if (flying) 1f else 0f).fillMaxWidth().padding(top = if (entry.first) 9.dp else 2.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp, if (bubble.outgoing) Alignment.End else Alignment.Start),
     ) {
         if (bubble.outgoing) {
-            Column(Modifier.widthIn(min = 44.dp).padding(bottom = 3.dp), horizontalAlignment = Alignment.End) {
+            Column(landed.widthIn(min = 44.dp).padding(bottom = 3.dp), horizontalAlignment = Alignment.End) {
                 if (entry.last) Time(clock(bubble.at))
                 DeliveryMark(bubble.step, stepText(bubble.step), height = 13.dp)
             }
@@ -362,7 +381,7 @@ private fun MessageRow(entry: Entry.Message, flies: Boolean, onClick: () -> Unit
             bubble.outgoing -> Modifier.winged({ flight.value }, 46.dp, 92.dp, dust)
             else -> Modifier.winged({ flight.value }, (-150).dp, (-240).dp, dust)
         }
-        Text(
+        SnugText(
             bubble.text,
             Modifier
                 .weight(1f, fill = false)
@@ -383,9 +402,34 @@ private fun MessageRow(entry: Entry.Message, flies: Boolean, onClick: () -> Unit
         )
         if (!bubble.outgoing) {
             // Keeps the bubbles from growing over the whole width.
-            Box(Modifier.widthIn(min = 44.dp).padding(bottom = 3.dp)) { if (entry.last) Time(clock(bubble.at)) }
+            Box(landed.widthIn(min = 44.dp).padding(bottom = 3.dp)) { if (entry.last) Time(clock(bubble.at)) }
         }
     }
+}
+
+/** Text with line breaks normally takes the whole width it can get. This one ends where its longest line ends. */
+@Composable
+private fun SnugText(text: String, modifier: Modifier, style: TextStyle, color: Color) {
+    // Not a state, because it is written while measuring and read right after.
+    val result = remember { arrayOfNulls<TextLayoutResult>(1) }
+    Text(
+        text,
+        modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            val lines = result[0]?.takeIf { it.lineCount > 1 }
+            if (lines == null) {
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            } else {
+                val left = (0 until lines.lineCount).minOf(lines::getLineLeft).toInt()
+                val right = ceil((0 until lines.lineCount).maxOf(lines::getLineRight)).toInt()
+                val width = (right - left).coerceIn(constraints.minWidth, placeable.width)
+                layout(width, placeable.height) { placeable.place(-left, 0) }
+            }
+        },
+        style = style,
+        color = color,
+        onTextLayout = { result[0] = it },
+    )
 }
 
 @Composable
@@ -463,7 +507,7 @@ private fun TypingBubble(modifier: Modifier) {
 @Composable
 private fun EmptyConversation(state: ConversationState, modifier: Modifier) {
     Column(
-        modifier.padding(horizontal = 40.dp),
+        modifier.verticalScroll(rememberScrollState()).padding(horizontal = 40.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

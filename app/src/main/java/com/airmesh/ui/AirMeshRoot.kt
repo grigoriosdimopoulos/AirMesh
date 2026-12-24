@@ -1,6 +1,8 @@
 package com.airmesh.ui
 
-import androidx.compose.animation.Crossfade
+import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
@@ -9,7 +11,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +53,7 @@ import com.airmesh.ui.screens.ConversationActions
 import com.airmesh.ui.screens.ConversationScreen
 import com.airmesh.ui.screens.LocalScreenScope
 import com.airmesh.ui.screens.LocalSharedScope
+import com.airmesh.ui.screens.LocalStageScope
 import com.airmesh.ui.screens.MainScreen
 import com.airmesh.ui.screens.WelcomeScreen
 import com.airmesh.ui.theme.HermesTheme
@@ -78,6 +84,7 @@ private fun Senses(settings: UserSettings, content: @Composable () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun Stage(settings: UserSettings, app: AppViewModel, chatToOpen: Long?, onChatOpened: () -> Unit) {
     val landing = remember { Landing() }
@@ -85,8 +92,14 @@ private fun Stage(settings: UserSettings, app: AppViewModel, chatToOpen: Long?, 
     // Whoever taps a notification wants to read the message right away.
     var arrival by rememberSaveable { mutableStateOf(if (chatToOpen == null) Arrival.WAITING else Arrival.LANDED) }
 
-    Crossfade(settings.name != null, animationSpec = tween(700), label = "stage") { introduced ->
-        if (introduced) Screens(app, landing, arrival, chatToOpen, onChatOpened) else Welcome(app, landing, arrival)
+    SharedTransitionLayout(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalSharedScope provides this) {
+            AnimatedContent(settings.name != null, transitionSpec = { Rise }, label = "stage") { introduced ->
+                CompositionLocalProvider(LocalStageScope provides this) {
+                    if (introduced) Screens(app, landing, arrival, chatToOpen, onChatOpened) else Welcome(app, landing, arrival)
+                }
+            }
+        }
     }
     if (arrival != Arrival.LANDED) {
         Intro(
@@ -97,6 +110,11 @@ private fun Stage(settings: UserSettings, app: AppViewModel, chatToOpen: Long?, 
         )
     }
 }
+
+/** The view follows the coin that took off: what was there sinks, what is above comes down. */
+private val Rise: ContentTransform
+    get() = (slideInVertically(tween(820, easing = Glide)) { -it / 4 } + fadeIn(tween(420, 200))) togetherWith
+        (slideOutVertically(tween(620, easing = Glide)) { it / 3 } + fadeOut(tween(240)))
 
 @Composable
 private fun Welcome(app: AppViewModel, landing: Landing, arrival: Arrival) {
@@ -117,13 +135,13 @@ private fun Welcome(app: AppViewModel, landing: Landing, arrival: Arrival) {
 private const val MAIN = "main"
 private const val CHAT = "chat"
 
-private fun NavHostController.openChat(id: Long) = navigate("$CHAT/$id") {
+/** The [name] is only there to show the right coin while the chat is still being read. */
+private fun NavHostController.openChat(id: Long, name: String = "") = navigate("$CHAT/$id?name=${Uri.encode(name)}") {
     // One chat at a time, so that "back" always leads to the list.
     popUpTo(MAIN)
     launchSingleTop = true
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun Screens(app: AppViewModel, landing: Landing, arrival: Arrival, chatToOpen: Long?, onChatOpened: () -> Unit) {
     val navigation = rememberNavController()
@@ -132,24 +150,23 @@ private fun Screens(app: AppViewModel, landing: Landing, arrival: Arrival, chatT
         navigation.openChat(chatToOpen)
         onChatOpened()
     }
-    SharedTransitionLayout {
-        CompositionLocalProvider(LocalSharedScope provides this) {
-            NavHost(navigation, startDestination = MAIN, Modifier.fillMaxSize()) {
-                composable(MAIN, exitTransition = { StepBack }, popEnterTransition = { ComeForward }) {
-                    CompositionLocalProvider(LocalScreenScope provides this) {
-                        MainScreen(app, landing, arrival, onOpenChat = navigation::openChat)
-                    }
-                }
-                composable(
-                    "$CHAT/{${ConversationViewModel.ARG_CHAT}}",
-                    arguments = listOf(navArgument(ConversationViewModel.ARG_CHAT) { type = NavType.LongType }),
-                    enterTransition = { SlideIn },
-                    popExitTransition = { SlideOut },
-                ) {
-                    CompositionLocalProvider(LocalScreenScope provides this) {
-                        Conversation(onBack = { navigation.popBackStack(MAIN, inclusive = false) })
-                    }
-                }
+    NavHost(navigation, startDestination = MAIN, Modifier.fillMaxSize()) {
+        composable(MAIN, exitTransition = { StepBack }, popEnterTransition = { ComeForward }) {
+            CompositionLocalProvider(LocalScreenScope provides this) {
+                MainScreen(app, landing, arrival, onOpenChat = { id, name -> navigation.openChat(id, name) })
+            }
+        }
+        composable(
+            "$CHAT/{${ConversationViewModel.ARG_CHAT}}?name={${ConversationViewModel.ARG_NAME}}",
+            arguments = listOf(
+                navArgument(ConversationViewModel.ARG_CHAT) { type = NavType.LongType },
+                navArgument(ConversationViewModel.ARG_NAME) { defaultValue = "" },
+            ),
+            enterTransition = { SlideIn },
+            popExitTransition = { SlideOut },
+        ) {
+            CompositionLocalProvider(LocalScreenScope provides this) {
+                Conversation(onBack = { navigation.popBackStack(MAIN, inclusive = false) })
             }
         }
     }

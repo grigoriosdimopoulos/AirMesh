@@ -76,11 +76,11 @@
 
     <!-- Journey of a message -->
     <string name="journey_title">Το ταξίδι</string>
-    <string name="journey_written">Γράφτηκε %1$s</string>
+    <string name="journey_written">Γράφτηκε</string>
     <string name="journey_waiting">Περιμένει σε αυτό το κινητό μέχρι να πλησιάσει κάποιος</string>
     <string name="journey_travelling">Στον δρόμο, το κουβαλάνε άλλα κινητά</string>
-    <string name="journey_delivered">Έφτασε %1$s</string>
-    <string name="journey_read">Διαβάστηκε %1$s</string>
+    <string name="journey_delivered">Έφτασε</string>
+    <string name="journey_read">Διαβάστηκε</string>
     <string name="journey_direct">Πέταξε κατευθείαν από κινητό σε κινητό</string>
     <plurals name="journey_carried">
         <item quantity="one">Το κουβάλησε %1$d κινητό</item>

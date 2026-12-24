@@ -12,14 +12,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.airmesh.ui.theme.Palette
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -74,11 +78,12 @@ fun DrawScope.drawCaduceus(pose: CaduceusPose, glow: Float = 0f) {
         val glinting = pose.glint in 0f..1f
         if (glinting) drawIntoCanvas { it.saveLayer(Bounds, Paint()) }
         val detailed = scale * BOX > DETAIL_FROM
-        Snakes.draw(this, pose.snakes, front = false, detailed)
+        Snakes.draw(this, pose.snakes, Snakes.Part.BEHIND_ROD, detailed)
         drawRod(pose.rod)
-        Snakes.draw(this, pose.snakes, front = true, detailed)
+        Snakes.draw(this, pose.snakes, Snakes.Part.BEFORE_ROD, detailed)
         drawWing(pose, detailed)
         scale(-1f, 1f, Offset.Zero) { drawWing(pose, detailed) }
+        Snakes.draw(this, pose.snakes, Snakes.Part.OVER_WINGS, detailed)
         drawOrb(pose.rod)
         if (glinting) {
             val x = -BOX + pose.glint * 2 * BOX
@@ -283,12 +288,18 @@ private fun overshoot(t: Float): Float {
 
 /**
  * Two bodies that wind around the rod like a double helix. Seen from the front, each turn passes
- * once before and once behind it, so every body is cut where it is furthest to the side and the
- * pieces are drawn in two rounds.
+ * once before and once behind it, so every body is cut where it is furthest to the side.
  */
 private object Snakes {
+    enum class Part { BEHIND_ROD, BEFORE_ROD, OVER_WINGS }
+
+    private class Layer(val path: Path, val fill: Brush, val alpha: Float = 1f, val style: DrawStyle = Fill)
+
     private const val SAMPLES = 200
     private const val TURN = 4.78f * PI.toFloat()
+
+    /** From here on the body belongs to the neck and lies over the wings. */
+    private const val NECK = (4.5f / 4.78f * SAMPLES).toInt()
     private val light = Offset(-0.62f, -0.78f)
 
     private val middle = Array(SAMPLES + 1) { point(it / SAMPLES.toFloat()) }
@@ -303,42 +314,72 @@ private object Snakes {
         1f + 4.7f * u.pow(0.6f) - 1.1f * ((u - 0.86f) / 0.14f).coerceIn(0f, 1f)
     }
 
-    private fun point(u: Float): Offset {
-        val reach = 5f + 33f * u.pow(0.95f)
-        return Offset(reach * sin(u * TURN), 224f - 140f * u.pow(0.93f))
-    }
+    /** Fully grown snakes do not change any more, so they are put together only once. */
+    private val grownUp = arrayOfNulls<List<Layer>>(Part.entries.size * 2)
 
-    fun draw(scope: DrawScope, progress: Float, front: Boolean, detailed: Boolean) {
+    private fun reach(u: Float) = 5f + 33f * u.pow(0.95f)
+
+    private fun point(u: Float) = Offset(reach(u) * sin(u * TURN), 224f - 140f * u.pow(0.93f))
+
+    fun draw(scope: DrawScope, progress: Float, part: Part, detailed: Boolean) {
         if (progress <= 0f) return
-        val end = (progress * SAMPLES).roundToInt().coerceIn(2, SAMPLES)
-        val grown = (progress * 2.2f).coerceAtMost(1f)
-        for (side in Sides) {
-            var from = 0
-            while (from < end) {
-                val isFront = isFront(from, side)
-                var to = from
-                while (to < end && isFront(to, side) == isFront) to++
-                if (isFront == front) scope.drawBody(from, to, side, front, detailed, grown)
-                from = to
-            }
-            if (isFront(end - 1, side) == front) scope.drawHead(end, side, grown)
+        val layers = if (progress < 1f) {
+            layers(progress, part, detailed)
+        } else {
+            val slot = part.ordinal * 2 + if (detailed) 1 else 0
+            grownUp[slot] ?: layers(1f, part, detailed).also { grownUp[slot] = it }
+        }
+        for (layer in layers) scope.drawPath(layer.path, layer.fill, layer.alpha, layer.style)
+        if (part == Part.OVER_WINGS) {
+            for (side in Sides) scope.drawHead(end(progress), side, grown(progress))
         }
     }
 
-    private fun isFront(index: Int, side: Float) = cos(index / SAMPLES.toFloat() * TURN) * side < 0
+    private fun end(progress: Float) = (progress * SAMPLES).roundToInt().coerceIn(2, SAMPLES)
 
-    private fun DrawScope.drawBody(from: Int, to: Int, side: Float, front: Boolean, detailed: Boolean, grown: Float) {
+    private fun grown(progress: Float) = (progress * 2.2f).coerceAtMost(1f)
+
+    private fun partOf(index: Int, side: Float) = when {
+        index >= NECK -> Part.OVER_WINGS
+        cos(index / SAMPLES.toFloat() * TURN) * side < 0 -> Part.BEFORE_ROD
+        else -> Part.BEHIND_ROD
+    }
+
+    private fun layers(progress: Float, wanted: Part, detailed: Boolean): List<Layer> = buildList {
+        val end = end(progress)
+        for (side in Sides) {
+            var from = 0
+            while (from < end) {
+                val part = partOf(from, side)
+                var to = from
+                while (to < end && partOf(to, side) == part) to++
+                if (part == wanted) addBody(from, to, side, part != Part.BEHIND_ROD, detailed, grown(progress))
+                from = to
+            }
+        }
+    }
+
+    private fun MutableList<Layer>.addBody(from: Int, to: Int, side: Float, front: Boolean, detailed: Boolean, grown: Float) {
         // One sample more on each side, so that no gap opens between two pieces.
         val a = (from - 1).coerceAtLeast(0)
         val b = to.coerceAtMost(SAMPLES)
+        val reach = reach((a + b) / 2f / SAMPLES)
+
+        /** The front is lit. Where it bends around the rod it gets as dark as the back. */
+        fun shade(back: Color, lit: Color): Brush = if (!front) SolidColor(back) else Brush.horizontalGradient(
+            0f to back, 0.2f to lit, 0.8f to lit, 1f to back, startX = -reach, endX = reach,
+        )
         fun strip(share: Float, shift: Float) = strip(a, b, side, share * grown, shift * grown)
-        drawPath(strip(1.16f, 0f), SnakeEdge)
-        drawPath(strip(1f, 0f), if (front) Palette.GoldDeep else Palette.GoldShade)
-        drawPath(strip(0.74f, 0.2f), if (front) Palette.Gold else Palette.GoldDeep)
-        drawPath(strip(0.36f, 0.42f), if (front) Palette.GoldLight else Palette.Gold)
+        add(Layer(strip(1.16f, 0f), SolidColor(SnakeEdge)))
+        add(Layer(strip(1f, 0f), shade(Palette.GoldShade, Palette.GoldDeep)))
+        add(Layer(strip(0.74f, 0.2f), shade(Palette.GoldDeep, Palette.Gold)))
+        add(Layer(strip(0.36f, 0.42f), shade(Palette.Gold, Palette.GoldLight)))
         if (detailed && front) {
-            drawPath(strip(0.12f, 0.5f), Palette.Glint)
-            for (index in (a / 4 + 1) * 4..b step 4) drawScale(index, side, grown)
+            add(Layer(strip(0.12f, 0.5f), shade(Palette.Gold, Palette.Glint)))
+            for (index in (a / 4 + 1) * 4..b step 4) {
+                val visible = ((1 - abs(middle[index].x) / reach) * 5).coerceIn(0f, 1f)
+                if (visible > 0f) add(Layer(scale(index, side, grown), ScaleInk, 0.42f * visible, ScaleStroke))
+            }
         }
     }
 
@@ -359,19 +400,14 @@ private object Snakes {
         return Offset(at.x * side, at.y)
     }
 
-    private fun DrawScope.drawScale(index: Int, side: Float, grown: Float) {
+    private fun scale(index: Int, side: Float, grown: Float): Path {
         val a = edge(index, side, 0.86f * grown, 0f, 1f)
         val b = edge(index, side, 0.86f * grown, 0f, -1f)
         val ahead = edge((index + 2).coerceAtMost(SAMPLES), side, 0f, 0f, 0f)
-        drawPath(
-            Path().apply {
-                moveTo(a.x, a.y)
-                quadraticTo(ahead.x, ahead.y, b.x, b.y)
-            },
-            Palette.GoldShade,
-            alpha = 0.42f,
-            style = Stroke(0.6f),
-        )
+        return Path().apply {
+            moveTo(a.x, a.y)
+            quadraticTo(ahead.x, ahead.y, b.x, b.y)
+        }
     }
 
     private fun DrawScope.drawHead(index: Int, side: Float, grown: Float) {
@@ -421,5 +457,7 @@ private object Snakes {
         lineTo(22.6f, -0.4f)
     }
     private val SnakeEdge = Color(0xFF2B1C08)
+    private val ScaleInk = SolidColor(Palette.GoldShade)
+    private val ScaleStroke = Stroke(0.6f)
     private val Sides = floatArrayOf(1f, -1f)
 }

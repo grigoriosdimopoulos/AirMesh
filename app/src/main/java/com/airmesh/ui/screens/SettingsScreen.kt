@@ -140,6 +140,7 @@ private fun Health(state: SettingsState, actions: SettingsActions) = Section(str
             else -> stringResource(R.string.health_radio_starting)
         },
         good = obstacle == null,
+        settled = state.visible || state.searching,
         button = texts?.button?.let { stringResource(it) },
         onFix = { obstacle?.let(actions.onFix) },
     )
@@ -174,7 +175,8 @@ private fun Health(state: SettingsState, actions: SettingsActions) = Section(str
 
 @Composable
 private fun Condition(
-    icon: ImageVector, title: String, detail: String, good: Boolean, button: String? = null, onFix: () -> Unit = {},
+    icon: ImageVector, title: String, detail: String, good: Boolean, settled: Boolean = true, button: String? = null,
+    onFix: () -> Unit = {},
 ) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 13.dp),
@@ -187,7 +189,7 @@ private fun Condition(
             Text(detail, style = MaterialTheme.typography.bodySmall, color = if (good) Palette.Sand else Palette.Terracotta)
         }
         if (button != null) QuietButton(button, onFix)
-        else if (good) Icon(Icons.Check, null, Modifier.size(20.dp), tint = Palette.Gold)
+        else if (good && settled) Icon(Icons.Check, null, Modifier.size(20.dp), tint = Palette.Gold)
     }
 }
 
@@ -215,7 +217,11 @@ private fun RenameDialog(current: String, onRename: (String) -> Unit, onDismiss:
                 keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
                 actions = KeyboardActions { save() },
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+            ) {
                 QuietButton(stringResource(R.string.cancel), onDismiss)
                 GoldButton(stringResource(R.string.settings_save), ::save, enabled = name.isNotBlank())
             }

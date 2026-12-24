@@ -53,12 +53,12 @@ fun IdentityCoin(name: String, code: String, modifier: Modifier = Modifier, size
     val sp = with(LocalDensity.current) { { share: Float -> (radius * share).toSp() } }
     val letter = remember(name, radius) {
         val style = TextStyle(fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = sp(0.82f))
-        measurer.measure(name.trim().take(1).uppercase().ifEmpty { "?" }, style)
+        measurer.measure(initialOf(name).ifEmpty { "?" }, style)
     }
-    fun rim(text: String, share: Float) = text.map {
-        measurer.measure(it.toString(), TextStyle(fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = sp(share)))
+    fun rim(text: String, share: Float) = text.letters().map {
+        measurer.measure(it, TextStyle(fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = sp(share)))
     }
-    val nameOnRim = remember(name, radius) { rim(name.uppercase(), 0.115f) }
+    val nameOnRim = remember(name, radius) { rim(name.capitals(), 0.115f) }
     val brandOnRim = remember(radius) { rim("ΕΡΜΗΣ · AIRMESH", 0.085f) }
     val codeOnRim = remember(code, radius) { rim(code, 0.1f) }
 

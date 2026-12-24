@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -170,33 +170,30 @@ private fun Week(days: List<Day>) {
     var selected by rememberSaveable { mutableStateOf<Int?>(null) }
     val shown = selected?.let(days::getOrNull)
     Panel(Modifier.padding(horizontal = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                shown?.title ?: stringResource(R.string.stats_week),
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
+        Text(shown?.title ?: stringResource(R.string.stats_week), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(10.dp))
         // The legend also tells the exact numbers, of the chosen day or of all seven.
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             for (series in AllSeries) {
                 val value = if (shown != null) series.value(shown) else days.sumOf(series.value)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(9.dp).background(series.color, CircleShape))
-                    Text(
-                        "$value ${stringResource(series.label)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Palette.Sand,
-                        maxLines = 1,
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.padding(top = 4.dp).size(9.dp).background(series.color, CircleShape))
+                    Column {
+                        Text(
+                            stringResource(series.label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Palette.Sand,
+                            maxLines = 1,
+                        )
+                        Text("$value", style = MaterialTheme.typography.titleMedium)
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(18.dp))
         val top = niceTop(days.maxOfOrNull { it.total } ?: 0)
         Row(Modifier.height(ChartHeight + 24.dp)) {
-            Column(Modifier.width(26.dp).height(ChartHeight)) {
+            Column(Modifier.widthIn(min = 26.dp).padding(end = 6.dp).height(ChartHeight)) {
                 Text("$top", style = MaterialTheme.typography.labelSmall, color = Palette.Dust)
                 Spacer(Modifier.weight(1f))
                 Text("0", style = MaterialTheme.typography.labelSmall, color = Palette.Dust)
@@ -223,9 +220,10 @@ private fun Week(days: List<Day>) {
 
 /** An even number at the top of the axis, so that the line in the middle is a whole number too. */
 private fun niceTop(highest: Int): Int {
+    for (top in intArrayOf(4, 6, 8, 10)) if (highest <= top) return top
     var step = 1
     while (true) {
-        for (factor in intArrayOf(4, 6, 10, 20, 30)) if (highest <= factor * step) return factor * step
+        for (top in intArrayOf(12, 16, 20, 30, 40, 50, 60, 80, 100)) if (highest <= top * step) return top * step
         step *= 10
     }
 }

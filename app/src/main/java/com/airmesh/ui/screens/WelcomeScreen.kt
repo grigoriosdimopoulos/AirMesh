@@ -1,6 +1,7 @@
 package com.airmesh.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
@@ -48,7 +49,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.airmesh.R
 import com.airmesh.ui.hermes.Coin
 import com.airmesh.ui.hermes.Glide
@@ -59,12 +62,16 @@ import com.airmesh.ui.hermes.Icons
 import com.airmesh.ui.hermes.Landing
 import com.airmesh.ui.hermes.LocalTouch
 import com.airmesh.ui.hermes.MeanderLine
+import com.airmesh.ui.hermes.TURN
 import com.airmesh.ui.hermes.Metal
 import com.airmesh.ui.hermes.WordMark
 import com.airmesh.ui.hermes.drawBurst
 import com.airmesh.ui.hermes.drawWing
+import com.airmesh.ui.hermes.initialOf
 import com.airmesh.ui.hermes.rememberSeconds
+import com.airmesh.ui.hermes.goldTone
 import com.airmesh.ui.hermes.sparks
+import com.airmesh.ui.hermes.stretch
 import com.airmesh.ui.theme.Palette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
@@ -94,7 +101,8 @@ fun WelcomeScreen(
     // The last step finishes by itself as soon as everything is allowed.
     LaunchedEffect(struck, needsPermissions) {
         if (struck && !needsPermissions) {
-            delay(TAKE_OFF_MS)
+            // The coin has left the screen by then, the rest of it follows.
+            delay(TAKE_OFF_MS - 150)
             onDone(name)
         }
     }
@@ -103,22 +111,24 @@ fun WelcomeScreen(
         Column(
             Modifier
                 .fillMaxSize()
+                .imePadding()
+                // Inside of it, because the coin flies out over the edge of the screen.
+                .verticalScroll(rememberScrollState())
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 26.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val shown = Modifier.graphicsLayer { alpha = if (arrival == Arrival.LANDED) 1f else 0f }
-            LivingEmblem(remember { emptyFlow() }, with(landing) { shown.emblemPlace() }.size(96.dp))
-            WordMark(with(landing) { shown.namePlace() }, textHeight = 26.dp)
+            LivingEmblem(remember { emptyFlow() }, with(landing) { shown.emblemPlace() }.changesStage("emblem").size(96.dp))
+            WordMark(with(landing) { shown.namePlace() }.changesStage("name"), textHeight = 26.dp)
             MeanderLine(Modifier.padding(horizontal = 40.dp, vertical = 14.dp))
             AnimatedContent(
                 struck,
                 transitionSpec = {
                     (slideInHorizontally(tween(520, easing = Glide)) { it / 2 } + fadeIn(tween(320, 90))) togetherWith
-                        (slideOutHorizontally(tween(420, easing = Glide)) { -it / 2 } + fadeOut(tween(200)))
+                        (slideOutHorizontally(tween(420, easing = Glide)) { -it / 2 } + fadeOut(tween(200))) using
+                        SizeTransform(clip = false)
                 },
                 label = "step",
             ) { isStruck ->
@@ -184,7 +194,7 @@ private fun NameStep(name: String, onName: (String) -> Unit, onStrike: () -> Uni
 @Composable
 private fun StruckCoin(name: String) {
     val touch = LocalTouch.current
-    val letter = name.trim().take(1).uppercase()
+    val letter = initialOf(name)
     val hit = remember { Animatable(1f) }
     val dust = remember { sparks(34, seed = 3) }
     LaunchedEffect(letter) {
@@ -268,6 +278,17 @@ private fun Reason(icon: ImageVector, title: String, text: String) {
     }
 }
 
+/** Until this moment the coin only gathers strength. */
+private const val LEAP = 0.26f
+private const val TRAIL = 40
+
+/** How far the coin is from its place: it ducks, then it shoots up in a slight curve. */
+private fun Density.ascent(progress: Float): Offset {
+    val duck = sin(progress.stretch(0f, LEAP * 1.5f) * TURN / 2) * 16.dp.toPx()
+    val up = progress.stretch(LEAP, 1f)
+    return Offset(sin(up * TURN / 2) * 34.dp.toPx(), duck - up * up * 640.dp.toPx())
+}
+
 /** The new coin grows wings. Once nothing holds it back any more it takes off. */
 @Composable
 private fun WingedCoin(name: String, flies: Boolean) {
@@ -282,16 +303,31 @@ private fun WingedCoin(name: String, flies: Boolean) {
         launch { touch.flutter() }
         flight.animateTo(1f, tween(TAKE_OFF_MS.toInt(), easing = LinearEasing))
     }
-    Box(Modifier.fillMaxWidth().height(134.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(104.dp)) { drawBurst(dust, center, size.minDimension * 1.6f, flight.value) }
+    Box(Modifier.fillMaxWidth().height(134.dp).zIndex(1f), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(104.dp)) {
+            val at = flight.value
+            drawBurst(dust, center, size.minDimension * 1.6f, at)
+            if (at <= 0f) return@Canvas
+            // The way it came is marked with gold for a moment.
+            for (grain in 1..TRAIL) {
+                val then = at - grain * 0.011f
+                if (then < LEAP) break
+                val share = 1 - grain / TRAIL.toFloat()
+                val drift = sin(grain * 2.4f) * 20.dp.toPx() * (1 - 0.6f * share)
+                val place = center + ascent(then) + Offset(drift, size.height * 0.42f)
+                drawCircle(goldTone(0.35f + 0.65f * share), (0.8f + 2.6f * share).dp.toPx(), place, alpha = share)
+            }
+        }
         Box(
             Modifier.graphicsLayer {
-                val up = flight.value * flight.value
-                val hover = sin(seconds.floatValue * 1.7f) * 4.dp.toPx()
-                // Ducks before it takes off.
-                val duck = sin(flight.value * 6f) * 10.dp.toPx() * (1 - up)
-                translationY = hover + duck - up * 620.dp.toPx()
-                alpha = 1 - up * up
+                val way = ascent(flight.value)
+                val hover = sin(seconds.floatValue * 1.7f) * 4.dp.toPx() * (1 - flight.value)
+                translationX = way.x
+                translationY = way.y + hover
+                rotationZ = 9f * sin(flight.value.stretch(LEAP, 1f) * TURN * 0.5f)
+                // Comes a little closer to whoever is watching.
+                scaleX = 1 + 0.3f * flight.value.stretch(LEAP, 1f)
+                scaleY = scaleX
             },
             contentAlignment = Alignment.Center,
         ) {

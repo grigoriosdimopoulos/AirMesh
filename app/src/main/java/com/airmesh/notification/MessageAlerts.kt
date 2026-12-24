@@ -22,6 +22,7 @@ import com.airmesh.R
 import com.airmesh.data.ChatEntity
 import com.airmesh.data.MessageEntity
 import com.airmesh.service.AlertActionReceiver
+import com.airmesh.ui.hermes.initialOf
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -131,8 +132,7 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
         paint.typeface = ResourcesCompat.getFont(context, R.font.display_semibold)
         paint.textSize = size * 0.5f
         paint.textAlign = Paint.Align.CENTER
-        val letter = name.first().uppercase()
-        canvas.drawText(letter, size / 2f, size / 2f - (paint.ascent() + paint.descent()) / 2, paint)
+        canvas.drawText(initialOf(name), size / 2f, size / 2f - (paint.ascent() + paint.descent()) / 2, paint)
         return bitmap
     }
 

@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -84,7 +87,7 @@ fun ChatsScreen(
     arrival: Arrival,
     beats: Flow<Unit>,
     padding: PaddingValues,
-    onOpen: (Long) -> Unit,
+    onOpen: (ChatLine) -> Unit,
     onDelete: (Long) -> Unit,
     onRadar: () -> Unit,
     onFix: (Obstacle) -> Unit,
@@ -141,21 +144,21 @@ private fun NewChatButton(onClick: () -> Unit) {
 @Composable
 private fun ChatList(
     state: ChatsState, landing: Landing, arrival: Arrival, beats: Flow<Unit>, padding: PaddingValues, seenBefore: Boolean,
-    onOpen: (Long) -> Unit, onAskDelete: (ChatLine) -> Unit, onRadar: () -> Unit, onFix: (Obstacle) -> Unit,
+    onOpen: (ChatLine) -> Unit, onAskDelete: (ChatLine) -> Unit, onRadar: () -> Unit, onFix: (Obstacle) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Header(state, landing, arrival, beats, onRadar)
         MeanderLine(Modifier.padding(horizontal = 20.dp), lively = state.searching)
         ObstacleBanner(state.obstacle, onFix, Modifier.padding(horizontal = 16.dp))
         if (state.loaded && state.lines.isEmpty()) {
-            Empty(onRadar, Modifier.weight(1f).padding(padding))
+            Empty(onRadar, padding, Modifier.weight(1f))
         } else {
             LazyColumn(Modifier.weight(1f), contentPadding = padding) {
                 itemsIndexed(state.lines, key = { _, line -> line.id }) { index, line ->
                     val entrance = rememberEntrance(index, arrival, seenBefore)
                     ChatRow(
                         line,
-                        onClick = { onOpen(line.id) },
+                        onClick = { onOpen(line) },
                         onLongClick = { onAskDelete(line) },
                         modifier = Modifier.animateItem().graphicsLayer {
                             alpha = entrance.value
@@ -175,29 +178,36 @@ private fun Header(state: ChatsState, landing: Landing, arrival: Arrival, beats:
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val shown = Modifier.graphicsLayer { alpha = if (arrival == Arrival.LANDED) 1f else 0f }
-        LivingEmblem(beats, with(landing) { shown.emblemPlace() }.size(50.dp))
+        LivingEmblem(beats, with(landing) { shown.emblemPlace() }.changesStage("emblem").size(50.dp))
+        val narrow = LocalConfiguration.current.screenWidthDp < 360
         Spacer(Modifier.size(8.dp))
-        WordMark(with(landing) { shown.namePlace() }, textHeight = 21.dp)
-        Spacer(Modifier.weight(1f))
-        Row(
-            Modifier
-                .clip(CircleShape)
-                .background(Palette.Onyx)
-                .goldFrame(CircleShape, 0.8f)
-                .clickable(onClick = onRadar)
-                .padding(start = 9.dp, end = 13.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            PulseDot(state.nearby > 0)
-            Text(
-                if (state.nearby == 0) stringResource(R.string.chats_nearby_none)
-                else pluralStringResource(R.plurals.chats_nearby, state.nearby, state.nearby),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (state.nearby > 0) Palette.GoldLight else Palette.Sand,
-                maxLines = 1,
-            )
-        }
+        WordMark(with(landing) { shown.namePlace() }.changesStage("name"), textHeight = if (narrow) 17.dp else 21.dp)
+        Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.CenterEnd) { Nearby(state, onRadar) }
+    }
+}
+
+/** How many phones are in reach. Leads to the radar, which shows them. */
+@Composable
+private fun Nearby(state: ChatsState, onRadar: () -> Unit) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(Palette.Onyx)
+            .goldFrame(CircleShape, 0.8f)
+            .clickable(onClick = onRadar)
+            .padding(start = 9.dp, end = 13.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PulseDot(state.nearby > 0)
+        Text(
+            if (state.nearby == 0) stringResource(R.string.chats_nearby_none)
+            else pluralStringResource(R.plurals.chats_nearby, state.nearby, state.nearby),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (state.nearby > 0) Palette.GoldLight else Palette.Sand,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -302,12 +312,16 @@ private fun UnreadBadge(count: Int) {
 }
 
 @Composable
-private fun Empty(onRadar: () -> Unit, modifier: Modifier) {
+private fun Empty(onRadar: () -> Unit, padding: PaddingValues, modifier: Modifier) {
     val shown by animateFloatAsState(1f, spring(0.9f, 60f), label = "empty")
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         GoldDust(Modifier.fillMaxSize(), grains = 28)
         Column(
-            Modifier.padding(horizontal = 36.dp).graphicsLayer { alpha = shown },
+            Modifier
+                .graphicsLayer { alpha = shown }
+                .verticalScroll(rememberScrollState())
+                .padding(padding)
+                .padding(horizontal = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             WaitingFeather(Modifier.size(150.dp))

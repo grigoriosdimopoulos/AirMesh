@@ -151,6 +151,7 @@ class ConversationViewModel @Inject constructor(
     environment: RadioEnvironment,
 ) : ViewModel() {
     val chatId: Long = checkNotNull(saved[ARG_CHAT])
+    private val firstName: String = saved[ARG_NAME] ?: ""
     private val chats = database.chats()
     private val phones = database.phones()
     private val messages = database.messages()
@@ -194,7 +195,7 @@ class ConversationViewModel @Inject constructor(
     ) { (people, gone), bubbles, seal, obstacle, firstUnread ->
         if (gone) null
         else people.copy(loaded = true, bubbles = bubbles, seal = seal, obstacle = obstacle, firstUnread = firstUnread)
-    }.whileShown(viewModelScope, ConversationState())
+    }.whileShown(viewModelScope, ConversationState(name = firstName))
 
     /** Messages count as read while the chat is on the screen, and only then. */
     fun setVisible(visible: Boolean) {
@@ -266,6 +267,7 @@ class ConversationViewModel @Inject constructor(
 
     companion object {
         const val ARG_CHAT = "chat"
+        const val ARG_NAME = "name"
         private const val TYPING_REPEAT_MS = 3_000L
     }
 }

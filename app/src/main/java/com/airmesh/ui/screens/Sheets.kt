@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -110,15 +112,15 @@ fun JourneySheet(bubble: Bubble, name: String, onDelete: () -> Unit, onDismiss: 
             step = bubble.step,
             modifier = Modifier.padding(vertical = 18.dp),
         )
-        Fact(Icons.Feather, stringResource(R.string.journey_written, fullTime(bubble.at)))
+        Fact(Icons.Feather, stringResource(R.string.journey_written), fullTime(bubble.at))
         when {
             bubble.outgoing && bubble.step == 0 -> Fact(Icons.Clock, stringResource(R.string.journey_waiting))
             bubble.outgoing && bubble.step == 1 -> Fact(Icons.Route, stringResource(R.string.journey_travelling))
             bubble.path.isEmpty() -> Fact(Icons.Route, stringResource(R.string.journey_direct))
             else -> Fact(Icons.Route, pluralStringResource(R.plurals.journey_carried, bubble.path.size, bubble.path.size))
         }
-        bubble.deliveredAt?.let { Fact(Icons.Check, stringResource(R.string.journey_delivered, fullTime(it))) }
-        if (bubble.outgoing) bubble.readAt?.let { Fact(Icons.Eye, stringResource(R.string.journey_read, fullTime(it))) }
+        bubble.deliveredAt?.let { Fact(Icons.Check, stringResource(R.string.journey_delivered), fullTime(it)) }
+        if (bubble.outgoing) bubble.readAt?.let { Fact(Icons.Eye, stringResource(R.string.journey_read), fullTime(it)) }
         Fact(
             if (bubble.sealed) Icons.Lock else Icons.LockOpen,
             when {
@@ -142,14 +144,18 @@ fun JourneySheet(bubble: Bubble, name: String, onDelete: () -> Unit, onDismiss: 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Fact(icon: ImageVector, text: String) {
+private fun Fact(icon: ImageVector, text: String, time: String? = null) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Icon(icon, null, Modifier.size(20.dp), tint = Palette.Gold)
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.Sand)
+        FlowRow(Modifier.weight(1f), Arrangement.SpaceBetween) {
+            Text(text, Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium, color = Palette.Sand)
+            if (time != null) Text(time, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 
@@ -218,6 +224,7 @@ private fun DrawScope.drawRoute(y: Float, first: Float, stride: Float, stops: In
 }
 
 /** Who this is, how to reach them and whether nobody listens in. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChatInfoSheet(state: ConversationState, onDeleteChat: () -> Unit, onDismiss: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
@@ -248,13 +255,14 @@ fun ChatInfoSheet(state: ConversationState, onDeleteChat: () -> Unit, onDismiss:
             }
             if (state.seal != null) {
                 // Two lines of three groups are easy to read to each other.
-                state.seal.split(' ').chunked(3).forEach { line ->
-                    Text(
-                        line.joinToString("   "),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Palette.GoldLight,
-                        maxLines = 1,
-                    )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    maxItemsInEachRow = 3,
+                ) {
+                    for (group in state.seal.split(' ')) {
+                        Text(group, style = MaterialTheme.typography.headlineSmall, color = Palette.GoldLight)
+                    }
                 }
             }
             Text(

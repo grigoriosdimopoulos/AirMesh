@@ -77,11 +77,11 @@
 
     <!-- Journey of a message -->
     <string name="journey_title">The journey</string>
-    <string name="journey_written">Written %1$s</string>
+    <string name="journey_written">Written</string>
     <string name="journey_waiting">Waits on this phone until somebody comes near</string>
     <string name="journey_travelling">On its way, carried by other phones</string>
-    <string name="journey_delivered">Arrived %1$s</string>
-    <string name="journey_read">Read %1$s</string>
+    <string name="journey_delivered">Arrived</string>
+    <string name="journey_read">Read</string>
     <string name="journey_direct">Flew straight from phone to phone</string>
     <plurals name="journey_carried">
         <item quantity="one">Carried by %1$d phone</item>

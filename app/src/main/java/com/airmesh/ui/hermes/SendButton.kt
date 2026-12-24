@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,9 +45,11 @@ fun SendButton(ready: Boolean, description: String, onSend: () -> Unit, modifier
     val tilt = LocalTilt.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val gold by animateFloatAsState(if (ready) 1f else 0f, spring(0.6f, 320f), label = "gold")
-    val push by animateFloatAsState(if (pressed && ready) 1f else 0f, spring(0.5f, 600f), label = "push")
     val launched = remember { Animatable(1f) }
+    // Stays golden until the wings have folded again.
+    val flying by remember { derivedStateOf { launched.value < 0.72f } }
+    val gold by animateFloatAsState(if (ready || flying) 1f else 0f, spring(0.7f, 320f), label = "gold")
+    val push by animateFloatAsState(if (pressed && ready) 1f else 0f, spring(0.5f, 600f), label = "push")
     val dust = remember { sparks(24, seed = 5) }
     Canvas(
         modifier
