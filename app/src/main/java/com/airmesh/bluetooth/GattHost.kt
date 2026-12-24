@@ -14,6 +14,7 @@ import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
 import android.os.Handler
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +29,8 @@ internal class GattHost(
     private val handler: Handler,
     private val scope: CoroutineScope,
     private val events: LinkEvents,
+    /** Tells whether this phone opened the connection to an address itself. */
+    private val isOwn: (String) -> Boolean,
 ) {
     private var server: BluetoothGattServer? = null
     private val outbox = GattProfile.createOutbox()
@@ -36,7 +39,17 @@ internal class GattHost(
     private val longWrites = HashMap<String, ByteArrayOutputStream>()
     private val serviceAdded = CompletableDeferred<Boolean>()
 
+    /** Phones that connected but did not say who they are yet, and how long to wait for that. */
+    private val callers = HashMap<String, Long>()
+
     val linkCount: Int get() = links.size
+
+    /** True while somebody is about to become a link. Calling back now would only create a second one. */
+    val expectsCaller: Boolean
+        get() {
+            val now = SystemClock.elapsedRealtime()
+            return callers.values.any { now < it }
+        }
 
     /** False when Android refused, which happens right after Bluetooth was switched on. */
     suspend fun open(): Boolean {
@@ -48,6 +61,7 @@ internal class GattHost(
 
     suspend fun close() {
         links.values.toList().forEach { it.shutDown() }
+        callers.clear()
         runCatching { server?.close() }
         server = null
     }
@@ -58,12 +72,23 @@ internal class GattHost(
         links.remove(address)?.close()
         val link = HostLink(device, mtus[address] ?: BleLink.DEFAULT_MTU)
         links[address] = link
-        // Without this claim Android ignores the request to end the connection later.
-        server?.connect(device, false)
+        callers[address] = SystemClock.elapsedRealtime() + GREETING_MS
+        claim(device)
         link.start()
     }
 
+    /**
+     * Without a claim Android ignores the request to end the connection later. For a phone that
+     * was once paired with this one it would open a second connection over classic Bluetooth
+     * instead. There it has to be enough that the other phone, which called, also hangs up.
+     */
+    private fun claim(device: BluetoothDevice) {
+        val classic = device.type == BluetoothDevice.DEVICE_TYPE_DUAL || device.type == BluetoothDevice.DEVICE_TYPE_CLASSIC
+        if (!classic) server?.connect(device, false)
+    }
+
     private fun gone(device: BluetoothDevice) {
+        callers.remove(device.address)
         mtus.remove(device.address)
         longWrites.remove(device.address)
         links.remove(device.address)?.close()
@@ -115,8 +140,15 @@ internal class GattHost(
         }
 
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
-            // A connection alone means nothing: Android also reports the ones this phone opened itself.
-            if (newState == BluetoothProfile.STATE_DISCONNECTED) handler.post { gone(device) }
+            handler.post {
+                when (newState) {
+                    BluetoothProfile.STATE_DISCONNECTED -> gone(device)
+                    // Android also reports the connections this phone opened itself.
+                    BluetoothProfile.STATE_CONNECTED -> if (!isOwn(device.address)) {
+                        callers[device.address] = SystemClock.elapsedRealtime() + CALLER_SETUP_MS
+                    }
+                }
+            }
         }
 
         override fun onMtuChanged(device: BluetoothDevice, mtu: Int) {
@@ -184,5 +216,9 @@ internal class GattHost(
     private companion object {
         const val TAG = "AirMeshHost"
         const val ADD_SERVICE_TIMEOUT_MS = 5_000L
+
+        /** A caller first looks through all services of this phone. */
+        const val CALLER_SETUP_MS = 8_000L
+        const val GREETING_MS = 2_000L
     }
 }

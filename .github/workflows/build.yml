@@ -57,6 +57,8 @@ jobs:
     timeout-minutes: 45
     env:
       IMAGE: system-images;android-34;google_apis;x86_64
+      # The tools that create and start emulators do not agree on a place by themselves.
+      ANDROID_AVD_HOME: /home/runner/avd
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -75,6 +77,8 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           (yes || true) | sdkmanager --licenses > /dev/null
           sdkmanager platform-tools emulator "$IMAGE" > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -qq -y libpulse0 > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
           for name in ariadne nikos; do
             echo no | avdmanager create avd --name "$name" --package "$IMAGE" --device pixel_6
           done
@@ -84,12 +88,14 @@ jobs:
           emulator -version | head -1
           start() {
             nohup emulator -avd "$1" -port "$2" -no-window -no-audio -no-boot-anim -no-snapshot \
-              -gpu swiftshader_indirect -memory 3072 -cores 2 -packet-streamer-endpoint default > "$1.log" 2>&1 &
+              -gpu swiftshader -memory 3072 -cores 2 -packet-streamer-endpoint default > "$1.log" 2>&1 &
           }
           start ariadne 5554
           sleep 15
           start nikos 5556
           adb start-server
+          sleep 10
+          test "$(pgrep -c qemu-system)" = 2 || { cat ariadne.log nikos.log; exit 1; }
       - name: Send messages
         run: python3 -u .github/two_phones.py app-release.apk pictures
       - name: Show the pictures
@@ -100,8 +106,8 @@ jobs:
       - name: Show what the emulators say
         if: always()
         run: |
-          netsim devices || "$ANDROID_HOME/emulator/netsim" devices || true
           tail -n 40 ariadne.log nikos.log
+          find "${TMPDIR:-/tmp}" "$XDG_RUNTIME_DIR" -path "*netsim*" -name "*.log" 2> /dev/null | xargs -r tail -n 40
       - uses: actions/upload-artifact@v4
         if: always()
         with:

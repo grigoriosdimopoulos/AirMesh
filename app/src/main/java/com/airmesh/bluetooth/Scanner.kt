@@ -15,6 +15,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
@@ -28,11 +29,12 @@ internal class Scanner(
     private val starts = ArrayDeque<Long>()
 
     /**
-     * Runs until cancelled, following [mode] (one of the `ScanSettings.SCAN_MODE_` values).
-     * [onChange] tells whether a scan is active.
+     * Runs until cancelled, following [mode] (one of the `ScanSettings.SCAN_MODE_` values) and
+     * resting while [paused]. [onChange] tells whether phones can be found, short rests aside.
      */
-    suspend fun run(mode: StateFlow<Int>, onChange: (Boolean) -> Unit) {
+    suspend fun run(mode: StateFlow<Int>, paused: StateFlow<Boolean>, onChange: (Boolean) -> Unit) = try {
         while (true) {
+            paused.first { !it }
             awaitBudget()
             val current = mode.value
             val callback = Callback()
@@ -41,7 +43,7 @@ internal class Scanner(
                 if (scanner != null) {
                     scanner.startScan(filters, settings(current), callback)
                     onChange(true)
-                    val error = awaitEnd(current, mode, callback)
+                    val error = awaitEnd(current, mode, paused, callback)
                     if (error == null) continue
                     Log.w(TAG, "Scan failed with error $error")
                 }
@@ -50,19 +52,23 @@ internal class Scanner(
             } catch (e: IllegalStateException) {
                 Log.w(TAG, "Bluetooth is not ready", e)
             } finally {
-                onChange(false)
                 runCatching { scanner?.stopScan(callback) }
             }
+            onChange(false)
             delay(RETRY_MS)
         }
+    } finally {
+        onChange(false)
     }
 
     /**
      * Android quietly turns a scan that runs for long into one that finds nothing, so it is
      * renewed before that happens. Returns the error code when the scan broke down.
      */
-    private suspend fun awaitEnd(current: Int, mode: StateFlow<Int>, callback: Callback): Int? = coroutineScope {
-        val changed = async { mode.first { it != current } }
+    private suspend fun awaitEnd(
+        current: Int, mode: StateFlow<Int>, paused: StateFlow<Boolean>, callback: Callback,
+    ): Int? = coroutineScope {
+        val changed = async { combine(mode, paused) { wanted, rest -> rest || wanted != current }.first { it } }
         val error = withTimeoutOrNull(RENEW_MS) {
             select<Int?> {
                 changed.onAwait { null }

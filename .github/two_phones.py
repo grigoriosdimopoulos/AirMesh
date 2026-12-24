@@ -25,6 +25,7 @@ class NotThere(Exception):
 
 class Phone:
     pictures = 0
+    old_log = ""
 
     def __init__(self, serial, name):
         self.serial, self.name = serial, name
@@ -103,9 +104,9 @@ class Phone:
 
     # The phone itself ------------------------------------------------------------------------
 
-    def await_boot(self, seconds=600):
+    def await_boot(self, seconds=420):
         until = time.time() + seconds
-        while self.sh("getprop sys.boot_completed; getprop init.svc.bootanim").split() != ["1", "stopped"]:
+        while self.sh("getprop sys.boot_completed; getprop init.svc.bootanim").split() not in (["1"], ["1", "stopped"]):
             if time.time() > until:
                 raise NotThere(f"{self.name} does not start")
             time.sleep(3)
@@ -117,8 +118,8 @@ class Phone:
 results = []
 
 
-def step(title):
-    """Runs a step, whatever happened to the ones before it."""
+def step(title, vital=False):
+    """Runs a step, whatever happened to the ones before it, unless one of them was [vital]."""
     def run(action):
         print(f"\n--- {title}", flush=True)
         start = time.time()
@@ -131,7 +132,18 @@ def step(title):
             print(f"    FAILED after {time.time() - start:.1f} s: {error}", flush=True)
             for phone in phones:
                 phone.picture("failed")
+            if vital:
+                finish()
     return run
+
+
+def finish():
+    for phone in phones:
+        print(f"\n=== Log of {phone.name}\n{phone.old_log}\n{phone.log()}")
+    print("\n=== Result")
+    for good, title, seconds, note in results:
+        print(f"{'ok    ' if good else 'FAILED'} {title} ({seconds:.0f} s) {note if good else ''}")
+    sys.exit(0 if all(result[0] for result in results) else 1)
 
 
 def seconds_until(action):
@@ -146,20 +158,22 @@ phones = [ariadne, nikos]
 os.makedirs(PICTURES, exist_ok=True)
 
 
-@step("Both phones start")
+@step("Both phones start", vital=True)
 def _():
     for phone in phones:
         phone.await_boot()
     for phone in phones:
         phone.sh("svc power stayon true; wm dismiss-keyguard; settings put global package_verifier_enable 0")
         phone.sh("settings put secure stylus_handwriting_enabled 0")
+        # A quarter of the pixels. Without a graphics card every one of them costs time.
+        phone.sh("wm size 540x1200; wm density 210")
         phone.sh("svc bluetooth enable")
         phone.sh("logcat -G 4M; logcat -c")
     time.sleep(10)
     return ", ".join(f"Bluetooth of {phone.name}: {phone.sh('settings get global bluetooth_on')}" for phone in phones)
 
 
-@step("Installing")
+@step("Installing", vital=True)
 def _():
     for phone in phones:
         done = phone.adb("install", "-r", APK, timeout=240)
@@ -167,7 +181,7 @@ def _():
             raise NotThere(done.stdout.decode() + done.stderr.decode())
 
 
-@step("The first minute with the app")
+@step("The first minute with the app", vital=True)
 def _():
     for phone in phones:
         phone.sh(f"am start -W -n {PACKAGE}/.MainActivity")
@@ -269,7 +283,7 @@ def _():
 
 @step("The phone restarts and nobody opens the app")
 def _():
-    nikos.keep = nikos.log()
+    nikos.old_log = nikos.log()
     nikos.adb("reboot")
     time.sleep(15)
     ariadne.write("Written during the restart")
@@ -300,9 +314,4 @@ def _():
         raise NotThere("Something crashed: " + "\n".join(crashes))
 
 
-for phone in phones:
-    print(f"\n=== Log of {phone.name}\n{getattr(phone, 'keep', '')}\n{phone.log()}")
-print("\n=== Result")
-for good, title, seconds, note in results:
-    print(f"{'ok    ' if good else 'FAILED'} {title} ({seconds:.0f} s) {note if good else ''}")
-sys.exit(0 if all(result[0] for result in results) else 1)
+finish()

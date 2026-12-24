@@ -30,6 +30,8 @@ internal class ClientLink(
     private val events: LinkEvents,
 ) : BleLink(scope, outgoing = true) {
 
+    val address: String get() = device.address
+
     private val connected = CompletableDeferred<Boolean>()
     private val disconnected = CompletableDeferred<Unit>()
     private var gatt: BluetoothGatt? = null

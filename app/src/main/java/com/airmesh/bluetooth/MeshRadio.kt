@@ -105,10 +105,13 @@ class MeshRadio @Inject constructor(
         private val scope = CoroutineScope(SupervisorJob() + dispatcher)
         private val manager = context.getSystemService(BluetoothManager::class.java)
         private val adapter = manager.adapter
-        private val host = GattHost(context, manager, handler, scope, this)
-        private val scanMode = MutableStateFlow(ScanSettings.SCAN_MODE_LOW_LATENCY)
         private val seen = HashMap<NodeId, Seen>()
         private val dialled = HashMap<NodeId, ClientLink>()
+        private val host = GattHost(context, manager, handler, scope, this) { address ->
+            dialled.values.any { it.address == address }
+        }
+        private val scanMode = MutableStateFlow(ScanSettings.SCAN_MODE_LOW_LATENCY)
+        private val scanPaused = MutableStateFlow(false)
         private val newcomer = Channel<Unit>(Channel.CONFLATED)
         private var wakeUntil = 0L
         private var keepScanModeUntil = 0L
@@ -125,7 +128,7 @@ class MeshRadio @Inject constructor(
                     }
                     launch {
                         Scanner(adapter) { result -> handler.post { onSeen(result) } }
-                            .run(scanMode) { on -> _status.update { it.copy(searching = on) } }
+                            .run(scanMode, scanPaused) { on -> _status.update { it.copy(searching = on) } }
                     }
                     launch { appVisible.collectLatest { chooseScanMode() } }
                     launch { dialLoop() }
@@ -161,7 +164,7 @@ class MeshRadio @Inject constructor(
                     name = sighting.name,
                     rssi = result.rssi.toFloat(),
                     at = now,
-                    dialAt = now + if (me > sighting.node) 0 else PASSIVE_WAIT_MS,
+                    dialAt = now + turn(sighting.node),
                 )
                 Log.d(TAG, "Found ${sighting.name} (${sighting.node}) at ${result.rssi} dBm")
                 newcomer.trySend(Unit)
@@ -216,11 +219,16 @@ class MeshRadio @Inject constructor(
          * Two phones that see each other would both start to connect. The one with the larger id
          * goes first and the other one only steps in when nothing happened for a while.
          */
+        private fun turn(node: NodeId): Long = if (me > node) 0 else PASSIVE_WAIT_MS
+
         private fun nextToDial(): Seen? {
-            if (dialled.size + host.linkCount >= MAX_LINKS) return null
             val now = SystemClock.elapsedRealtime()
             val connected = linked()
-            seen.values.filter { it.node in connected }.forEach { it.dialAt = now + RETURN_WAIT_MS }
+            seen.values.filter { it.node in connected }.forEach {
+                it.dialAt = now + RETURN_WAIT_MS + turn(it.node)
+                it.failures = 0
+            }
+            if (dialled.size + host.linkCount >= MAX_LINKS || host.expectsCaller) return null
             return seen.values
                 .filter { it.node !in connected && it.node !in dialled && now >= it.dialAt && now - it.at < FRESH_MS }
                 .maxByOrNull { it.rssi }
@@ -235,10 +243,10 @@ class MeshRadio @Inject constructor(
             })
             dialled[target.node] = link
             Log.d(TAG, "Connecting to ${target.name} (${target.node})")
-            if (link.open()) {
+            if (open(link, quietly = target.failures > 0)) {
                 target.failures = 0
                 // Leaves time for the greeting, which tells who is on the other side.
-                target.dialAt = SystemClock.elapsedRealtime() + RETURN_WAIT_MS
+                target.dialAt = SystemClock.elapsedRealtime() + RETURN_WAIT_MS + turn(target.node)
             } else {
                 dialled.remove(target.node)
                 target.failures++
@@ -246,6 +254,17 @@ class MeshRadio @Inject constructor(
                 target.dialAt = SystemClock.elapsedRealtime() + pause
                 Log.d(TAG, "No connection to ${target.name}, next try in $pause ms")
             }
+        }
+
+        /** Some phones cannot search and connect at the same time, so further attempts pause the search. */
+        private suspend fun open(link: ClientLink, quietly: Boolean): Boolean = try {
+            if (quietly) {
+                scanPaused.value = true
+                delay(SCAN_STOP_MS)
+            }
+            link.open()
+        } finally {
+            scanPaused.value = false
         }
 
         // Connections ------------------------------------------------------------------------
@@ -295,8 +314,9 @@ class MeshRadio @Inject constructor(
         /** Most phones support seven connections, and headphones or a watch need theirs. */
         const val MAX_LINKS = 6
         const val PASSIVE_WAIT_MS = 6_000L
-        const val RETURN_WAIT_MS = 4_000L
+        const val RETURN_WAIT_MS = 3_000L
         const val DIAL_POLL_MS = 1_000L
+        const val SCAN_STOP_MS = 150L
         const val FRESH_MS = 12_000L
         const val FIRST_RETRY_MS = 1_500L
         const val LONGEST_RETRY_MS = 30_000L
