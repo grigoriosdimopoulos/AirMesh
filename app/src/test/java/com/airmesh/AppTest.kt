@@ -6,7 +6,10 @@ import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Looper
+import android.provider.Settings
 import androidx.annotation.StringRes
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -37,13 +40,16 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** Uses the real app the way a person does. The other phones around are [Friend]s. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "en-w411dp-h891dp-xxhdpi")
-abstract class AppTest {
-    protected val compose = createAndroidComposeRule<MainActivity>()
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(PhoneWithBluetooth()).around(compose)
+@OptIn(ExperimentalTestApi::class)
+abstract class AppTest(animations: Boolean = true) {
+    // On a phone Compose reads this from the settings of Android, in a test it has to be told.
+    protected val compose = createAndroidComposeRule<MainActivity>(if (animations) EmptyCoroutineContext else NoMotion)
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(PhoneWithBluetooth(animations)).around(compose)
 
     protected val app: AirMeshApp = ApplicationProvider.getApplicationContext()
     protected val world = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -164,10 +170,15 @@ abstract class AppTest {
     }
 }
 
-/** Switches Bluetooth on before the app starts. */
-class PhoneWithBluetooth : ExternalResource() {
+private object NoMotion : MotionDurationScale {
+    override val scaleFactor = 0f
+}
+
+/** Switches Bluetooth on before the app starts, and the animations of Android off if wanted. */
+class PhoneWithBluetooth(private val animations: Boolean = true) : ExternalResource() {
     override fun before() {
         val app = ApplicationProvider.getApplicationContext<AirMeshApp>()
+        if (!animations) Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE, true)
         val adapter = app.getSystemService(BluetoothManager::class.java).adapter
         shadowOf(adapter).setState(BluetoothAdapter.STATE_ON)

@@ -1,6 +1,7 @@
 package com.airmesh.ui
 
 import android.net.Uri
+import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -75,9 +76,14 @@ private fun Senses(settings: UserSettings, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val touch = remember(settings.vibration) { if (settings.vibration) PhoneTouch(context) else object : Touch {} }
     val now by rememberNow()
+    // With animations switched off in Android, half of them would jump and the endless ones would go on.
+    val still = remember(now) {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+    val calm = settings.calm || still
     CompositionLocalProvider(
-        LocalCalm provides settings.calm,
-        LocalTilt provides rememberTilt(!settings.calm),
+        LocalCalm provides calm,
+        LocalTilt provides rememberTilt(!calm),
         LocalTouch provides touch,
         LocalNow provides now,
         content = content,

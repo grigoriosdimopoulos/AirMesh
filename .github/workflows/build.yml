@@ -3,6 +3,7 @@ name: AirMesh
 on:
   push:
     branches: ["**"]
+    paths-ignore: [".github/workflows/lab.yml"]
   pull_request:
   workflow_dispatch:
 
