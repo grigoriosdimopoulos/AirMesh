@@ -74,6 +74,22 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// The Androids that the tests run on. Robolectric would download them in the middle of the tests and
+// give up at the first hiccup of the network, while Gradle tries again and keeps them. The versions
+// belong to the one of Robolectric.
+val androidsForTests by tasks.registering(Sync::class) {
+    for (version in listOf("14-robolectric-10818077-i7", "15-robolectric-12650502-i7")) {
+        from(configurations.detachedConfiguration(dependencies.create("org.robolectric:android-all-instrumented:$version")))
+    }
+    into(layout.buildDirectory.dir("androids-for-tests"))
+}
+
+tasks.withType<Test>().configureEach {
+    inputs.files(androidsForTests)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", androidsForTests.get().destinationDir.path)
+}
+
 dependencies {
     implementation(project(":mesh-core"))
 
