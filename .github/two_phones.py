@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""
+Two emulators share a room, with Bluetooth between them. This installs AirMesh on both, uses it
+the way two people do and checks that every message arrives.
+
+    two_phones.py AirMesh.apk [folder for the pictures]
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ElementTree
+
+PACKAGE = "com.airmesh"
+APK = sys.argv[1]
+PICTURES = sys.argv[2] if len(sys.argv) > 2 else "pictures"
+TAGS = [f"AirMesh{part}:V" for part in ("", "Radio", "Host", "Client", "Advertiser", "Scanner", "Service", "Messenger")]
+IN_REACH = re.compile(r"\d+ phones? in reach")
+
+
+class NotThere(Exception):
+    pass
+
+
+class Phone:
+    pictures = 0
+
+    def __init__(self, serial, name):
+        self.serial, self.name = serial, name
+
+    def adb(self, *command, timeout=60):
+        return subprocess.run(["adb", "-s", self.serial, *command], capture_output=True, timeout=timeout)
+
+    def sh(self, command, timeout=60):
+        return self.adb("shell", command, timeout=timeout).stdout.decode(errors="replace").strip()
+
+    # Looking ---------------------------------------------------------------------------------
+
+    def screen(self):
+        """Everything on the screen as (label, bounds)."""
+        raw = self.adb("exec-out", "uiautomator dump /dev/tty", timeout=40).stdout.decode(errors="replace")
+        end = raw.rfind("</hierarchy>")
+        if end < 0:
+            return []
+        found = []
+        for node in ElementTree.fromstring(raw[raw.index("<"):end + len("</hierarchy>")]).iter("node"):
+            bounds = [int(number) for number in re.findall(r"-?\d+", node.get("bounds"))]
+            for label in (node.get("text"), node.get("content-desc")):
+                if label:
+                    found.append((label, bounds))
+        return found
+
+    def find(self, wanted):
+        """The last thing on the screen with this label, which is the one furthest down."""
+        matches = [
+            bounds for label, bounds in self.screen()
+            if (wanted.fullmatch(label) if isinstance(wanted, re.Pattern) else label == wanted)
+        ]
+        return matches[-1] if matches else None
+
+    def await_(self, *wanted, seconds=30):
+        until = time.time() + seconds
+        while True:
+            for one in wanted:
+                bounds = self.find(one)
+                if bounds:
+                    return bounds
+            if time.time() > until:
+                raise NotThere(f"{self.name} does not see {wanted}, but {[label for label, _ in self.screen()]}")
+            time.sleep(0.4)
+
+    def picture(self, title):
+        Phone.pictures += 1
+        path = os.path.join(PICTURES, f"{Phone.pictures:02d}-{self.name}-{title}.png".replace(" ", "-"))
+        with open(path, "wb") as file:
+            file.write(self.adb("exec-out", "screencap -p").stdout)
+
+    # Touching --------------------------------------------------------------------------------
+
+    def tap(self, wanted, seconds=30):
+        left, top, right, bottom = self.await_(wanted, seconds=seconds)
+        self.sh(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+
+    def type(self, text):
+        self.sh("input text '" + text.replace(" ", "%s") + "'")
+
+    def write(self, text):
+        self.tap("Message…")
+        time.sleep(1)
+        self.type(text)
+        self.tap("Send")
+
+    def notification(self, text):
+        return text in self.sh("dumpsys notification --noredact")
+
+    def await_notification(self, text, seconds):
+        until = time.time() + seconds
+        while not self.notification(text):
+            if time.time() > until:
+                raise NotThere(f"{self.name} was not told about \"{text}\"")
+            time.sleep(1)
+
+    # The phone itself ------------------------------------------------------------------------
+
+    def await_boot(self, seconds=600):
+        until = time.time() + seconds
+        while self.sh("getprop sys.boot_completed; getprop init.svc.bootanim").split() != ["1", "stopped"]:
+            if time.time() > until:
+                raise NotThere(f"{self.name} does not start")
+            time.sleep(3)
+
+    def log(self):
+        return self.sh("logcat -d -v time " + " ".join(TAGS) + " AndroidRuntime:E *:S")
+
+
+results = []
+
+
+def step(title):
+    """Runs a step, whatever happened to the ones before it."""
+    def run(action):
+        print(f"\n--- {title}", flush=True)
+        start = time.time()
+        try:
+            note = action() or ""
+            results.append((True, title, time.time() - start, note))
+            print(f"    done in {time.time() - start:.1f} s. {note}", flush=True)
+        except Exception as error:
+            results.append((False, title, time.time() - start, str(error)))
+            print(f"    FAILED after {time.time() - start:.1f} s: {error}", flush=True)
+            for phone in phones:
+                phone.picture("failed")
+    return run
+
+
+def seconds_until(action):
+    start = time.time()
+    action()
+    return f"{time.time() - start:.1f} s"
+
+
+ariadne = Phone("emulator-5554", "Ariadne")
+nikos = Phone("emulator-5556", "Nikos")
+phones = [ariadne, nikos]
+os.makedirs(PICTURES, exist_ok=True)
+
+
+@step("Both phones start")
+def _():
+    for phone in phones:
+        phone.await_boot()
+    for phone in phones:
+        phone.sh("svc power stayon true; wm dismiss-keyguard; settings put global package_verifier_enable 0")
+        phone.sh("settings put secure stylus_handwriting_enabled 0")
+        phone.sh("svc bluetooth enable")
+        phone.sh("logcat -G 4M; logcat -c")
+    time.sleep(10)
+    return ", ".join(f"Bluetooth of {phone.name}: {phone.sh('settings get global bluetooth_on')}" for phone in phones)
+
+
+@step("Installing")
+def _():
+    for phone in phones:
+        done = phone.adb("install", "-r", APK, timeout=240)
+        if b"Success" not in done.stdout:
+            raise NotThere(done.stdout.decode() + done.stderr.decode())
+
+
+@step("The first minute with the app")
+def _():
+    for phone in phones:
+        phone.sh(f"am start -W -n {PACKAGE}/.MainActivity")
+    for phone in phones:
+        phone.tap("Your name", seconds=60)
+        phone.type(phone.name)
+        time.sleep(1)
+        phone.picture("name")
+        phone.tap("Strike the coin")
+        phone.tap("Allow and take off")
+        phone.await_("Allow")
+        phone.picture("question")
+        phone.tap("Allow")
+        time.sleep(1.5)
+        phone.tap("Allow")
+        phone.await_("Open the radar")
+
+
+@step("They find each other")
+def _():
+    for phone in phones:
+        phone.await_(IN_REACH, seconds=120)
+    for phone in phones:
+        phone.picture("found")
+
+
+@step("The first message is delivered")
+def _():
+    ariadne.tap("Radar")
+    ariadne.await_("Right next to you")
+    ariadne.picture("radar")
+    ariadne.tap("Right next to you")
+    ariadne.write("Do you hear me without any network?")
+    note = seconds_until(lambda: ariadne.await_("Delivered", "Read"))
+    ariadne.picture("sent")
+    nikos.await_("Do you hear me without any network?")
+    nikos.picture("received")
+    return f"Delivered within {note}"
+
+
+@step("It is read, and the answer comes back")
+def _():
+    nikos.tap("Do you hear me without any network?")
+    nikos.await_("Message…")
+    ariadne.await_("Read")
+    nikos.write("Loud and clear!")
+    note = seconds_until(lambda: ariadne.await_("Loud and clear!"))
+    nikos.await_("Read")
+    for phone in phones:
+        phone.picture("answered")
+    return f"The answer took {note}"
+
+
+@step("A long text arrives in one piece")
+def _():
+    text = " ".join(f"word{number}" for number in range(180))
+    nikos.write(text)
+    ariadne.await_(text, seconds=60)
+    return f"{len(text)} characters"
+
+
+@step("A message reaches an app in the background")
+def _():
+    nikos.sh("input keyevent KEYCODE_HOME")
+    time.sleep(3)
+    ariadne.write("Are you asleep?")
+    note = seconds_until(lambda: nikos.await_notification("Are you asleep?", 60))
+    nikos.sh("cmd statusbar expand-notifications")
+    time.sleep(2)
+    nikos.picture("notification")
+    nikos.sh("cmd statusbar collapse")
+    return f"The notification took {note}"
+
+
+@step("Bluetooth goes off and on again")
+def _():
+    nikos.sh("svc bluetooth disable")
+    time.sleep(6)
+    ariadne.write("Written during the silence")
+    time.sleep(5)
+    if nikos.notification("Written during the silence"):
+        raise NotThere("Bluetooth was not off")
+    ariadne.picture("waiting")
+    nikos.sh("svc bluetooth enable")
+    note = seconds_until(lambda: nikos.await_notification("Written during the silence", 120))
+    return f"It arrived {note} after Bluetooth was back"
+
+
+@step("The app is killed and comes back by itself")
+def _():
+    nikos.adb("root")
+    time.sleep(4)
+    before = nikos.sh(f"pidof {PACKAGE}")
+    nikos.sh(f"kill -9 {before}")
+    ariadne.write("Written for a dead app")
+    note = seconds_until(lambda: nikos.await_notification("Written for a dead app", 180))
+    return f"Process {before} became {nikos.sh(f'pidof {PACKAGE}')}, the message took {note}"
+
+
+@step("The phone restarts and nobody opens the app")
+def _():
+    nikos.keep = nikos.log()
+    nikos.adb("reboot")
+    time.sleep(15)
+    ariadne.write("Written during the restart")
+    nikos.adb("wait-for-device", timeout=300)
+    nikos.await_boot()
+    note = seconds_until(lambda: nikos.await_notification("Written during the restart", 240))
+    nikos.sh("wm dismiss-keyguard")
+    nikos.picture("restarted")
+    return f"It arrived {note} after the start"
+
+
+@step("Everything is in order in the end")
+def _():
+    nikos.sh(f"am start -W -n {PACKAGE}/.MainActivity")
+    nikos.tap(re.compile("Written during the restart"), seconds=60)
+    nikos.await_("Message…")
+    time.sleep(2)
+    nikos.picture("chat")
+    ariadne.sh("input keyevent KEYCODE_BACK; sleep 1; input keyevent KEYCODE_BACK; sleep 1")
+    ariadne.tap("Journeys")
+    time.sleep(3)
+    ariadne.picture("journeys")
+    ariadne.tap("Settings")
+    ariadne.await_("Visible to others and searching")
+    ariadne.picture("settings")
+    crashes = [phone.sh("logcat -b crash -d | grep -A 20 'com.airmesh'") for phone in phones]
+    if any(crashes):
+        raise NotThere("Something crashed: " + "\n".join(crashes))
+
+
+for phone in phones:
+    print(f"\n=== Log of {phone.name}\n{getattr(phone, 'keep', '')}\n{phone.log()}")
+print("\n=== Result")
+for good, title, seconds, note in results:
+    print(f"{'ok    ' if good else 'FAILED'} {title} ({seconds:.0f} s) {note if good else ''}")
+sys.exit(0 if all(result[0] for result in results) else 1)

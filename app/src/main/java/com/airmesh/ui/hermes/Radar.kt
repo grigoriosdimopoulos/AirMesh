@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.round
 import com.airmesh.ui.theme.Palette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -178,8 +176,11 @@ private fun RadarCoin(
     Column(
         Modifier
             .width(84.dp)
-            .offset { place().round() }
+            // The coins never rest. Moving only the layer spares the layout, and screen readers with it.
             .graphicsLayer {
+                val at = place()
+                translationX = at.x
+                translationY = at.y
                 val presence = orbit.presence.value
                 val lit = if (searching) sweepLight(orbit, seconds.floatValue) else 0f
                 val scale = presence * (1 + 0.12f * lit)
