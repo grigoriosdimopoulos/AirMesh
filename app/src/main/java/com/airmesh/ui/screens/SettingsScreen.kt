@@ -1,6 +1,5 @@
 package com.airmesh.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -28,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -38,10 +35,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.airmesh.R
 import com.airmesh.bluetooth.Obstacle
-import com.airmesh.ui.hermes.GoldButton
 import com.airmesh.ui.hermes.GoldField
 import com.airmesh.ui.hermes.Icons
 import com.airmesh.ui.hermes.IdentityCoin
@@ -49,7 +44,6 @@ import com.airmesh.ui.hermes.Panel
 import com.airmesh.ui.hermes.QuietButton
 import com.airmesh.ui.hermes.SwitchRow
 import com.airmesh.ui.hermes.gilded
-import com.airmesh.ui.hermes.goldFrame
 import com.airmesh.ui.model.SettingsState
 import com.airmesh.ui.theme.Palette
 
@@ -202,30 +196,18 @@ private fun RenameDialog(current: String, onRename: (String) -> Unit, onDismiss:
         onRename(name)
         onDismiss()
     }
-    Dialog(onDismiss) {
-        val shape = RoundedCornerShape(28.dp)
-        Column(
-            Modifier.clip(shape).background(Palette.Onyx).goldFrame(shape).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Text(stringResource(R.string.settings_rename), style = MaterialTheme.typography.headlineSmall)
-            GoldField(
-                name,
-                { name = limitName(it) },
-                stringResource(R.string.intro_name_hint),
-                Modifier.focusRequester(focus),
-                keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-                actions = KeyboardActions { save() },
-            )
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-            ) {
-                QuietButton(stringResource(R.string.cancel), onDismiss)
-                GoldButton(stringResource(R.string.settings_save), ::save, enabled = name.isNotBlank())
-            }
-        }
+    GoldDialog(
+        stringResource(R.string.settings_rename), stringResource(R.string.settings_save), ::save, onDismiss,
+        enabled = name.isNotBlank(),
+    ) {
+        GoldField(
+            name,
+            { name = limitName(it) },
+            stringResource(R.string.intro_name_hint),
+            Modifier.focusRequester(focus),
+            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+            actions = KeyboardActions { save() },
+        )
         LaunchedEffect(Unit) { focus.requestFocus() }
     }
 }

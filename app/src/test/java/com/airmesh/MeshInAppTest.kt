@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry.getInstrumentation
 import com.airmesh.mesh.ReceiptKind
@@ -89,6 +90,8 @@ class MeshInAppTest : AppTest() {
             .getMessagesFromBundleArray(alert()!!.extras.getParcelableArray(Notification.EXTRA_MESSAGES))
         assertEquals("Where are you?", messages.single().text)
         assertEquals("Ariadne", messages.single().senderPerson?.name)
+        val shortcut = ShortcutManagerCompat.getDynamicShortcuts(app).single()
+        assertEquals("Android takes it for a conversation", shortcut.id, alert()!!.shortcutId)
 
         val reply = alert()!!.actions.first { it.remoteInputs != null }
         val typed = Bundle().apply { putCharSequence(MessageAlerts.KEY_REPLY, "On my way") }

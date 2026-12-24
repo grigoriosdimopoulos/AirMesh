@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.airmesh.R
 import com.airmesh.bluetooth.Obstacle
 import com.airmesh.ui.hermes.Caduceus
@@ -193,28 +195,42 @@ fun ObstacleBanner(obstacle: Obstacle?, onFix: (Obstacle) -> Unit, modifier: Mod
     }
 }
 
+/** A question in the middle of the screen. */
 @Composable
-fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    Dialog(onDismiss) {
+fun GoldDialog(
+    title: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit,
+    enabled: Boolean = true, content: @Composable () -> Unit,
+) {
+    // Left to itself, Android tries out several widths whenever something in the dialog changes.
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         val shape = RoundedCornerShape(28.dp)
+        val width = (LocalConfiguration.current.screenWidthDp.dp - 56.dp).coerceAtMost(400.dp)
         Column(
-            Modifier.clip(shape).background(Palette.Onyx).goldFrame(shape).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.width(width).clip(shape).background(Palette.Onyx).goldFrame(shape).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(title, style = MaterialTheme.typography.headlineSmall, color = Palette.Ivory)
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.Sand)
+            content()
             Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp),
+                Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
             ) {
                 QuietButton(stringResource(R.string.cancel), onDismiss)
-                GoldButton(confirm, {
-                    onConfirm()
-                    onDismiss()
-                })
+                GoldButton(confirm, onConfirm, enabled = enabled)
             }
         }
+    }
+}
+
+@Composable
+fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    fun answer() {
+        onConfirm()
+        onDismiss()
+    }
+    GoldDialog(title, confirm, ::answer, onDismiss) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.Sand)
     }
 }
 

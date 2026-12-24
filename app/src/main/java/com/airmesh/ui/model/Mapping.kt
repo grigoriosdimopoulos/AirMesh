@@ -29,7 +29,8 @@ fun ChatSummary.toLine(peers: Map<NodeId, MeshPeer>, typing: Set<NodeId>, lastHe
         id = id,
         name = name,
         preview = lastText,
-        draft = draft.trim(),
+        // What somebody else wrote since then matters more.
+        draft = if (unread == 0) draft.trim() else "",
         at = lastAt,
         unread = unread,
         step = lastState.takeIf { lastText != null && lastOutgoing },

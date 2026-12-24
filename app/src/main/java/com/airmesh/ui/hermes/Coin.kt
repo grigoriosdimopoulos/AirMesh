@@ -1,5 +1,7 @@
 package com.airmesh.ui.hermes
 
+import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -7,19 +9,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.airmesh.ui.theme.Display
 import com.airmesh.ui.theme.Palette
@@ -54,16 +65,13 @@ fun Coin(
 ) {
     val tilt = LocalTilt.current
     val measurer = rememberTextMeasurer()
-    val letter = remember(name) { initialOf(name).ifEmpty { "?" } }
+    val motif = remember(name) { motifOf(name) }
     val seconds = rememberSeconds(halo == Halo.LINKED)
     Spacer(
         modifier.size(size).drawWithCache {
             val ring = if (halo == Halo.NONE) 0f else 3.5.dp.toPx()
             val radius = this.size.minDimension / 2 - ring
-            val text = measurer.measure(
-                letter,
-                TextStyle(fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = (radius * 0.98f).toSp()),
-            )
+            val text = measurer.measure(motif, motifStyle(radius))
             onDrawBehind {
                 drawCoin(center, radius, metal, tilt.value)
                 drawStruck(text, center, metal)
@@ -80,6 +88,31 @@ fun Coin(
             }
         },
     )
+}
+
+private fun motifOf(name: String) = initialOf(name).ifEmpty { "?" }
+
+private fun Density.motifStyle(radius: Float) =
+    TextStyle(fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = (radius * 0.98f).toSp())
+
+/**
+ * The same coin as a picture, for what Android draws outside of the app. It takes [share] of the
+ * [width], and [ground] fills the rest.
+ */
+fun coinPicture(
+    context: Context, name: String, width: Int, share: Float = 0.97f, ground: Color = Color.Transparent,
+): Bitmap {
+    val picture = ImageBitmap(width, width)
+    val density = Density(1f)
+    val measurer = TextMeasurer(createFontFamilyResolver(context), density, LayoutDirection.Ltr)
+    val metal = Metal.of(name.lowercase())
+    CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(picture), Size(width.toFloat(), width.toFloat())) {
+        val radius = size.minDimension / 2 * share
+        drawRect(ground)
+        drawCoin(center, radius, metal)
+        drawStruck(measurer.measure(motifOf(name), motifStyle(radius)), center, metal)
+    }
+    return picture.asAndroidBitmap()
 }
 
 private fun DrawScope.drawHalo(radius: Float, seconds: Float) = rotate(seconds * 70f % 360f) {

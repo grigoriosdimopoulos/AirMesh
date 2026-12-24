@@ -166,8 +166,9 @@ class ConversationViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            firstUnread.complete(messages.unread(chatId).firstOrNull()?.id)
             chats.get(chatId)?.draft?.let { if (input.isEmpty()) input = it }
+            // The messages wait for this, so that the draft is in its place when they appear.
+            firstUnread.complete(messages.unread(chatId).firstOrNull()?.id)
         }
     }
 

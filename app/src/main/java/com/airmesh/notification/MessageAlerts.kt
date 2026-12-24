@@ -4,25 +4,23 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.app.RemoteInput
-import androidx.core.content.res.ResourcesCompat
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.airmesh.MainActivity
 import com.airmesh.R
 import com.airmesh.data.ChatEntity
 import com.airmesh.data.MessageEntity
 import com.airmesh.service.AlertActionReceiver
-import com.airmesh.ui.hermes.initialOf
+import com.airmesh.ui.hermes.coinPicture
+import com.airmesh.ui.theme.Palette
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -43,9 +41,10 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
         if (unread.isEmpty() || !manager.areNotificationsEnabled()) return
         val sender = Person.Builder()
             .setName(chat.name)
-            .setKey(chat.id.toString())
-            .setIcon(IconCompat.createWithBitmap(coin(chat.name)))
+            .setKey(shortcutOf(chat.id))
+            .setIcon(IconCompat.createWithBitmap(coinPicture(context, chat.name, COIN_SIZE)))
             .build()
+        introduce(chat, sender)
         val style = NotificationCompat.MessagingStyle(
             Person.Builder().setName(context.getString(R.string.you)).build(),
         )
@@ -58,6 +57,7 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
             .build()
         val notification = builder(chat, unread.size)
             .setStyle(style)
+            .setShortcutId(shortcutOf(chat.id))
             .setPublicVersion(public)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .addAction(replyAction(chat.id))
@@ -68,6 +68,12 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
 
     fun clear(chatId: Long) = manager.cancel(TAG, chatId.toInt())
 
+    /** For a chat that does not exist any more. */
+    fun forget(chatId: Long) {
+        clear(chatId)
+        ShortcutManagerCompat.removeLongLivedShortcuts(context, listOf(shortcutOf(chatId)))
+    }
+
     private fun builder(chat: ChatEntity, count: Int) = NotificationCompat.Builder(context, Channels.MESSAGES)
         .setSmallIcon(R.drawable.ic_notification)
         .setColor(context.getColor(R.color.gold))
@@ -77,16 +83,15 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
         .setNumber(count)
         .setAutoCancel(true)
 
-    private fun openChat(chatId: Long): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java)
-            // Part of the identity of a PendingIntent, unlike the extras.
-            .setData(Uri.parse("airmesh:chat/$chatId"))
-            .putExtra(EXTRA_CHAT, chatId)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        return PendingIntent.getActivity(
-            context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
+    private fun chatIntent(chatId: Long) = Intent(context, MainActivity::class.java)
+        // Part of the identity of a PendingIntent, unlike the extras.
+        .setData(Uri.parse("airmesh:chat/$chatId"))
+        .putExtra(EXTRA_CHAT, chatId)
+        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+    private fun openChat(chatId: Long): PendingIntent = PendingIntent.getActivity(
+        context, 0, chatIntent(chatId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     private fun replyAction(chatId: Long): NotificationCompat.Action {
         val label = context.getString(R.string.reply)
@@ -116,31 +121,39 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or flag)
     }
 
-    /** The golden coin that stands for a person everywhere in the app. */
-    private fun coin(name: String): Bitmap {
-        val size = COIN_SIZE
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.shader = LinearGradient(
-            0f, 0f, size.toFloat(), size.toFloat(),
-            intArrayOf(0xFFF8DE97.toInt(), 0xFFDDAB4E.toInt(), 0xFFA37226.toInt()), null, Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
-        paint.shader = null
-        paint.color = 0xFF1E1408.toInt()
-        paint.typeface = ResourcesCompat.getFont(context, R.font.display_semibold)
-        paint.textSize = size * 0.5f
-        paint.textAlign = Paint.Align.CENTER
-        canvas.drawText(initialOf(name), size / 2f, size / 2f - (paint.ascent() + paint.descent()) / 2, paint)
-        return bitmap
+    /**
+     * With a shortcut to the chat Android treats the notification as a conversation, which has its
+     * own place at the top and shows the coin. The chat also appears next to the icon of the app.
+     */
+    private fun introduce(chat: ChatEntity, sender: Person) {
+        val icon = coinPicture(context, chat.name, ICON_SIZE, share = ICON_SHARE, ground = Palette.Obsidian)
+        val shortcut = ShortcutInfoCompat.Builder(context, shortcutOf(chat.id))
+            .setShortLabel(chat.name)
+            .setIcon(IconCompat.createWithAdaptiveBitmap(icon))
+            .setPerson(sender)
+            .setLongLived(true)
+            .setCategories(setOf("android.shortcut.conversation"))
+            .setIntent(chatIntent(chat.id).setAction(Intent.ACTION_VIEW))
+            .build()
+        try {
+            ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
+        } catch (e: RuntimeException) {
+            // Some launchers do not support them. The notification is more important.
+            Log.w("AirMeshAlerts", "No shortcut", e)
+        }
     }
+
+    private fun shortcutOf(chatId: Long) = "chat-$chatId"
 
     companion object {
         const val EXTRA_CHAT = "chat"
         const val KEY_REPLY = "reply"
         private const val TAG = "chat"
         private const val MAX_LINES = 8
-        private const val COIN_SIZE = 128
+        private const val COIN_SIZE = 144
+
+        /** Launchers cut the icon into their own shape and show about two thirds of it. */
+        private const val ICON_SIZE = 216
+        private const val ICON_SHARE = 0.58f
     }
 }

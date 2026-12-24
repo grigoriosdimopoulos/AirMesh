@@ -118,7 +118,7 @@ class Messenger @Inject constructor(
     suspend fun deleteChat(chatId: Long) {
         engine.cancel(messages.openIds(chatId).map(UUID::fromString))
         chats.delete(chatId)
-        alerts.clear(chatId)
+        alerts.forget(chatId)
     }
 
     /**
@@ -132,6 +132,7 @@ class Messenger @Inject constructor(
                 if (other.id == chatId) return@withTransaction
                 messages.move(other.id, chatId)
                 chats.delete(other.id)
+                alerts.forget(other.id)
             }
             chats.bind(chatId, phone.node, phone.name, phone.nameKey)
         }

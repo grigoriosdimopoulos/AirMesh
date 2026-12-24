@@ -30,7 +30,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,7 +49,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.airmesh.ui.theme.Palette
@@ -210,9 +214,20 @@ fun GoldField(
     trailing: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(27.dp)
+    // Text that comes from elsewhere starts with the cursor behind it, ready to be continued.
+    var typed by remember { mutableStateOf(TextFieldValue()) }
+    val shown = if (typed.text == value) typed else TextFieldValue(value, TextRange(value.length))
+    // Several changes may happen before [value] follows.
+    var reported by remember(value) { mutableStateOf(value) }
     BasicTextField(
-        value,
-        onChange,
+        shown,
+        {
+            typed = it
+            if (it.text != reported) {
+                reported = it.text
+                onChange(it.text)
+            }
+        },
         modifier,
         textStyle = style.copy(color = Palette.Ivory),
         singleLine = singleLine,

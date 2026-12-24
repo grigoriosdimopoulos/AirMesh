@@ -3,6 +3,7 @@ package com.airmesh.ui.hermes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -11,7 +12,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -195,7 +198,11 @@ private fun RadarCoin(
         Coin(peer.name, size = coin, halo = peer.halo)
         if (named) Text(
             peer.name,
-            Modifier.height(NameHeight),
+            // Often the thread to this phone passes right behind the name.
+            Modifier
+                .height(NameHeight)
+                .background(Palette.Obsidian.copy(alpha = 0.75f), CircleShape)
+                .padding(horizontal = 7.dp),
             style = MaterialTheme.typography.labelMedium,
             color = if (peer.halo == Halo.NONE) Palette.Dust else Palette.Ivory,
             maxLines = 1,
