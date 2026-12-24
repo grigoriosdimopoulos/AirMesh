@@ -31,7 +31,8 @@ import com.airmesh.bluetooth.RadioEnvironment
 class Repairs(
     /** True when Android refuses to ask for the Bluetooth permission again. */
     val denied: Boolean,
-    val askPermissions: () -> Unit,
+    /** Asks for all of it, one question after the other. */
+    val askEverything: () -> Unit,
     val fix: (Obstacle) -> Unit,
     val askNotifications: () -> Unit,
     val askBattery: () -> Unit,
@@ -47,13 +48,14 @@ fun rememberRepairs(onChange: () -> Unit): Repairs {
     // Whether Android would have explained itself before the question, see below.
     var couldExplain by remember { mutableStateOf(false) }
     var openAfterwards by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var batteryNext by remember { mutableStateOf(false) }
 
     val screen = rememberLauncherForActivityResult(StartActivityForResult()) { changed() }
-    fun open(intent: Intent) = try {
+    // Some phones lack one or the other of these screens.
+    fun open(intent: Intent, otherwise: () -> Unit = { screen.launch(appSettings(context)) }) = try {
         screen.launch(intent)
     } catch (_: ActivityNotFoundException) {
-        // Some phones lack one or the other of these screens.
-        screen.launch(appSettings(context))
+        otherwise()
     }
 
     val permissions = rememberLauncherForActivityResult(RequestMultiplePermissions()) { answers ->
@@ -63,7 +65,9 @@ fun rememberRepairs(onChange: () -> Unit): Repairs {
         if (refused) openAfterwards?.invoke()
         denied = refused && !RadioEnvironment.hasPermissions(context)
         openAfterwards = null
-        changed()
+        val askBattery = batteryNext && RadioEnvironment.hasPermissions(context) && !isUnlimited(context)
+        batteryNext = false
+        if (askBattery) open(batteryRequest(context), otherwise = changed) else changed()
     }
     fun ask(wanted: List<String>, otherwise: (() -> Unit)?) {
         couldExplain = wanted.any { canExplain(context, it) }
@@ -75,7 +79,10 @@ fun rememberRepairs(onChange: () -> Unit): Repairs {
 
     return Repairs(
         denied = denied,
-        askPermissions = { ask(RadioEnvironment.permissions + notificationPermission, null) },
+        askEverything = {
+            batteryNext = true
+            ask(RadioEnvironment.permissions + notificationPermission, null)
+        },
         fix = { obstacle ->
             when (obstacle) {
                 Obstacle.PERMISSION -> askPermissions { open(appSettings(context)) }

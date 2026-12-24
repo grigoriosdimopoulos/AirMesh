@@ -12,7 +12,8 @@ IN_REACH = re.compile(r"\d+ phones? in reach")
 REPLY = re.compile("reply", re.IGNORECASE)
 
 ariadne = Phone("emulator-5554", "Ariadne")
-nikos = Phone("emulator-5556", "Nikos")
+# This one has a harder life: it is killed and restarted, without the right to always run.
+nikos = Phone("emulator-5556", "Nikos", runs_free=False)
 
 step("Both phones start", vital=True)(start)
 step("Installing", vital=True)(install)
@@ -93,13 +94,15 @@ def _():
 @step("Bluetooth goes off and on again")
 def _():
     nikos.sh("svc bluetooth disable")
-    time.sleep(6)
-    ariadne.write("Written during the silence")
-    time.sleep(5)
-    if nikos.notification("Written during the silence"):
-        raise NotThere("Bluetooth was not off")
-    ariadne.picture("waiting")
-    nikos.sh("svc bluetooth enable")
+    try:
+        time.sleep(6)
+        ariadne.write("Written during the silence")
+        time.sleep(5)
+        if nikos.notification("Written during the silence"):
+            raise NotThere("Bluetooth was not off")
+        ariadne.picture("waiting")
+    finally:
+        nikos.sh("svc bluetooth enable")
     note = seconds_until(lambda: nikos.await_notification("Written during the silence", 120))
     return f"It arrived {note} after Bluetooth was back"
 

@@ -36,7 +36,8 @@ class RadioEnvironment @Inject constructor(@ApplicationContext private val conte
         }
         val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
         if (needsLocation) filter.addAction(LocationManager.MODE_CHANGED_ACTION)
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Only the system may send these. But the part of it that does is an app of its own on some phones.
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
     }
 
     /** Permissions change without a broadcast, so the screens call this when they return to the front. */

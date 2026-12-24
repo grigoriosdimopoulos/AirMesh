@@ -134,7 +134,7 @@ private fun Welcome(app: AppViewModel, landing: Landing, arrival: Arrival) {
         needsPermissions = !allowed,
         needsLocation = RadioEnvironment.needsLocation,
         denied = repairs.denied,
-        onAllow = repairs.askPermissions,
+        onAllow = repairs.askEverything,
         onOpenSettings = repairs.openAppSettings,
         onDone = app::introduce,
     )

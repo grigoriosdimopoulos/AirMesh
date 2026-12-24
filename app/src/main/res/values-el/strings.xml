@@ -24,6 +24,8 @@
     <string name="intro_wings_location_text">Μέχρι το Android 11 η αναζήτηση Bluetooth χρειάζεται αυτή την άδεια. Το AirMesh δεν διαβάζει ποτέ την τοποθεσία σου.</string>
     <string name="intro_wings_notify">Ειδοποίηση για μηνύματα</string>
     <string name="intro_wings_notify_text">Για να τα βλέπεις και με κλειστή την εφαρμογή.</string>
+    <string name="intro_wings_battery">Λειτουργία στην τσέπη</string>
+    <string name="intro_wings_battery_text">Για να φτάνουν τα μηνύματα και με σβηστή οθόνη.</string>
     <string name="intro_wings_button">Επίτρεψε και απογειώσου</string>
     <string name="intro_wings_denied">Το Android δεν ρωτάει πια γι\' αυτό. Δώσε την άδεια από τις ρυθμίσεις της εφαρμογής.</string>
     <string name="open_settings">Άνοιγμα ρυθμίσεων</string>
@@ -39,8 +41,8 @@
     <!-- Chats -->
     <string name="chats_nearby_none">Ψάχνω για παρέα</string>
     <plurals name="chats_nearby">
-        <item quantity="one">%1$d κινητό σε εμβέλεια</item>
-        <item quantity="other">%1$d κινητά σε εμβέλεια</item>
+        <item quantity="one">%1$d κινητό κοντά</item>
+        <item quantity="other">%1$d κινητά κοντά</item>
     </plurals>
     <string name="chats_empty_title">Δεν πέταξε τίποτα ακόμα</string>
     <string name="chats_empty_text">Άνοιξε το ραντάρ και γράψε σε κάποιον γύρω σου. Ή γράψε σε ένα όνομα: το μήνυμα περιμένει μέχρι να πλησιάσει αυτός ο άνθρωπος.</string>

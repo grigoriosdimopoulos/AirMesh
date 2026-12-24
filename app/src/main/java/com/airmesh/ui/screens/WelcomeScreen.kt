@@ -1,6 +1,7 @@
 package com.airmesh.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -8,6 +9,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -17,9 +19,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -39,11 +43,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -75,6 +82,7 @@ import com.airmesh.ui.hermes.stretch
 import com.airmesh.ui.theme.Palette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.sin
 
@@ -106,6 +114,21 @@ fun WelcomeScreen(
             onDone(name)
         }
     }
+    val scroll = rememberScrollState()
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
+    // On a small phone the new coin takes the place of the emblem, or the button would be out of sight.
+    var crowded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(struck) {
+        if (!struck) return@LaunchedEffect
+        // Only if needed, because a list that moves takes the next tap for a wish to stop it.
+        if (scroll.value > 0) launch { scroll.animateScrollTo(0, tween(420, easing = Glide)) }
+        snapshotFlow { keyboard.getBottom(density) }.first { it == 0 }
+        // How much room the keyboard has left is known after the next layout.
+        repeat(2) { withFrameNanos { } }
+        snapshotFlow { scroll.maxValue }.first { it in 1..<Int.MAX_VALUE }
+        crowded = true
+    }
     Box(Modifier.fillMaxSize()) {
         GoldDust(Modifier.fillMaxSize())
         Column(
@@ -113,16 +136,26 @@ fun WelcomeScreen(
                 .fillMaxSize()
                 .imePadding()
                 // Inside of it, because the coin flies out over the edge of the screen.
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 26.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val shown = Modifier.graphicsLayer { alpha = if (arrival == Arrival.LANDED) 1f else 0f }
-            LivingEmblem(remember { emptyFlow() }, with(landing) { shown.emblemPlace() }.changesStage("emblem").size(96.dp))
-            WordMark(with(landing) { shown.namePlace() }.changesStage("name"), textHeight = 26.dp)
-            MeanderLine(Modifier.padding(horizontal = 40.dp, vertical = 14.dp))
+            AnimatedVisibility(
+                !crowded,
+                exit = shrinkVertically(tween(520, easing = Glide), shrinkTowards = Alignment.Top) + fadeOut(tween(260)),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val shown = Modifier.graphicsLayer { alpha = if (arrival == Arrival.LANDED) 1f else 0f }
+                    LivingEmblem(
+                        remember { emptyFlow() },
+                        with(landing) { shown.emblemPlace() }.changesStage("emblem").size(96.dp),
+                    )
+                    WordMark(with(landing) { shown.namePlace() }.changesStage("name"), textHeight = 26.dp)
+                    MeanderLine(Modifier.padding(horizontal = 40.dp, vertical = 14.dp))
+                }
+            }
             AnimatedContent(
                 struck,
                 transitionSpec = {
@@ -247,6 +280,7 @@ private fun WingsStep(
             Reason(Icons.Bluetooth, stringResource(R.string.intro_wings_nearby), stringResource(R.string.intro_wings_nearby_text))
         }
         Reason(Icons.Bell, stringResource(R.string.intro_wings_notify), stringResource(R.string.intro_wings_notify_text))
+        Reason(Icons.Battery, stringResource(R.string.intro_wings_battery), stringResource(R.string.intro_wings_battery_text))
         if (denied) {
             Text(
                 stringResource(R.string.intro_wings_denied),

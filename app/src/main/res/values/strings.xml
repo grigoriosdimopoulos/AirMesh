@@ -25,6 +25,8 @@
     <string name="intro_wings_location_text">Up to Android 11 a Bluetooth search needs this permission. AirMesh never reads your location.</string>
     <string name="intro_wings_notify">Tell you about messages</string>
     <string name="intro_wings_notify_text">So that you notice them when the app is closed.</string>
+    <string name="intro_wings_battery">Stay awake in your pocket</string>
+    <string name="intro_wings_battery_text">So that messages also arrive while the screen is off.</string>
     <string name="intro_wings_button">Allow and take off</string>
     <string name="intro_wings_denied">Android no longer asks for this. Please allow it in the settings of the app.</string>
     <string name="open_settings">Open settings</string>

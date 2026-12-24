@@ -2,9 +2,14 @@ package com.airmesh.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.airmesh.R
 import com.airmesh.bluetooth.Obstacle
 import com.airmesh.ui.hermes.Landing
 import com.airmesh.ui.model.ChatsState
@@ -34,6 +39,10 @@ class GreekScreensTest : ScreensTest("el")
 /** The smallest phones that are still around, with large text. */
 @Config(qualifiers = "en-w320dp-h568dp-xhdpi", fontScale = 1.3f)
 class SmallScreensTest : ScreensTest("small")
+
+/** A phone of the days when screens were 16:9. */
+@Config(qualifiers = "el-w360dp-h640dp-xhdpi")
+class ShortScreensTest : ScreensTest("short")
 
 /** Draws every screen with sample data. */
 @RunWith(AndroidJUnit4::class)
@@ -131,5 +140,16 @@ abstract class ScreensTest(private val kind: String) {
         compose.show { WelcomeScreen(Landing(), Arrival.LANDED, true, false, false, {}, {}, {}) }
         settle()
         shoot("welcome")
+    }
+
+    @Test
+    fun wings() {
+        compose.show { WelcomeScreen(Landing(), Arrival.LANDED, true, false, false, {}, {}, {}) }
+        compose.onNode(hasSetTextAction()).performTextInput("Αριάδνη")
+        settle(200)
+        compose.onNode(hasSetTextAction()).performImeAction()
+        settle()
+        compose.onNodeWithText(compose.activity.getString(R.string.intro_wings_button)).assertExists()
+        shoot("wings")
     }
 }

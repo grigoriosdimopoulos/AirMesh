@@ -1,7 +1,10 @@
 package com.airmesh
 
+import android.app.Activity
 import android.content.pm.PackageManager
+import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
@@ -88,6 +91,12 @@ class StoryTest : AppTest() {
         compose.runOnUiThread {
             compose.activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions, granted)
         }
+        pass(32)
+        // The coin waits until the last question is answered, too.
+        val question = shadowOf(compose.activity).nextStartedActivityForResult.intent
+        assertEquals(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, question.action)
+        compose.onNodeWithText(string(R.string.intro_wings_button)).assertIsEnabled()
+        compose.runOnUiThread { shadowOf(compose.activity).receiveResult(question, Activity.RESULT_OK, null) }
     }
 
     private companion object {

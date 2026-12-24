@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.compose.ui.MotionDurationScale
@@ -131,6 +132,7 @@ abstract class AppTest(animations: Boolean = true) {
     /** Gets through the first minute without watching it. */
     protected fun moveInAs(name: String) {
         allow(*RadioEnvironment.permissions.toTypedArray(), Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(app.getSystemService(PowerManager::class.java)).setIgnoringBatteryOptimizations(app.packageName, true)
         until("the app asks for a name") { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         pass(3_600)
         field().performTextInput(name)

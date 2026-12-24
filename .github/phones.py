@@ -22,7 +22,10 @@ TAGS = [f"AirMesh{part}:V" for part in (
     "", "Radio", "Host", "Client", "Advertiser", "Scanner", "Service", "Messenger", "Alerts",
 )]
 # Up to Android 11 the question is about the location, with an answer of its own.
-ALLOW = re.compile("allow|allow only while using the app|while using the app", re.IGNORECASE)
+ALLOW = re.compile("allow|allow only while using the app|while using the app|yes", re.IGNORECASE)
+DENY = re.compile("deny|no", re.IGNORECASE)
+# The last question, in the words of new and of old Androids.
+BACKGROUND = re.compile(r"Let app always run in background\?|Ignore battery optimizations\?")
 
 phones = []
 results = []
@@ -37,8 +40,9 @@ class Phone:
     # What a restart would wipe out.
     old_log = old_crash = ""
 
-    def __init__(self, serial, name):
-        self.serial, self.name = serial, name
+    def __init__(self, serial, name, runs_free=True):
+        """[runs_free] is the answer to the question whether the app may always run in the background."""
+        self.serial, self.name, self.runs_free = serial, name, runs_free
         phones.append(self)
 
     def adb(self, *command, timeout=60):
@@ -134,6 +138,7 @@ class Phone:
         self.tap("Message…")
         time.sleep(1)
         self.type(text)
+        self.await_(text, seconds=20)
         whole = text * copies
         while copies > 1:
             for key in "ACVV":
@@ -148,7 +153,10 @@ class Phone:
         while not self.find(wanted):
             if time.time() > until:
                 raise NotThere(f"{self.name} never got to {wanted}")
-            question = self.find(ALLOW)
+            last = self.find(BACKGROUND)
+            if last:
+                self.picture("background")
+            question = self.find(DENY if last and not self.runs_free else ALLOW)
             if question:
                 self.tap_at(question)
                 time.sleep(1.5)
@@ -304,6 +312,8 @@ def first_minute():
         phone.await_(ALLOW)
         phone.picture("question")
         phone.allow_until("Open the radar")
+        if (PACKAGE in phone.sh("dumpsys deviceidle whitelist")) != phone.runs_free:
+            raise NotThere(f"Android did not hear the last answer of {phone.name}")
 
 
 def no_crash():
