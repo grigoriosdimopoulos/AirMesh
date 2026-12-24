@@ -66,9 +66,11 @@ class Phone:
 
     def screen(self):
         """Everything on the screen as (label, bounds)."""
-        raw = self.adb("exec-out", "uiautomator dump /dev/tty", timeout=40).stdout.decode(errors="replace")
+        done = self.adb("exec-out", "uiautomator dump /dev/tty", timeout=40)
+        raw = done.stdout.decode(errors="replace")
         end = raw.rfind("</hierarchy>")
         if end < 0:
+            print(f"    {self.name} does not tell what it shows: {(raw + done.stderr.decode())[-200:].strip()}", flush=True)
             return []
         try:
             nodes = ElementTree.fromstring(raw[raw.index("<"):end + len("</hierarchy>")]).iter("node")
@@ -99,7 +101,10 @@ class Phone:
                 if bounds:
                     return bounds
             if time.time() > until:
-                raise NotThere(f"{self.name} does not see {wanted}, but {[label for label, _ in self.screen()]}")
+                labels = [label for label, _ in self.screen()]
+                if not labels:
+                    print(f"    What it is busy with:\n{self.sh('timeout 5 uiautomator events')[-3000:]}", flush=True)
+                raise NotThere(f"{self.name} does not see {wanted}, but {labels}")
             time.sleep(0.4)
 
     def picture(self, title):

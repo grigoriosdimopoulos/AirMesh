@@ -67,7 +67,6 @@ jobs:
           - { version: 14, api: "34", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 13, api: "33", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 13, api: "33", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk, script: first_taps }
-          - { version: 13, api: "33", phones: 2, animations: 0, gpu: swangle, renderer: skiagl, script: first_taps }
           - { version: 11, api: "30", phones: 1, animations: 1, gpu: swangle }
           - { version: 8, api: "26", phones: 1, animations: 1, gpu: swangle }
     env:

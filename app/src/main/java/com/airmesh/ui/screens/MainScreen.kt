@@ -54,7 +54,14 @@ fun MainScreen(app: AppViewModel, landing: Landing, arrival: Arrival, onOpenChat
     val chats: ChatsViewModel = hiltViewModel()
     val chatsState by chats.state.collectAsStateWithLifecycle()
     fun show(tab: Tab) {
-        scope.launch { pages.animateScrollToPage(tab.ordinal, animationSpec = Turn) }
+        android.util.Log.v("AirMesh", "show $tab from ${pages.currentPage} ${pages.settledPage} ${pages.isScrollInProgress}")
+        scope.launch {
+            try {
+                pages.animateScrollToPage(tab.ordinal, animationSpec = Turn)
+            } finally {
+                android.util.Log.v("AirMesh", "arrived at ${pages.currentPage} $coroutineContext")
+            }
+        }
     }
 
     BackHandler(pages.currentPage != Tab.CHATS.ordinal) { show(Tab.CHATS) }
