@@ -154,7 +154,7 @@
     <string name="settings_save">Αποθήκευση</string>
     <string name="settings_feel">Εμφάνιση και αίσθηση</string>
     <string name="settings_vibration">Δόνηση</string>
-    <string name="settings_vibration_text">Ένα φτερούγισμα όταν φεύγει μήνυμα</string>
+    <string name="settings_vibration_text">Ένα φτερούγισμα όταν φεύγει ή φτάνει μήνυμα</string>
     <string name="settings_calm">Ήρεμα κινούμενα γραφικά</string>
     <string name="settings_calm_text">Λιγότερη κίνηση στην οθόνη</string>
     <string name="settings_previews">Κείμενο στις ειδοποιήσεις</string>

@@ -143,8 +143,9 @@ internal class GattHost(
             handler.post {
                 when (newState) {
                     BluetoothProfile.STATE_DISCONNECTED -> gone(device)
-                    // Android also reports the connections this phone opened itself.
-                    BluetoothProfile.STATE_CONNECTED -> if (!isOwn(device.address)) {
+                    // Android also reports the connections this phone opened itself, and before the
+                    // service is there, the ones to watches, headphones and an earlier run of this app.
+                    BluetoothProfile.STATE_CONNECTED -> if (serviceAdded.isCompleted && !isOwn(device.address)) {
                         callers[device.address] = SystemClock.elapsedRealtime() + CALLER_SETUP_MS
                     }
                 }
@@ -185,21 +186,23 @@ internal class GattHost(
             preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray?,
         ) {
             handler.post {
-                if (responseNeeded) respond(device, requestId, offset, value)
-                if (characteristic.uuid != GattProfile.INBOX || value == null) return@post
+                val link = links[device.address]
+                if (responseNeeded) respond(device, requestId, offset, value, accepted = link != null)
+                if (characteristic.uuid != GattProfile.INBOX || link == null || value == null) return@post
                 if (preparedWrite) {
                     longWrites.getOrPut(device.address) { ByteArrayOutputStream() }.write(value)
                 } else {
-                    links[device.address]?.let { events.onBytes(it, value) }
+                    events.onBytes(link, value)
                 }
             }
         }
 
         override fun onExecuteWrite(device: BluetoothDevice, requestId: Int, execute: Boolean) {
             handler.post {
-                respond(device, requestId, 0, null)
+                val link = links[device.address]
+                respond(device, requestId, 0, null, accepted = link != null)
                 val collected = longWrites.remove(device.address)?.toByteArray()
-                if (execute && collected != null) links[device.address]?.let { events.onBytes(it, collected) }
+                if (execute && link != null && collected != null) events.onBytes(link, collected)
             }
         }
 
@@ -207,8 +210,16 @@ internal class GattHost(
             handler.post { links[device.address]?.sent(status) }
         }
 
-        private fun respond(device: BluetoothDevice, requestId: Int, offset: Int, value: ByteArray?) {
-            val answered = server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value)
+        /**
+         * What did not reach anybody must not be [accepted]. A phone that was connected to an
+         * earlier run of this app only notices by this that it has to connect again.
+         */
+        private fun respond(
+            device: BluetoothDevice, requestId: Int, offset: Int, value: ByteArray?, accepted: Boolean = true,
+        ) {
+            val status = if (accepted) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_WRITE_NOT_PERMITTED
+            val answered = server?.sendResponse(device, requestId, status, offset, value)
+            if (!accepted) Log.d(TAG, "${device.address} still writes to an old connection")
             if (answered == false) Log.w(TAG, "Could not answer ${device.address}")
         }
     }

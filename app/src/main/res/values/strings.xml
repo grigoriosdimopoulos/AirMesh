@@ -155,7 +155,7 @@
     <string name="settings_save">Save</string>
     <string name="settings_feel">Look and feel</string>
     <string name="settings_vibration">Vibration</string>
-    <string name="settings_vibration_text">A flutter when a message takes off</string>
+    <string name="settings_vibration_text">A flutter when a message takes off or lands</string>
     <string name="settings_calm">Calm animations</string>
     <string name="settings_calm_text">Less movement on the screen</string>
     <string name="settings_previews">Text in notifications</string>

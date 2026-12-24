@@ -83,8 +83,11 @@ interface MeshListener {
     /** This phone took a message of somebody else on board, received from [from]. */
     suspend fun onCarrying(from: MeshPeer)
 
-    /** A phone announced itself, for the first time or again. */
-    suspend fun onHeard(peer: MeshPeer)
+    /**
+     * A phone announced itself, for the first time or again. Returns the messages that have been
+     * waiting for its key. They are sealed before anything else is said to that phone.
+     */
+    suspend fun onHeard(peer: MeshPeer): List<OutgoingMessage>
 
     fun onTyping(node: NodeId, active: Boolean)
 

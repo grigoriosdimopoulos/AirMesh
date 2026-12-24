@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -69,6 +70,9 @@ class AppViewModel @Inject constructor(
     /** Something flew through the mesh. */
     val beats: Flow<Unit> = messenger.events.map { }
 
+    /** A message landed before the eyes of the user. */
+    val landings: Flow<Unit> = messenger.events.filter { it is MeshEvent.Received && it.seen }.map { }
+
     private val _allowed = MutableStateFlow(RadioEnvironment.hasPermissions(context))
     val allowed: StateFlow<Boolean> = _allowed
 
@@ -95,6 +99,10 @@ class AppViewModel @Inject constructor(
 
     fun deleteChat(id: Long) {
         viewModelScope.launch { messenger.deleteChat(id) }
+    }
+
+    fun setListOnScreen(visible: Boolean) {
+        messenger.listOnScreen = visible
     }
 }
 

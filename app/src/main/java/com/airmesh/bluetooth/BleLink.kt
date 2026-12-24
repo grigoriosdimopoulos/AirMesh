@@ -53,6 +53,9 @@ internal abstract class BleLink(
         scope.launch { shutDown() }
     }
 
+    /** Writes nothing, which the other phone only accepts while its app knows about this connection. */
+    protected fun probe() = send(ByteArray(0))
+
     protected fun startWriting() {
         scope.launch {
             for (item in queue) {
@@ -77,11 +80,11 @@ internal abstract class BleLink(
     private suspend fun write(bytes: ByteArray): Boolean {
         val size = (mtu - ATT_HEADER).coerceIn(MIN_CHUNK, MAX_CHUNK)
         var from = 0
-        while (from < bytes.size) {
+        do {
             val chunk = bytes.copyOfRange(from, minOf(from + size, bytes.size))
             if (perform(StepKind.WRITE, WRITE_TIMEOUT_MS) { startWrite(chunk) } != SUCCESS) return false
             from += chunk.size
-        }
+        } while (from < bytes.size)
         return true
     }
 

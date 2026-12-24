@@ -24,6 +24,10 @@ import org.robolectric.Shadows.shadowOf
 
 /** What makes AirMesh more than a chat between two phones, seen from inside the app. */
 class MeshInAppTest : AppTest() {
+    private fun alert(): Notification? = app.getSystemService(NotificationManager::class.java)
+        .activeNotifications.firstOrNull { it.tag == "chat" }?.notification
+
+    private val Notification.isQuiet get() = groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
 
     @Test
     fun `a message for somebody unknown waits until that phone comes by`() {
@@ -83,9 +87,8 @@ class MeshInAppTest : AppTest() {
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         ariadne.write("Hermes", "Where are you?")
 
-        val manager = app.getSystemService(NotificationManager::class.java)
-        fun alert(): Notification? = manager.activeNotifications.firstOrNull { it.tag == "chat" }?.notification
         until("the notification is there") { alert() != null }
+        assertFalse(alert()!!.isQuiet)
         val messages = Notification.MessagingStyle.Message
             .getMessagesFromBundleArray(alert()!!.extras.getParcelableArray(Notification.EXTRA_MESSAGES))
         assertEquals("Where are you?", messages.single().text)
@@ -122,6 +125,8 @@ class MeshInAppTest : AppTest() {
         until("they know each other") { ariadne.peers.any { it.name == "Hermes" } }
         ariadne.write("Hermes", "Hello")
         awaitText("Hello")
+        until("the notification is there") { alert() != null }
+        assertTrue("Nothing covers the list that shows the message already", alert()!!.isQuiet)
         pass(700)
         compose.onAllNodes(hasText("Ariadne")).onFirst().performTouchInput { longClick() }
         awaitText(string(R.string.chat_delete_question, "Ariadne"))
@@ -159,5 +164,22 @@ class MeshInAppTest : AppTest() {
         tap("Draft: half a thought")
         awaitText("Keep this")
         assertTrue(compose.onAllNodes(hasText("half a thought")).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun `nobody has to wait for the end of the intro`() {
+        moveInAs("Hermes")
+        startChatWith("Nikos")
+        send("Keep this")
+        press(R.string.back)
+        pass(700)
+        compose.activityRule.scenario.close()
+        restart()
+        // The first touch skips ahead, the next one counts although the emblem is still flying.
+        tap("Keep this")
+        pass(50)
+        tap("Keep this")
+        pass(700)
+        assertTrue(shows(string(R.string.write_hint)))
     }
 }

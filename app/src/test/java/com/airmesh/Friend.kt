@@ -67,7 +67,7 @@ class Friend(val name: String, private val scope: CoroutineScope) : MeshListener
         carried++
     }
 
-    override suspend fun onHeard(peer: MeshPeer) = Unit
+    override suspend fun onHeard(peer: MeshPeer) = emptyList<OutgoingMessage>()
     override fun onTyping(node: NodeId, active: Boolean) = Unit
     override fun onError(error: Throwable) = throw error
 }

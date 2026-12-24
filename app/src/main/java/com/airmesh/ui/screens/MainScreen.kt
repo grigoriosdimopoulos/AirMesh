@@ -58,6 +58,11 @@ fun MainScreen(app: AppViewModel, landing: Landing, arrival: Arrival, onOpenChat
     }
 
     BackHandler(pages.currentPage != Tab.CHATS.ordinal) { show(Tab.CHATS) }
+    val listOnScreen = pages.settledPage == Tab.CHATS.ordinal
+    LifecycleResumeEffect(listOnScreen) {
+        app.setListOnScreen(listOnScreen)
+        onPauseOrDispose { app.setListOnScreen(false) }
+    }
     val padding = PaddingValues(
         top = 8.dp, bottom = 112.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
     )

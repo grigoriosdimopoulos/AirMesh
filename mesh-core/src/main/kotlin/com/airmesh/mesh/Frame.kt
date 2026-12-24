@@ -5,8 +5,11 @@ import java.util.zip.CRC32
 
 /** What two directly connected phones say to each other. */
 internal sealed interface Frame {
-    /** First frame in both directions: a freshly signed announcement of the phone itself. */
-    class Hello(val announce: Packet) : Frame
+    /**
+     * First frame in both directions: a freshly signed announcement of the phone itself. The
+     * [run] is another one whenever the app was started again.
+     */
+    class Hello(val run: Long, val announce: Packet) : Frame
 
     /** Ids of everything the phone could pass on. */
     class Offer(val ids: List<UUID>) : Frame
@@ -22,7 +25,7 @@ internal sealed interface Frame {
 
     fun encode(): ByteArray {
         val (type, payload) = when (this) {
-            is Hello -> HELLO to announce.encode()
+            is Hello -> HELLO to ByteWriter().i64(run).raw(announce.encode()).toByteArray()
             is Offer -> OFFER to ids.encodeIds()
             is Want -> WANT to ids.encodeIds()
             is Data -> DATA to packet.encode()
@@ -52,7 +55,7 @@ internal sealed interface Frame {
 
         /** Null for frame types added by a newer version of the app, which are skipped. */
         fun decode(type: Int, payload: ByteArray): Frame? = when (type) {
-            HELLO -> Hello(Packet.decode(payload))
+            HELLO -> ByteReader(payload).let { Hello(it.i64(), Packet.decode(it.raw(it.remaining))) }
             OFFER -> Offer(payload.decodeIds())
             WANT -> Want(payload.decodeIds())
             DATA -> Data(Packet.decode(payload))

@@ -97,6 +97,8 @@ private fun Stage(settings: UserSettings, app: AppViewModel, chatToOpen: Long?, 
     val isNew = rememberSaveable { settings.name == null }
     // Whoever taps a notification wants to read the message right away.
     var arrival by rememberSaveable { mutableStateOf(if (chatToOpen == null) Arrival.WAITING else Arrival.LANDED) }
+    val touch = LocalTouch.current
+    LaunchedEffect(app, touch) { app.landings.collect { touch.flutter() } }
 
     SharedTransitionLayout(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalSharedScope provides this) {

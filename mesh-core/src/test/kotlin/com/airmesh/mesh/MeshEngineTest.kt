@@ -132,6 +132,21 @@ class MeshEngineTest {
     }
 
     @Test
+    fun `what waited for somebody is sealed before they get to see it`() = world {
+        val anna = phone("Anna")
+        val zoe = phone("Zoe")
+        val ids = List(3) { anna.write("zoe", "hi $it") }
+        pass(HOUR)
+        assertTrue(anna.store.messages().none { (it.body as Body.Message).sealed })
+        connect(anna, zoe)
+        pass(SECOND)
+        assertEquals(listOf("hi 0", "hi 1", "hi 2"), zoe.inbox.map { it.text }.sorted())
+        assertTrue(zoe.inbox.all { it.sealed })
+        assertEquals(0, zoe.copies)
+        assertTrue(ids.all { anna.has(ReceiptKind.DELIVERED, it) })
+    }
+
+    @Test
     fun `long texts get through the smallest packets`() = world {
         val a = phone("A")
         val b = phone("B")
@@ -188,6 +203,28 @@ class MeshEngineTest {
         a.write("B", "still there?", sealFor = b)
         pass(5 * SECOND)
         assertEquals("still there?", b.inbox.single().text)
+    }
+
+    @Test
+    fun `a restarted phone is not taken for a second connection`() {
+        val (small, large) = List(2) { Identity.generate() }.sortedBy { it.node }
+        for ((survivor, restarted) in listOf(small to large, large to small)) world {
+            val a = phone("A", identity = survivor)
+            val b = phone("B", identity = restarted)
+            connect(a, b)
+            pass(SECOND)
+            // Only the app of B ends. Bluetooth keeps the connection, but nobody listens to it any more.
+            b.switchOff()
+            val again = phone("B", store = b.store, identity = restarted)
+            connect(again, a)
+            pass(SECOND)
+            assertTrue(connected(again, a))
+            assertFalse(connected(a, b))
+            val id = a.write("B", "are you back?", sealFor = again)
+            pass(SECOND)
+            assertEquals("are you back?", again.inbox.single().text)
+            assertTrue(a.has(ReceiptKind.DELIVERED, id))
+        }
     }
 
     @Test

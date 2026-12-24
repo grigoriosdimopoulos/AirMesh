@@ -95,6 +95,9 @@ class World(private val test: TestScope) {
         val known = mutableMapOf<String, MeshPeer>()
         val errors = mutableListOf<Throwable>()
         val sent = mutableMapOf<UUID, NodeId?>()
+
+        /** Messages to somebody whose key is not known yet. */
+        private val waiting = mutableListOf<OutgoingMessage>()
         var carried = 0
         var storageBroken = false
         var copies = 0
@@ -118,6 +121,7 @@ class World(private val test: TestScope) {
             val id = UUID.randomUUID()
             sent[id] = sealFor?.identity?.node
             val message = OutgoingMessage(id, toName, sealFor?.identity?.publicKey, text, clock())
+            if (sealFor == null) waiting += message
             test.backgroundScope.launch { engine.send(message) }
             return id
         }
@@ -162,8 +166,12 @@ class World(private val test: TestScope) {
             carried++
         }
 
-        override suspend fun onHeard(peer: MeshPeer) {
+        override suspend fun onHeard(peer: MeshPeer): List<OutgoingMessage> {
             known[peer.name] = peer
+            val now = waiting.filter { UserName.same(it.toName, peer.name) }
+            waiting -= now.toSet()
+            now.forEach { sent[it.id] = peer.node }
+            return now.map { OutgoingMessage(it.id, peer.name, peer.key.bytes, it.text, it.writtenAt) }
         }
 
         override fun onTyping(node: NodeId, active: Boolean) {

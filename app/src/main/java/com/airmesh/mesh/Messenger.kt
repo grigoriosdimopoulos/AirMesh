@@ -34,7 +34,8 @@ import javax.inject.Singleton
 /** Something that just happened in the mesh, for the animations to pick up. */
 sealed interface MeshEvent {
     data class Sent(val chatId: Long) : MeshEvent
-    data class Received(val chatId: Long, val from: NodeId) : MeshEvent
+    /** [seen] when it appeared on the screen right away, so that there was no need for a notification. */
+    data class Received(val chatId: Long, val from: NodeId, val seen: Boolean) : MeshEvent
     data class Delivered(val messageId: String, val by: NodeId) : MeshEvent
     data class Carried(val from: NodeId) : MeshEvent
 }
@@ -73,6 +74,9 @@ class Messenger @Inject constructor(
 
     /** The chat on screen. Messages arriving there are read immediately and make no noise. */
     private val openChat = MutableStateFlow<Long?>(null)
+
+    /** Whether the list of chats is on screen, where new messages cannot be missed either. */
+    @Volatile var listOnScreen = false
 
     val links = object : LinkEvents {
         override fun onUp(link: MeshLink) = engine.onLinkUp(link)
@@ -136,7 +140,7 @@ class Messenger @Inject constructor(
             }
             chats.bind(chatId, phone.node, phone.name, phone.nameKey)
         }
-        messages.undelivered(chatId).forEach { dispatch(it) }
+        sendWaiting(chatId)
     }
 
     private fun newChat(name: String, node: String?) =
@@ -169,15 +173,19 @@ class Messenger @Inject constructor(
         dispatch(message)
     }
 
-    /** Hands a stored message to the mesh, encrypted when the key of the recipient is known. */
     private suspend fun dispatch(message: MessageEntity) {
-        val chat = chats.get(message.chatId) ?: return
+        address(message)?.let { engine.send(it) }
+    }
+
+    /** A stored message the way the mesh takes it, encrypted when the key of the recipient is known. */
+    private suspend fun address(message: MessageEntity): OutgoingMessage? {
+        val chat = chats.get(message.chatId) ?: return null
         val phone = chat.node?.let { phones.get(it) }
         messages.setRecipient(message.id, phone?.node, sealed = phone != null)
-        engine.send(
-            OutgoingMessage(UUID.fromString(message.id), chat.name, phone?.publicKey, message.text, message.at),
-        )
+        return OutgoingMessage(UUID.fromString(message.id), chat.name, phone?.publicKey, message.text, message.at)
     }
+
+    private suspend fun sendWaiting(chatId: Long) = messages.undelivered(chatId).forEach { dispatch(it) }
 
     suspend fun deleteMessage(messageId: String) {
         engine.cancel(listOf(UUID.fromString(messageId)))
@@ -205,8 +213,9 @@ class Messenger @Inject constructor(
 
     override suspend fun onMessage(message: IncomingMessage) {
         val node = message.fromNode.toString()
+        var opened: Long? = null
         val chat = database.withTransaction {
-            hear(node, message.fromName, message.fromKey, message.writtenAt)
+            opened = hear(node, message.fromName, message.fromKey, message.writtenAt)
             val chat = chats.byNode(node)
                 ?: newChat(message.fromName, node).let { it.copy(id = chats.insert(it)) }
             val inserted = messages.insert(
@@ -226,12 +235,16 @@ class Messenger @Inject constructor(
             phones.countReceived(node)
             days.count(today(), received = 1)
             chat
-        } ?: return
+        }
+        opened?.let { scope.launch { sendWaiting(it) } }
+        if (chat == null) return
 
         showTyping(message.fromNode, false)
-        _events.tryEmit(MeshEvent.Received(chat.id, message.fromNode))
-        if (openChat.value == chat.id) scope.launch { markRead(chat.id) }
-        else alerts.show(chat, messages.unread(chat.id), settings.settings.first().previews)
+        val inChat = openChat.value == chat.id
+        val quiet = listOnScreen
+        _events.tryEmit(MeshEvent.Received(chat.id, message.fromNode, seen = inChat || quiet))
+        if (inChat) scope.launch { markRead(chat.id) }
+        else alerts.show(chat, messages.unread(chat.id), settings.settings.first().previews, quiet)
     }
 
     override suspend fun onReceipt(receipt: IncomingReceipt): Boolean {
@@ -247,15 +260,16 @@ class Messenger @Inject constructor(
         }
         if (!genuine) return false
 
-        database.withTransaction {
-            hear(node, receipt.fromName, receipt.fromKey, receipt.at)
+        val opened = database.withTransaction {
             rows.forEach { row ->
                 when (receipt.kind) {
                     ReceiptKind.DELIVERED -> messages.markDelivered(row.id, receipt.path.joinToString("\n"), receipt.at)
                     ReceiptKind.READ -> messages.markRead(row.id, receipt.at)
                 }
             }
+            hear(node, receipt.fromName, receipt.fromKey, receipt.at)
         }
+        opened?.let { scope.launch { sendWaiting(it) } }
         rows.forEach { _events.tryEmit(MeshEvent.Delivered(it.id, receipt.fromNode)) }
         return true
     }
@@ -268,26 +282,27 @@ class Messenger @Inject constructor(
         _events.tryEmit(MeshEvent.Carried(from.node))
     }
 
-    override suspend fun onHeard(peer: MeshPeer) = database.withTransaction {
-        hear(peer.node.toString(), peer.name, peer.key.bytes, peer.heardAt)
+    override suspend fun onHeard(peer: MeshPeer): List<OutgoingMessage> {
+        val opened = database.withTransaction { hear(peer.node.toString(), peer.name, peer.key.bytes, peer.heardAt) }
+        return opened?.let { messages.undelivered(it) }.orEmpty().mapNotNull { address(it) }
     }
 
-    /** Remembers the phone and connects it with the chat it belongs to. */
-    private suspend fun hear(node: String, name: String, key: ByteArray, at: Long) {
+    /**
+     * Remembers the phone and connects it with the chat it belongs to. Returns that chat when
+     * messages in it were waiting for the key, so that they can be encrypted now.
+     */
+    private suspend fun hear(node: String, name: String, key: ByteArray, at: Long): Long? {
         val nameKey = UserName.key(name)
         phones.heard(node, name, nameKey, key, at)
         val bound = chats.byNode(node)
         val waiting = chats.byName(nameKey).filter { it.node == null }
-        val chat = bound ?: waiting.firstOrNull() ?: return
+        val chat = bound ?: waiting.firstOrNull() ?: return null
         if (chat.node != node || chat.name != name) chats.bind(chat.id, node, name, nameKey)
         waiting.filter { it.id != chat.id }.forEach {
             messages.move(it.id, chat.id)
             chats.delete(it.id)
         }
-        if (waiting.isNotEmpty()) {
-            // The key is known now, so what waits for this person can be encrypted.
-            scope.launch { messages.undelivered(chat.id).forEach { dispatch(it) } }
-        }
+        return chat.id.takeIf { waiting.isNotEmpty() }
     }
 
     override fun onTyping(node: NodeId, active: Boolean) = showTyping(node, active)

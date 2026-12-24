@@ -35,9 +35,10 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
         Channels.create(context)
     }
 
+    /** A [quiet] one only joins the others, without a sound and without covering the screen. */
     // Checked right here, but lint only recognises one particular way of doing so.
     @SuppressLint("MissingPermission")
-    fun show(chat: ChatEntity, unread: List<MessageEntity>, previews: Boolean) {
+    fun show(chat: ChatEntity, unread: List<MessageEntity>, previews: Boolean, quiet: Boolean) {
         if (unread.isEmpty() || !manager.areNotificationsEnabled()) return
         val sender = Person.Builder()
             .setName(chat.name)
@@ -57,6 +58,7 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
             .build()
         val notification = builder(chat, unread.size)
             .setStyle(style)
+            .setSilent(quiet)
             .setShortcutId(shortcutOf(chat.id))
             .setPublicVersion(public)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

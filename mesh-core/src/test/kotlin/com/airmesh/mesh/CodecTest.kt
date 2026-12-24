@@ -81,7 +81,7 @@ class CodecTest {
     @Test
     fun `frames are found whatever the chunk size`() {
         val frames = listOf(
-            Frame.Hello(announce), Frame.Offer(List(300) { UUID.randomUUID() }), Frame.Want(emptyList()),
+            Frame.Hello(Long.MIN_VALUE + 5, announce), Frame.Offer(List(300) { UUID.randomUUID() }), Frame.Want(emptyList()),
             Frame.Data(sealed), Frame.Typing(true), Frame.Bye,
         )
         val stream = frames.map { it.encode() }.reduce(ByteArray::plus)

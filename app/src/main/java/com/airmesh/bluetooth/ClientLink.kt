@@ -156,6 +156,9 @@ internal class ClientLink(
             }
         }
 
+        /** Happens when the other app was closed, while Bluetooth keeps the connection to its phone. */
+        override fun onServiceChanged(gatt: BluetoothGatt) = probe()
+
         override fun onMtuChanged(gatt: BluetoothGatt, newMtu: Int, status: Int) {
             if (status == BluetoothGatt.GATT_SUCCESS) mtu = newMtu
             completeStep(StepKind.MTU, status)

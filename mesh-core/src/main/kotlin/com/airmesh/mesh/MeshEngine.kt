@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.random.Random
 
 /**
  * Store-and-forward routing between phones that meet each other over Bluetooth.
@@ -38,6 +39,9 @@ class MeshEngine(
         /** Packets the phone on the other side is known to have. */
         val has = RecentIds(4_000)
         var peer: MeshPeer? = null
+
+        /** Which run of the app is on the other side. */
+        var run = 0L
         var heardAt = openedAt
         var comparedAt = 0L
     }
@@ -50,6 +54,7 @@ class MeshEngine(
     private val heard = HashMap<NodeId, Heard>()
     private val recent = RecentIds(20_000)
 
+    private val run = Random.nextLong()
     private lateinit var identity: Identity
     private lateinit var packets: PacketFactory
     private var name = ""
@@ -91,7 +96,7 @@ class MeshEngine(
     fun onLinkUp(link: MeshLink) = post {
         val connection = Connection(link, elapsed())
         connections[link] = connection
-        connection.send(Frame.Hello(currentAnnounce()))
+        connection.send(Frame.Hello(run, currentAnnounce()))
     }
 
     fun onBytes(link: MeshLink, bytes: ByteArray) = post {
@@ -122,15 +127,7 @@ class MeshEngine(
      * Puts a message on its way. Sending the same message again replaces the earlier packet,
      * which is how a message is encrypted anew once the recipient's key becomes known.
      */
-    suspend fun send(message: OutgoingMessage) = ask {
-        if (store.settledBy(message.id) == null) {
-            val packet = packets.message(name, message)
-            store.heldMessages(message.id)
-                .filter { it.own && it.packet.id != packet.id }
-                .forEach { store.release(it.packet.id) }
-            sendOwn(packet, since = message.writtenAt)
-        }
-    }
+    suspend fun send(message: OutgoingMessage) = ask { sendOwn(message) }
 
     suspend fun markRead(messageIds: List<UUID>, sender: NodeId) = ask {
         messageIds.chunked(Packet.MAX_RECEIPT_IDS).forEach { ids ->
@@ -174,7 +171,7 @@ class MeshEngine(
     private suspend fun receive(from: Connection, frame: Frame) {
         if (from.peer == null && frame !is Frame.Hello) throw MalformedException("no hello before $frame")
         when (frame) {
-            is Frame.Hello -> receiveHello(from, frame.announce)
+            is Frame.Hello -> receiveHello(from, frame.run, frame.announce)
             is Frame.Offer -> {
                 frame.ids.forEach(from.has::add)
                 val missing = frame.ids.filterNot { isSeen(it) }
@@ -197,7 +194,7 @@ class MeshEngine(
         }
     }
 
-    private suspend fun receiveHello(from: Connection, packet: Packet) {
+    private suspend fun receiveHello(from: Connection, run: Long, packet: Packet) {
         val announce = packet.body as? Body.Announce ?: throw MalformedException("hello without announcement")
         val peerName = UserName.clean(packet.originName) ?: throw MalformedException("hello without name")
         if (!PacketFactory.isGenuine(packet, announce)) throw MalformedException("hello with a bad signature")
@@ -205,13 +202,15 @@ class MeshEngine(
 
         val peer = MeshPeer(packet.origin, peerName, PublicKeyBytes(announce.publicKey), true, emptyList(), clock())
         from.peer = peer
+        from.run = run
         val twin = connections.values.firstOrNull { it !== from && it.peer?.node == peer.node }
         if (twin != null) {
             val extra = if (isBetter(from, twin)) twin else from
             drop(extra)
             if (extra === from) {
+                // Which also shows whether the other one still works.
                 twin.comparedAt = 0
-                return
+                return compare(twin)
             }
         }
         receiveAnnounce(from, packet, announce)
@@ -221,12 +220,14 @@ class MeshEngine(
 
     /**
      * Both phones may connect to each other at the same moment. They have to agree on which of
-     * the two connections to give up, or they would close one each and end up with none.
+     * the two connections to give up, or they would close one each and end up with none. But
+     * when the other app was started again, nobody listens to the old connection any more, even
+     * though Bluetooth still keeps it.
      */
     private fun isBetter(new: Connection, old: Connection): Boolean {
         val newInitiator = initiator(new)
         val oldInitiator = initiator(old)
-        return newInitiator == oldInitiator || newInitiator > oldInitiator
+        return new.run != old.run || newInitiator == oldInitiator || newInitiator > oldInitiator
     }
 
     private fun initiator(connection: Connection): NodeId =
@@ -268,7 +269,7 @@ class MeshEngine(
         heard[packet.origin] = Heard(held, peer, elapsed() - packet.ageMs, reachable = fresh)
         connections.values.filter { it.peer?.node == packet.origin }.forEach { it.peer = peer }
         if (stale) store.holdAnnounce(held)
-        listener.onHeard(peer)
+        listener.onHeard(peer).forEach { sendOwn(it) }
         if (fresh) flood(held, except = from)
         refreshPeers()
     }
@@ -389,6 +390,15 @@ class MeshEngine(
     }
 
     // Sending --------------------------------------------------------------------------------
+
+    private suspend fun sendOwn(message: OutgoingMessage) {
+        if (store.settledBy(message.id) != null) return
+        val packet = packets.message(name, message)
+        store.heldMessages(message.id)
+            .filter { it.own && it.packet.id != packet.id }
+            .forEach { store.release(it.packet.id) }
+        sendOwn(packet, since = message.writtenAt)
+    }
 
     private suspend fun sendOwn(packet: Packet, since: Long) {
         val held = MeshStore.Held(packet, since, own = true)
