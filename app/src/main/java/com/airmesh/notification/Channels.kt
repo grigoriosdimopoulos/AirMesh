@@ -1,0 +1,26 @@
+package com.airmesh.notification
+
+import android.content.Context
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationManagerCompat
+import com.airmesh.R
+
+internal object Channels {
+    const val MESSAGES = "messages"
+    const val STATUS = "status"
+
+    fun create(context: Context) {
+        val messages = NotificationChannelCompat.Builder(MESSAGES, NotificationManagerCompat.IMPORTANCE_HIGH)
+            .setName(context.getString(R.string.channel_messages))
+            .setVibrationEnabled(true)
+            .setLightsEnabled(true)
+            .setLightColor(context.getColor(R.color.gold))
+            .build()
+        val status = NotificationChannelCompat.Builder(STATUS, NotificationManagerCompat.IMPORTANCE_LOW)
+            .setName(context.getString(R.string.channel_status))
+            .setDescription(context.getString(R.string.channel_status_description))
+            .setShowBadge(false)
+            .build()
+        NotificationManagerCompat.from(context).createNotificationChannelsCompat(listOf(messages, status))
+    }
+}

@@ -96,16 +96,23 @@ class World(private val test: TestScope) {
         val errors = mutableListOf<Throwable>()
         val sent = mutableMapOf<UUID, NodeId?>()
         var carried = 0
+        var storageBroken = false
         var copies = 0
         var typingFrom: NodeId? = null
 
-        private val clock: () -> Long = { 1_700_000_000_000 + test.currentTime + skew }
-        val engine = MeshEngine(store, this, MeshConfig(), clock, elapsed = { test.currentTime })
+        private var slept = 0L
+        private val clock: () -> Long = { 1_700_000_000_000 + test.currentTime + slept + skew }
+        val engine = MeshEngine(store, this, MeshConfig(), clock, elapsed = { test.currentTime + slept })
         private val job = test.backgroundScope.launch { engine.run(identity, name) }
 
         val reachable get() = engine.peers.value.map { it.name }
 
         fun switchOff() = job.cancel()
+
+        /** Standby: time goes by, but nothing on this phone runs. */
+        fun sleep(ms: Long) {
+            slept += ms
+        }
 
         fun write(toName: String, text: String, sealFor: Phone? = null): UUID {
             val id = UUID.randomUUID()
@@ -137,6 +144,7 @@ class World(private val test: TestScope) {
         fun has(kind: ReceiptKind, id: UUID) = receipts.any { it.kind == kind && id in it.messageIds }
 
         override suspend fun onMessage(message: IncomingMessage) {
+            if (storageBroken) throw IllegalStateException("disk full")
             if (inbox.any { it.id == message.id }) copies++ else inbox += message
         }
 
@@ -216,9 +224,9 @@ class MemoryStore : MeshStore {
         announces[held.packet.origin] = held.row()
     }
 
-    override suspend fun sweep(now: Long, foreignBefore: Long, maxForeign: Int) {
+    override suspend fun sweep(now: Long, heldBefore: Long, maxForeign: Int) {
         seen.values.removeIf { it < now }
-        rows.values.removeIf { !it.own && it.since < foreignBefore }
+        rows.values.removeIf { it.since < heldBefore && !(it.own && Packet.decode(it.bytes).body is Body.Message) }
         val foreign = rows.filterValues { !it.own }.keys.toList()
         foreign.take((foreign.size - maxForeign).coerceAtLeast(0)).forEach(rows::remove)
     }

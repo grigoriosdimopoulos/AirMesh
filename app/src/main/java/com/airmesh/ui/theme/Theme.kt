@@ -1,31 +1,68 @@
 package com.airmesh.ui.theme
 
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
-private val AirMeshDarkColorScheme = darkColorScheme(
-    primary = Gold,
-    onPrimary = AirMeshBlack,
-    primaryContainer = GoldDark,
-    onPrimaryContainer = AirMeshWhite,
-    secondary = GoldLight,
-    onSecondary = AirMeshBlack,
-    background = AirMeshBlack,
-    onBackground = AirMeshWhite,
-    surface = AirMeshSurface,
-    onSurface = AirMeshWhite,
-    surfaceVariant = AirMeshSurfaceVariant,
-    onSurfaceVariant = AirMeshGray,
-    outline = AirMeshGray,
-    error = androidx.compose.ui.graphics.Color(0xFFCF6679)
+private val Colors = darkColorScheme(
+    primary = Palette.Gold,
+    onPrimary = Palette.Ink,
+    secondary = Palette.GoldLight,
+    onSecondary = Palette.Ink,
+    background = Palette.Night,
+    onBackground = Palette.Ivory,
+    surface = Palette.Obsidian,
+    onSurface = Palette.Ivory,
+    surfaceVariant = Palette.Onyx,
+    onSurfaceVariant = Palette.Sand,
+    surfaceContainerLow = Palette.Obsidian,
+    surfaceContainer = Palette.Onyx,
+    surfaceContainerHigh = Palette.Smoke,
+    outline = Palette.Hairline,
+    outlineVariant = Palette.Hairline,
+    error = Palette.Terracotta,
+    onError = Palette.Night,
+)
+
+private fun title(size: Int, line: Int, weight: FontWeight = FontWeight.SemiBold) =
+    TextStyle(fontFamily = Display, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
+
+private fun text(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
+    TextStyle(fontFamily = Body, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
+
+private val Type = Typography(
+    displayLarge = title(52, 58),
+    displayMedium = title(42, 48),
+    displaySmall = title(34, 40),
+    headlineLarge = title(30, 36),
+    headlineMedium = title(26, 32),
+    headlineSmall = title(22, 28),
+    titleLarge = title(20, 26),
+    titleMedium = text(16, 22, FontWeight.SemiBold),
+    titleSmall = text(14, 20, FontWeight.SemiBold),
+    bodyLarge = text(16, 23),
+    bodyMedium = text(15, 21),
+    bodySmall = text(13, 18),
+    labelLarge = text(14, 20, FontWeight.Medium),
+    labelMedium = text(12, 16, FontWeight.Medium),
+    labelSmall = text(11, 14, FontWeight.Medium),
 )
 
 @Composable
-fun AirMeshTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = AirMeshDarkColorScheme,
-        typography = AirMeshTypography,
-        content = content
-    )
+fun HermesTheme(content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = Colors, typography = Type) {
+        CompositionLocalProvider(
+            LocalContentColor provides Palette.Ivory,
+            LocalTextSelectionColors provides TextSelectionColors(Palette.Gold, Palette.Gold.copy(alpha = 0.35f)),
+            content = content,
+        )
+    }
 }

@@ -6,3 +6,8 @@ local.properties
 .DS_Store
 .kotlin/
 captures/
+
+# The key for releases must stay private.
+signing.properties
+*.keystore
+*.jks

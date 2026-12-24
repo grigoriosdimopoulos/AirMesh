@@ -32,7 +32,7 @@ class MeshEngine(
     /** Never jumps, unlike the time of day. For timeouts. */
     private val elapsed: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
-    private class Connection(val link: MeshLink, val openedAt: Long) {
+    private class Connection(val link: MeshLink, var openedAt: Long) {
         val decoder = FrameDecoder()
 
         /** Packets the phone on the other side is known to have. */
@@ -55,6 +55,7 @@ class MeshEngine(
     private var name = ""
     private var ownAnnounce: Packet? = null
     private var announcedAt = 0L
+    private var tickedAt = 0L
     private var sweptAt = Long.MIN_VALUE
 
     private val _peers = MutableStateFlow<List<MeshPeer>>(emptyList())
@@ -68,6 +69,7 @@ class MeshEngine(
         packets = PacketFactory(identity)
         this@MeshEngine.name = name
         restoreAnnounces()
+        tickedAt = elapsed()
         launch {
             while (isActive) {
                 delay(config.tickMs)
@@ -318,22 +320,27 @@ class MeshEngine(
     }
 
     private suspend fun receiveOwnMessage(packet: Packet, message: Body.Message) {
-        val fromName = UserName.clean(packet.originName)
-        val text = packets.read(packet, message)
+        val isCopy = store.settledBy(message.messageId) == identity.node
+        if (!isCopy) {
+            val fromName = UserName.clean(packet.originName)
+            val text = packets.read(packet, message)
+            if (fromName == null || text == null) return remember(packet.id)
+            listener.onMessage(
+                IncomingMessage(
+                    id = message.messageId,
+                    fromNode = packet.origin,
+                    fromName = fromName,
+                    fromKey = message.senderKey,
+                    text = text,
+                    writtenAt = clock() - packet.ageMs,
+                    sealed = message.sealed,
+                    path = packet.route,
+                ),
+            )
+            // Only now that it is stored. If the app dies before this line, the message is fetched again.
+            store.settle(message.messageId, identity.node, until = clock() + config.rememberMs)
+        }
         remember(packet.id)
-        if (fromName == null || text == null) return
-        listener.onMessage(
-            IncomingMessage(
-                id = message.messageId,
-                fromNode = packet.origin,
-                fromName = fromName,
-                fromKey = message.senderKey,
-                text = text,
-                writtenAt = clock() - packet.ageMs,
-                sealed = message.sealed,
-                path = packet.route,
-            ),
-        )
         // Also for copies: another copy means that somebody has not heard of the first receipt.
         val ids = listOf(message.messageId)
         sendOwn(
@@ -450,6 +457,13 @@ class MeshEngine(
 
     private suspend fun tick() {
         val now = elapsed()
+        val slept = now - tickedAt - config.tickMs
+        tickedAt = now
+        // A phone in standby hears nothing, which says nothing about its connections.
+        if (slept > config.tickMs) connections.values.forEach {
+            it.openedAt += slept
+            it.heardAt += slept
+        }
         connections.values.toList().forEach { connection ->
             when {
                 connection.peer == null && now - connection.openedAt > config.helloTimeoutMs -> drop(connection)

@@ -1,0 +1,278 @@
+package com.airmesh.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.airmesh.R
+import com.airmesh.ui.hermes.Coin
+import com.airmesh.ui.hermes.Icons
+import com.airmesh.ui.hermes.Metal
+import com.airmesh.ui.hermes.QuietButton
+import com.airmesh.ui.hermes.TURN
+import com.airmesh.ui.hermes.drawWing
+import com.airmesh.ui.hermes.easeInOut
+import com.airmesh.ui.hermes.goldFrame
+import com.airmesh.ui.hermes.goldTone
+import com.airmesh.ui.hermes.mix
+import com.airmesh.ui.hermes.rememberSeconds
+import com.airmesh.ui.hermes.stretch
+import com.airmesh.ui.model.Bubble
+import com.airmesh.ui.model.ConversationState
+import com.airmesh.ui.theme.Palette
+import kotlinx.coroutines.launch
+import kotlin.math.sin
+
+/** A panel that slides in from below. [content] gets a function that closes it with its animation. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HermesSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(
+        onDismiss,
+        sheetState = sheet,
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        containerColor = Palette.Obsidian,
+        contentColor = Palette.Ivory,
+        scrimColor = Palette.Night.copy(alpha = 0.72f),
+        dragHandle = {
+            Box(Modifier.padding(vertical = 12.dp).size(40.dp, 4.dp).background(Palette.GoldDeep, CircleShape))
+        },
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 22.dp, end = 22.dp, bottom = 24.dp),
+        ) {
+            content { then ->
+                scope.launch { sheet.hide() }.invokeOnCompletion {
+                    onDismiss()
+                    then()
+                }
+            }
+        }
+    }
+}
+
+/** Everything that is known about how one message got from one phone to the other. */
+@Composable
+fun JourneySheet(bubble: Bubble, name: String, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    val you = stringResource(R.string.you)
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+    HermesSheet(onDismiss) { close ->
+        Text(stringResource(R.string.journey_title), style = MaterialTheme.typography.headlineSmall)
+        Route(
+            stops = if (bubble.outgoing) listOf(you) + bubble.path + name else listOf(name) + bubble.path + you,
+            step = bubble.step,
+            modifier = Modifier.padding(vertical = 18.dp),
+        )
+        Fact(Icons.Feather, stringResource(R.string.journey_written, fullTime(bubble.at)))
+        when {
+            bubble.outgoing && bubble.step == 0 -> Fact(Icons.Clock, stringResource(R.string.journey_waiting))
+            bubble.outgoing && bubble.step == 1 -> Fact(Icons.Route, stringResource(R.string.journey_travelling))
+            bubble.path.isEmpty() -> Fact(Icons.Route, stringResource(R.string.journey_direct))
+            else -> Fact(Icons.Route, pluralStringResource(R.plurals.journey_carried, bubble.path.size, bubble.path.size))
+        }
+        bubble.deliveredAt?.let { Fact(Icons.Check, stringResource(R.string.journey_delivered, fullTime(it))) }
+        if (bubble.outgoing) bubble.readAt?.let { Fact(Icons.Eye, stringResource(R.string.journey_read, fullTime(it))) }
+        Fact(
+            if (bubble.sealed) Icons.Lock else Icons.LockOpen,
+            when {
+                bubble.sealed -> stringResource(R.string.journey_sealed)
+                bubble.outgoing -> stringResource(R.string.journey_open, name)
+                else -> stringResource(R.string.journey_open_in)
+            },
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuietButton(
+                stringResource(if (copied) R.string.copied else R.string.copy),
+                {
+                    clipboard.setText(AnnotatedString(bubble.text))
+                    copied = true
+                },
+                Modifier.weight(1f),
+                if (copied) Icons.Check else Icons.Copy,
+            )
+            QuietButton(stringResource(R.string.delete), { close(onDelete) }, Modifier.weight(1f), Icons.Trash)
+        }
+    }
+}
+
+@Composable
+private fun Fact(icon: ImageVector, text: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = Palette.Gold)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.Sand)
+    }
+}
+
+/** The phones a message passed, with a winged spark that flies the same way again and again. */
+@Composable
+private fun Route(stops: List<String>, step: Int, modifier: Modifier) {
+    val seconds = rememberSeconds()
+    val stopWidth = 78.dp
+    val gap = 26.dp
+    val coin = 54.dp
+    Box(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            val y = coin.toPx() / 2 + 14.dp.toPx()
+            val stride = (stopWidth + gap).toPx()
+            val first = size.width / 2 - stride * (stops.size - 1) / 2
+            drawRoute(y, first, stride, stops.size, step, seconds.floatValue)
+        }
+        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            stops.forEachIndexed { index, stop ->
+                val end = index == 0 || index == stops.lastIndex
+                Column(Modifier.width(stopWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val you = stop == stringResource(R.string.you)
+                    Box(Modifier.height(coin), contentAlignment = Alignment.Center) {
+                        if (you) Coin(stop, size = if (end) coin else 42.dp, metal = Metal.GOLD)
+                        else Coin(stop, size = if (end) coin else 42.dp)
+                    }
+                    Text(
+                        stop,
+                        Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (end) Palette.Ivory else Palette.Sand,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawRoute(y: Float, first: Float, stride: Float, stops: Int, step: Int, time: Float) {
+    val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 6.dp.toPx()), -time * 12.dp.toPx() % 10.dp.toPx())
+    val arrived = step >= 2
+    val last = first + stride * (stops - 1)
+    drawLine(
+        if (arrived) Palette.Gold else Palette.GoldDeep, Offset(first, y), Offset(last, y), 1.6.dp.toPx(), StrokeCap.Round,
+        if (arrived) null else dash,
+    )
+    if (step == 0) return
+    // On the way it only gets as far as the other phones, which nobody can look into.
+    val round = 1.1f + 0.55f * stops
+    val at = (time % round / round).stretch(0.05f, 0.85f)
+    val reach = if (arrived) last else mix(first, last, 0.72f)
+    val fade = sin(at * TURN / 2).coerceAtMost(0.5f) * 2
+    for (index in 10 downTo 0) {
+        val behind = easeInOut((at - index * 0.014f).coerceAtLeast(0f))
+        val share = 1 - index / 10f
+        drawCircle(
+            goldTone(0.4f + 0.6f * share), (0.8f + 3f * share).dp.toPx(), Offset(mix(first, reach, behind), y),
+            alpha = share * fade,
+        )
+    }
+    val head = Offset(mix(first, reach, easeInOut(at)), y)
+    drawWing(head, 19.dp.toPx(), 1f, time * 22f, 1.7f, alpha = fade)
+    drawWing(head, 19.dp.toPx(), 1f, time * 22f, 1.7f, mirrored = true, alpha = fade)
+}
+
+/** Who this is, how to reach them and whether nobody listens in. */
+@Composable
+fun ChatInfoSheet(state: ConversationState, onDeleteChat: () -> Unit, onDismiss: () -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    HermesSheet(onDismiss) { close ->
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Coin(state.name, size = 112.dp, halo = haloOf(state.presence))
+            Text(
+                state.name,
+                Modifier.padding(top = 12.dp),
+                style = MaterialTheme.typography.headlineMedium,
+                textAlign = TextAlign.Center,
+            )
+            Text(presenceText(state.presence), style = MaterialTheme.typography.bodyMedium, color = Palette.Sand)
+        }
+        Column(
+            Modifier
+                .padding(vertical = 22.dp)
+                .fillMaxWidth()
+                .background(Palette.Onyx, RoundedCornerShape(22.dp))
+                .goldFrame(RoundedCornerShape(22.dp))
+                .padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(if (state.seal != null) Icons.Shield else Icons.LockOpen, null, Modifier.size(20.dp), tint = Palette.Gold)
+                Text(stringResource(R.string.seal_title), style = MaterialTheme.typography.titleMedium)
+            }
+            if (state.seal != null) {
+                // Two lines of three groups are easy to read to each other.
+                state.seal.split(' ').chunked(3).forEach { line ->
+                    Text(
+                        line.joinToString("   "),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Palette.GoldLight,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Text(
+                if (state.seal != null) stringResource(R.string.seal_text, state.name) else stringResource(R.string.seal_unknown),
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.Sand,
+                textAlign = TextAlign.Center,
+            )
+        }
+        QuietButton(stringResource(R.string.chat_delete), { asking = true }, Modifier.fillMaxWidth(), Icons.Trash)
+        if (asking) {
+            ConfirmDialog(
+                title = stringResource(R.string.chat_delete_question, state.name),
+                text = stringResource(R.string.chat_delete_text),
+                confirm = stringResource(R.string.delete),
+                onConfirm = { close(onDeleteChat) },
+                onDismiss = { asking = false },
+            )
+        }
+    }
+}

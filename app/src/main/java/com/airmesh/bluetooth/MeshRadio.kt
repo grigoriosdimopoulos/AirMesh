@@ -1,0 +1,309 @@
+package com.airmesh.bluetooth
+
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import com.airmesh.mesh.Beacon
+import com.airmesh.mesh.MeshLink
+import com.airmesh.mesh.NodeId
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.android.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.roundToInt
+
+/** A phone whose advertisement was received within the last moments. */
+data class Sighting(val node: NodeId, val name: String?, val rssi: Int)
+
+data class RadioStatus(val visible: Boolean = false, val searching: Boolean = false)
+
+/**
+ * Bluetooth LE side of the mesh: shows this phone to others, finds them and keeps a
+ * connection to each of them. What is said over the connections is up to [LinkEvents].
+ */
+@Singleton
+class MeshRadio @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val environment: RadioEnvironment,
+) {
+    private val thread = HandlerThread("airmesh-ble").apply { start() }
+    private val handler = Handler(thread.looper)
+    private val dispatcher = handler.asCoroutineDispatcher("airmesh-ble")
+    private val wakeLock = context.getSystemService(PowerManager::class.java)
+        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AirMesh:sync")
+        .apply { setReferenceCounted(false) }
+
+    /** A service that ends still closes its connections while the next one already starts. */
+    private val oneAtATime = Mutex()
+
+    private val _status = MutableStateFlow(RadioStatus())
+    val status: StateFlow<RadioStatus> = _status.asStateFlow()
+
+    private val _sightings = MutableStateFlow<List<Sighting>>(emptyList())
+    val sightings: StateFlow<List<Sighting>> = _sightings.asStateFlow()
+
+    /** While the app is on screen, phones are looked for with full power. */
+    val appVisible = MutableStateFlow(false)
+
+    /**
+     * Runs until cancelled. Waits whenever Bluetooth is off or not permitted and continues by
+     * itself afterwards. [linked] returns the phones that already have a connection.
+     */
+    suspend fun run(node: NodeId, name: StateFlow<String>, events: LinkEvents, linked: () -> Set<NodeId>) = oneAtATime.withLock {
+        withContext(dispatcher) {
+            environment.obstacle.collectLatest { obstacle ->
+                if (obstacle != null) return@collectLatest
+                var pause = SETTLE_MS
+                while (true) {
+                    delay(pause)
+                    try {
+                        Session(node, events, linked).run(name)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: RuntimeException) {
+                        // Bluetooth or a permission went away in the middle of a call.
+                        Log.w(TAG, "The radio stopped", e)
+                        environment.refresh()
+                    }
+                    pause = (pause * 2).coerceAtMost(LONGEST_PAUSE_MS)
+                }
+            }
+        }
+    }
+
+    /** From Bluetooth coming on to it going off again. */
+    private inner class Session(
+        private val me: NodeId,
+        private val events: LinkEvents,
+        private val linked: () -> Set<NodeId>,
+    ) : LinkEvents {
+        private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        private val manager = context.getSystemService(BluetoothManager::class.java)
+        private val adapter = manager.adapter
+        private val host = GattHost(context, manager, handler, scope, this)
+        private val scanMode = MutableStateFlow(ScanSettings.SCAN_MODE_LOW_LATENCY)
+        private val seen = HashMap<NodeId, Seen>()
+        private val dialled = HashMap<NodeId, ClientLink>()
+        private val newcomer = Channel<Unit>(Channel.CONFLATED)
+        private var wakeUntil = 0L
+        private var keepScanModeUntil = 0L
+
+        /** Returns when Android refused to offer our service, so that the caller can try again. */
+        suspend fun run(name: StateFlow<String>) = try {
+            if (host.open()) {
+                Log.i(TAG, "Radio is on, node $me")
+                coroutineScope {
+                    launch {
+                        name.collectLatest { current ->
+                            Advertiser(adapter).run(me, current) { on -> _status.update { it.copy(visible = on) } }
+                        }
+                    }
+                    launch {
+                        Scanner(adapter) { result -> handler.post { onSeen(result) } }
+                            .run(scanMode) { on -> _status.update { it.copy(searching = on) } }
+                    }
+                    launch { appVisible.collectLatest { chooseScanMode() } }
+                    launch { dialLoop() }
+                    launch { publishLoop() }
+                }
+            } else {
+                Log.w(TAG, "Android did not accept the service")
+            }
+        } finally {
+            withContext(NonCancellable) {
+                coroutineScope {
+                    dialled.values.toList().forEach { launch { it.shutDown() } }
+                    launch { host.close() }
+                }
+                scope.cancel()
+                _sightings.value = emptyList()
+                _status.value = RadioStatus()
+            }
+        }
+
+        // Finding phones ---------------------------------------------------------------------
+
+        private fun onSeen(result: ScanResult) {
+            val record = result.scanRecord ?: return
+            val sighting = Beacon.parse(record.bytes) ?: return
+            if (sighting.node == me) return
+            val now = SystemClock.elapsedRealtime()
+            val known = seen[sighting.node]
+            if (known == null) {
+                seen[sighting.node] = Seen(
+                    node = sighting.node,
+                    device = result.device,
+                    name = sighting.name,
+                    rssi = result.rssi.toFloat(),
+                    at = now,
+                    dialAt = now + if (me > sighting.node) 0 else PASSIVE_WAIT_MS,
+                )
+                Log.d(TAG, "Found ${sighting.name} (${sighting.node}) at ${result.rssi} dBm")
+                newcomer.trySend(Unit)
+                publish()
+            } else {
+                known.device = result.device
+                known.name = sighting.name ?: known.name
+                known.rssi += (result.rssi - known.rssi) * RSSI_SMOOTHING
+                known.at = now
+            }
+        }
+
+        private suspend fun publishLoop() {
+            while (true) {
+                delay(PUBLISH_MS)
+                val now = SystemClock.elapsedRealtime()
+                seen.values.removeIf { now - it.at > FORGET_MS && it.node !in dialled }
+                publish()
+            }
+        }
+
+        private fun publish() {
+            _sightings.value = seen.values.map { Sighting(it.node, it.name, it.rssi.roundToInt()) }
+                .sortedBy { it.node }
+        }
+
+        /** The modes are ordered by effort. A change restarts the scan, so less effort can wait a little. */
+        private fun chooseScanMode() {
+            val mode = when {
+                !appVisible.value -> ScanSettings.SCAN_MODE_LOW_POWER
+                linked().isEmpty() -> ScanSettings.SCAN_MODE_LOW_LATENCY
+                else -> ScanSettings.SCAN_MODE_BALANCED
+            }
+            val now = SystemClock.elapsedRealtime()
+            if (mode == scanMode.value || (mode < scanMode.value && now < keepScanModeUntil)) return
+            scanMode.value = mode
+            keepScanModeUntil = now + KEEP_SCAN_MODE_MS
+        }
+
+        // Connecting -------------------------------------------------------------------------
+
+        /** One attempt at a time. Android's Bluetooth stack does not cope well with more. */
+        private suspend fun dialLoop() {
+            while (true) {
+                withTimeoutOrNull(DIAL_POLL_MS) { newcomer.receive() }
+                chooseScanMode()
+                nextToDial()?.let { dial(it) }
+            }
+        }
+
+        /**
+         * Two phones that see each other would both start to connect. The one with the larger id
+         * goes first and the other one only steps in when nothing happened for a while.
+         */
+        private fun nextToDial(): Seen? {
+            if (dialled.size + host.linkCount >= MAX_LINKS) return null
+            val now = SystemClock.elapsedRealtime()
+            val connected = linked()
+            seen.values.filter { it.node in connected }.forEach { it.dialAt = now + RETURN_WAIT_MS }
+            return seen.values
+                .filter { it.node !in connected && it.node !in dialled && now >= it.dialAt && now - it.at < FRESH_MS }
+                .maxByOrNull { it.rssi }
+        }
+
+        private suspend fun dial(target: Seen) {
+            val link = ClientLink(context, target.device, handler, scope, object : LinkEvents by this {
+                override fun onDown(link: MeshLink) {
+                    dialled.remove(target.node)
+                    this@Session.onDown(link)
+                }
+            })
+            dialled[target.node] = link
+            Log.d(TAG, "Connecting to ${target.name} (${target.node})")
+            if (link.open()) {
+                target.failures = 0
+                // Leaves time for the greeting, which tells who is on the other side.
+                target.dialAt = SystemClock.elapsedRealtime() + RETURN_WAIT_MS
+            } else {
+                dialled.remove(target.node)
+                target.failures++
+                val pause = (FIRST_RETRY_MS shl (target.failures - 1).coerceAtMost(5)).coerceAtMost(LONGEST_RETRY_MS)
+                target.dialAt = SystemClock.elapsedRealtime() + pause
+                Log.d(TAG, "No connection to ${target.name}, next try in $pause ms")
+            }
+        }
+
+        // Connections ------------------------------------------------------------------------
+
+        override fun onUp(link: MeshLink) {
+            stayAwake()
+            events.onUp(link)
+        }
+
+        override fun onBytes(link: MeshLink, bytes: ByteArray) {
+            stayAwake()
+            events.onBytes(link, bytes)
+        }
+
+        override fun onDown(link: MeshLink) {
+            events.onDown(link)
+            chooseScanMode()
+        }
+
+        /** With the screen off the processor would go back to sleep before a message is stored. */
+        private fun stayAwake() {
+            val now = SystemClock.elapsedRealtime()
+            if (now < wakeUntil - AWAKE_MS / 2) return
+            wakeUntil = now + AWAKE_MS
+            wakeLock.acquire(AWAKE_MS)
+        }
+    }
+
+    private class Seen(
+        val node: NodeId,
+        /** Changes whenever the other phone picks a new Bluetooth address. */
+        var device: BluetoothDevice,
+        var name: String?,
+        var rssi: Float,
+        var at: Long,
+        var dialAt: Long,
+        var failures: Int = 0,
+    )
+
+    private companion object {
+        const val TAG = "AirMeshRadio"
+
+        /** Bluetooth needs a moment after it reports to be on. */
+        const val SETTLE_MS = 700L
+        const val LONGEST_PAUSE_MS = 10_000L
+
+        /** Most phones support seven connections, and headphones or a watch need theirs. */
+        const val MAX_LINKS = 6
+        const val PASSIVE_WAIT_MS = 6_000L
+        const val RETURN_WAIT_MS = 4_000L
+        const val DIAL_POLL_MS = 1_000L
+        const val FRESH_MS = 12_000L
+        const val FIRST_RETRY_MS = 1_500L
+        const val LONGEST_RETRY_MS = 30_000L
+        const val FORGET_MS = 45_000L
+        const val PUBLISH_MS = 1_000L
+        const val KEEP_SCAN_MODE_MS = 15_000L
+        const val RSSI_SMOOTHING = 0.3f
+        const val AWAKE_MS = 8_000L
+    }
+}

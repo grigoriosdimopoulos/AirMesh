@@ -1,0 +1,254 @@
+package com.airmesh.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+/** One line of the chat list. */
+data class ChatSummary(
+    val id: Long,
+    val name: String,
+    val node: String?,
+    val draft: String,
+    val lastText: String?,
+    val lastAt: Long,
+    val lastOutgoing: Boolean,
+    val lastState: Int,
+    val unread: Int,
+)
+
+data class PhoneStats(
+    val node: String,
+    val name: String,
+    val lastHeard: Long,
+    val sent: Int,
+    val received: Int,
+    val carried: Int,
+)
+
+@Dao
+interface ChatDao {
+    @Query(
+        """
+        SELECT c.id, c.name, c.node, c.draft,
+            m.text AS lastText,
+            COALESCE(CASE WHEN m.outgoing THEN m.at ELSE m.deliveredAt END, c.createdAt) AS lastAt,
+            COALESCE(m.outgoing, 0) AS lastOutgoing,
+            COALESCE(m.state, 0) AS lastState,
+            (SELECT COUNT(*) FROM messages u WHERE u.chatId = c.id AND u.outgoing = 0 AND u.readAt IS NULL) AS unread
+        FROM chats c
+        LEFT JOIN messages m ON m.id =
+            (SELECT l.id FROM messages l WHERE l.chatId = c.id ORDER BY l.rowid DESC LIMIT 1)
+        ORDER BY lastAt DESC
+        """,
+    )
+    fun summaries(): Flow<List<ChatSummary>>
+
+    @Query("SELECT * FROM chats WHERE id = :id")
+    fun watch(id: Long): Flow<ChatEntity?>
+
+    @Query("SELECT * FROM chats WHERE id = :id")
+    suspend fun get(id: Long): ChatEntity?
+
+    @Query("SELECT * FROM chats WHERE node = :node")
+    suspend fun byNode(node: String): ChatEntity?
+
+    @Query("SELECT * FROM chats WHERE nameKey = :nameKey ORDER BY node IS NULL, id DESC")
+    suspend fun byName(nameKey: String): List<ChatEntity>
+
+    @Insert
+    suspend fun insert(chat: ChatEntity): Long
+
+    @Query("UPDATE chats SET node = :node, name = :name, nameKey = :nameKey WHERE id = :id")
+    suspend fun bind(id: Long, node: String, name: String, nameKey: String)
+
+    @Query("UPDATE chats SET draft = :draft WHERE id = :id")
+    suspend fun setDraft(id: Long, draft: String)
+
+    @Query("DELETE FROM chats WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
+interface MessageDao {
+    @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY at, rowid")
+    fun inChat(chatId: Long): Flow<List<MessageEntity>>
+
+    /** Returns -1 when the message is there already. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(message: MessageEntity): Long
+
+    @Query("SELECT * FROM messages WHERE id = :id")
+    suspend fun get(id: String): MessageEntity?
+
+    @Query("SELECT * FROM messages WHERE outgoing = 1 AND state < 2 ORDER BY at")
+    suspend fun undelivered(): List<MessageEntity>
+
+    @Query("SELECT * FROM messages WHERE outgoing = 1 AND state < 2 AND chatId = :chatId ORDER BY at")
+    suspend fun undelivered(chatId: Long): List<MessageEntity>
+
+    @Query("UPDATE messages SET toNode = :toNode, sealed = :sealed WHERE id = :id")
+    suspend fun setRecipient(id: String, toNode: String?, sealed: Boolean)
+
+    @Query("UPDATE messages SET state = MAX(state, 1) WHERE id = :id AND outgoing = 1")
+    suspend fun markTravelling(id: String)
+
+    @Query(
+        """
+        UPDATE messages SET state = MAX(state, 2), path = :path, deliveredAt = COALESCE(deliveredAt, :at)
+        WHERE id = :id AND outgoing = 1
+        """,
+    )
+    suspend fun markDelivered(id: String, path: String, at: Long)
+
+    @Query(
+        """
+        UPDATE messages SET state = 3, readAt = COALESCE(readAt, :at), deliveredAt = COALESCE(deliveredAt, :at)
+        WHERE id = :id AND outgoing = 1
+        """,
+    )
+    suspend fun markRead(id: String, at: Long)
+
+    @Query("SELECT * FROM messages WHERE chatId = :chatId AND outgoing = 0 AND readAt IS NULL ORDER BY at")
+    suspend fun unread(chatId: Long): List<MessageEntity>
+
+    @Query("UPDATE messages SET readAt = :at WHERE id IN (:ids)")
+    suspend fun setSeen(ids: List<String>, at: Long)
+
+    @Query("SELECT id FROM messages WHERE chatId = :chatId AND outgoing = 1 AND state < 2")
+    suspend fun openIds(chatId: Long): List<String>
+
+    @Query("UPDATE messages SET chatId = :to WHERE chatId = :from")
+    suspend fun move(from: Long, to: Long)
+
+    @Query("DELETE FROM messages WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("SELECT COUNT(*) FROM messages WHERE outgoing = 0 AND readAt IS NULL")
+    fun unreadCount(): Flow<Int>
+}
+
+@Dao
+interface PhoneDao {
+    @Query("SELECT * FROM phones WHERE node = :node")
+    suspend fun get(node: String): PhoneEntity?
+
+    @Query("SELECT * FROM phones WHERE node = :node")
+    fun watch(node: String): Flow<PhoneEntity?>
+
+    @Query("SELECT * FROM phones WHERE nameKey = :nameKey ORDER BY lastHeard DESC LIMIT 1")
+    suspend fun byName(nameKey: String): PhoneEntity?
+
+    @Query("SELECT node, name, lastHeard, sent, received, carried FROM phones ORDER BY lastHeard DESC")
+    fun stats(): Flow<List<PhoneStats>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(phone: PhoneEntity): Long
+
+    @Query("UPDATE phones SET name = :name, nameKey = :nameKey, lastHeard = MAX(lastHeard, :heardAt) WHERE node = :node")
+    suspend fun update(node: String, name: String, nameKey: String, heardAt: Long)
+
+    @Query("UPDATE phones SET sent = sent + 1 WHERE node = :node")
+    suspend fun countSent(node: String)
+
+    @Query("UPDATE phones SET received = received + 1 WHERE node = :node")
+    suspend fun countReceived(node: String)
+
+    @Query("UPDATE phones SET carried = carried + 1 WHERE node = :node")
+    suspend fun countCarried(node: String)
+
+    @Transaction
+    suspend fun heard(node: String, name: String, nameKey: String, publicKey: ByteArray, at: Long) {
+        insert(PhoneEntity(node, name, nameKey, publicKey, firstHeard = at, lastHeard = at))
+        update(node, name, nameKey, at)
+    }
+}
+
+@Dao
+interface DayDao {
+    @Query("SELECT * FROM days WHERE day >= :from ORDER BY day")
+    fun since(from: Long): Flow<List<DayEntity>>
+
+    @Query("SELECT COALESCE(SUM(sent), 0) AS sent, COALESCE(SUM(received), 0) AS received, COALESCE(SUM(carried), 0) AS carried, 0 AS day FROM days")
+    fun total(): Flow<DayEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(day: DayEntity)
+
+    @Query("UPDATE days SET sent = sent + :sent, received = received + :received, carried = carried + :carried WHERE day = :day")
+    suspend fun increase(day: Long, sent: Int, received: Int, carried: Int)
+
+    @Transaction
+    suspend fun count(day: Long, sent: Int = 0, received: Int = 0, carried: Int = 0) {
+        insert(DayEntity(day))
+        increase(day, sent, received, carried)
+    }
+}
+
+@Dao
+interface PacketDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun hold(packet: PacketEntity)
+
+    @Query("SELECT * FROM packets WHERE id = :id")
+    suspend fun get(id: String): PacketEntity?
+
+    /** Receipts first: they are small and free other phones from carrying messages. */
+    @Query("SELECT id FROM packets ORDER BY messageId IS NOT NULL, since")
+    suspend fun ids(): List<String>
+
+    @Query("SELECT * FROM packets WHERE messageId = :messageId")
+    suspend fun forMessage(messageId: String): List<PacketEntity>
+
+    @Query("DELETE FROM packets WHERE id = :id")
+    suspend fun release(id: String)
+
+    @Query("SELECT COUNT(*) FROM packets WHERE own = 0 AND messageId IS NOT NULL")
+    fun carriedNow(): Flow<Int>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM seen WHERE id = :id)")
+    suspend fun isSeen(id: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun markSeen(seen: SeenEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun settle(settled: SettledEntity)
+
+    @Query("SELECT node FROM settled WHERE messageId = :messageId")
+    suspend fun settledBy(messageId: String): String?
+
+    @Query("SELECT * FROM announces")
+    suspend fun announces(): List<AnnounceEntity>
+
+    @Upsert
+    suspend fun holdAnnounce(announce: AnnounceEntity)
+
+    @Query("DELETE FROM seen WHERE until < :now")
+    suspend fun forgetSeen(now: Long)
+
+    @Query("DELETE FROM settled WHERE until < :now")
+    suspend fun forgetSettled(now: Long)
+
+    @Query("DELETE FROM announces WHERE since < :before")
+    suspend fun forgetAnnounces(before: Long)
+
+    @Query("DELETE FROM packets WHERE since < :before AND (own = 0 OR messageId IS NULL)")
+    suspend fun dropOld(before: Long)
+
+    @Query("DELETE FROM packets WHERE own = 0 AND id NOT IN (SELECT id FROM packets WHERE own = 0 ORDER BY since DESC LIMIT :keep)")
+    suspend fun dropBeyond(keep: Int)
+
+    @Transaction
+    suspend fun sweep(now: Long, heldBefore: Long, maxForeign: Int) {
+        forgetSeen(now)
+        forgetSettled(now)
+        forgetAnnounces(heldBefore)
+        dropOld(heldBefore)
+        dropBeyond(maxForeign)
+    }
+}

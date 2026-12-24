@@ -1,9 +1,201 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AirMesh</string>
-    <string name="notification_service_title">AirMesh</string>
-    <string name="notification_service_text">Mesh network is active</string>
-    <string name="notification_message_title">New message from %1$s</string>
-    <string name="channel_service_name">AirMesh Service</string>
-    <string name="channel_messages_name">AirMesh Messages</string>
+    <string name="app_name" translatable="false">AirMesh</string>
+    <string name="you">You</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Tabs -->
+    <string name="tab_chats">Chats</string>
+    <string name="tab_radar">Radar</string>
+    <string name="tab_stats">Journeys</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Introduction -->
+    <string name="intro_tagline">Messages with wings.\nNo internet, no towers.</string>
+    <string name="intro_name_title">What do people call you?</string>
+    <string name="intro_name_text">Others find you by this name. It is struck into your coin.</string>
+    <string name="intro_name_hint">Your name</string>
+    <string name="intro_name_button">Strike the coin</string>
+    <string name="intro_wings_title">Spread your wings</string>
+    <string name="intro_wings_text">AirMesh talks to phones nearby over Bluetooth. Android wants your permission first.</string>
+    <string name="intro_wings_nearby">Find phones nearby</string>
+    <string name="intro_wings_nearby_text">Only to connect them. Your location is never read.</string>
+    <string name="intro_wings_location">Location</string>
+    <string name="intro_wings_location_text">Up to Android 11 a Bluetooth search needs this permission. AirMesh never reads your location.</string>
+    <string name="intro_wings_notify">Tell you about messages</string>
+    <string name="intro_wings_notify_text">So that you notice them when the app is closed.</string>
+    <string name="intro_wings_button">Allow and take off</string>
+    <string name="intro_wings_denied">Android no longer asks for this. Please allow it in the settings of the app.</string>
+    <string name="open_settings">Open settings</string>
+
+    <!-- Presence -->
+    <string name="presence_linked">Right next to you</string>
+    <string name="presence_via">Reachable through %1$s</string>
+    <string name="presence_away">Last seen %1$s</string>
+    <string name="presence_unknown">Not met yet</string>
+    <string name="presence_typing">is writing…</string>
+    <string name="and_others">%1$s and %2$d more</string>
+
+    <!-- Chats -->
+    <string name="chats_nearby_none">Looking for company</string>
+    <plurals name="chats_nearby">
+        <item quantity="one">%1$d phone in reach</item>
+        <item quantity="other">%1$d phones in reach</item>
+    </plurals>
+    <string name="chats_empty_title">Nothing has flown in yet</string>
+    <string name="chats_empty_text">Open the radar and write to somebody around you. Or write to a name: the message waits until that person comes near.</string>
+    <string name="chats_empty_button">Open the radar</string>
+    <string name="chats_new">New chat</string>
+    <plurals name="chats_unread">
+        <item quantity="one">%1$d unread message</item>
+        <item quantity="other">%1$d unread messages</item>
+    </plurals>
+    <string name="chats_draft">Draft:</string>
+    <string name="chat_delete">Delete chat</string>
+    <string name="chat_delete_question">Delete the chat with %1$s?</string>
+    <string name="chat_delete_text">All its messages disappear from this phone. Messages that have not arrived yet are no longer sent.</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="today">Today</string>
+    <string name="now">now</string>
+
+    <!-- Conversation -->
+    <string name="write_hint">Message…</string>
+    <string name="send">Send</string>
+    <string name="conversation_empty">Say hello to %1$s</string>
+    <string name="conversation_empty_near">You are close to each other. Your message arrives in a moment.</string>
+    <string name="conversation_empty_far">Not in reach right now. Your message flies from phone to phone until it finds its way.</string>
+    <string name="unread_line">New messages</string>
+    <string name="twin_title">Another phone is called %1$s</string>
+    <string name="twin_text">If this is the same person with a new phone, you can go on with this chat there.</string>
+    <string name="twin_button">Same person</string>
+    <string name="chat_info">Details of the chat with %1$s</string>
+    <string name="to_newest">To the newest message</string>
+    <string name="seal_title">Seal of this chat</string>
+    <string name="seal_text">Your messages can only be opened by the phone of %1$s. Compare this number on both phones: if it is the same, nobody is in between.</string>
+    <string name="seal_unknown">As soon as you have met, your messages are encrypted for this one phone. Until then they are only signed.</string>
+
+    <!-- Journey of a message -->
+    <string name="journey_title">The journey</string>
+    <string name="journey_written">Written %1$s</string>
+    <string name="journey_waiting">Waits on this phone until somebody comes near</string>
+    <string name="journey_travelling">On its way, carried by other phones</string>
+    <string name="journey_delivered">Arrived %1$s</string>
+    <string name="journey_read">Read %1$s</string>
+    <string name="journey_direct">Flew straight from phone to phone</string>
+    <plurals name="journey_carried">
+        <item quantity="one">Carried by %1$d phone</item>
+        <item quantity="other">Carried by %1$d phones</item>
+    </plurals>
+    <string name="journey_sealed">End-to-end encrypted. The phones in between see nothing.</string>
+    <string name="journey_open">Signed but not encrypted, because %1$s had never been in reach.</string>
+    <string name="journey_open_in">Signed but not encrypted, because it was written before your phones had met.</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="delete">Delete</string>
+    <string name="state_waiting">Waiting</string>
+    <string name="state_travelling">On its way</string>
+    <string name="state_delivered">Delivered</string>
+    <string name="state_read">Read</string>
+
+    <!-- Radar -->
+    <string name="radar_title">Radar</string>
+    <string name="radar_searching">Searching around you</string>
+    <string name="radar_paused">The radar rests</string>
+    <string name="radar_empty">Nobody yet. Both phones need AirMesh open and Bluetooth switched on.</string>
+    <string name="radar_connecting">Connecting…</string>
+    <string name="radar_by_name">Write to a name</string>
+    <string name="radar_by_name_text">For somebody who is not here. The message waits and leaves with the first phone that comes by.</string>
+    <string name="radar_name_hint">Name</string>
+    <string name="radar_open">Start chat</string>
+
+    <!-- Obstacles -->
+    <string name="obstacle_bluetooth">Bluetooth is off</string>
+    <string name="obstacle_bluetooth_text">Without it your messages cannot fly.</string>
+    <string name="obstacle_bluetooth_button">Switch on</string>
+    <string name="obstacle_location">Location is off</string>
+    <string name="obstacle_location_text">Up to Android 11 the phone finds nobody without it. AirMesh never reads your location.</string>
+    <string name="obstacle_location_button">Switch on</string>
+    <string name="obstacle_permission">A permission is missing</string>
+    <string name="obstacle_permission_text">AirMesh may not look for phones nearby.</string>
+    <string name="obstacle_permission_button">Allow</string>
+    <string name="obstacle_unsupported">This phone has no Bluetooth LE</string>
+    <string name="obstacle_unsupported_text">AirMesh cannot reach anybody without it.</string>
+
+    <!-- Statistics -->
+    <string name="stats_sent">Sent</string>
+    <string name="stats_received">Received</string>
+    <string name="stats_carried">Carried</string>
+    <string name="stats_week">Last seven days</string>
+    <string name="stats_week_empty">Your first message starts the count.</string>
+    <plurals name="stats_on_board">
+        <item quantity="one">%1$d message of others is on board right now</item>
+        <item quantity="other">%1$d messages of others are on board right now</item>
+    </plurals>
+    <string name="stats_people">People on your way</string>
+    <string name="stats_people_empty">Everybody you meet appears here.</string>
+    <string name="stats_person">%1$d sent · %2$d received · %3$d carried</string>
+    <string-array name="ranks">
+        <item>Apprentice</item>
+        <item>Runner</item>
+        <item>Courier</item>
+        <item>Herald</item>
+        <item>Winged</item>
+        <item>Hermes</item>
+    </string-array>
+    <plurals name="rank_next">
+        <item quantity="one">%1$d more message to %2$s</item>
+        <item quantity="other">%1$d more messages to %2$s</item>
+    </plurals>
+    <string name="rank_top">Nobody flies higher</string>
+
+    <!-- Settings -->
+    <string name="settings_spin">Spin it with your finger</string>
+    <string name="settings_rename">Change name</string>
+    <string name="settings_save">Save</string>
+    <string name="settings_feel">Look and feel</string>
+    <string name="settings_vibration">Vibration</string>
+    <string name="settings_vibration_text">A flutter when a message takes off</string>
+    <string name="settings_calm">Calm animations</string>
+    <string name="settings_calm_text">Less movement on the screen</string>
+    <string name="settings_previews">Text in notifications</string>
+    <string name="settings_previews_text">Shows messages without opening the app</string>
+    <string name="settings_health">State of the mesh</string>
+    <string name="health_radio">Radio</string>
+    <string name="health_radio_on">Visible to others and searching</string>
+    <string name="health_radio_hidden">Searches, but this phone cannot make itself visible. It still connects to others.</string>
+    <string name="health_radio_starting">Starting…</string>
+    <string name="health_links">Connections</string>
+    <string name="health_links_none">Nobody in reach right now</string>
+    <plurals name="health_links_some">
+        <item quantity="one">%1$d phone connected directly</item>
+        <item quantity="other">%1$d phones connected directly</item>
+    </plurals>
+    <string name="health_battery">Works in the background</string>
+    <string name="health_battery_ok">Android lets AirMesh run without limits</string>
+    <string name="health_battery_limited">Android may put AirMesh to sleep and messages would arrive late.</string>
+    <string name="health_battery_button">Allow</string>
+    <string name="health_notifications">Notifications</string>
+    <string name="health_notifications_ok">You will hear about new messages</string>
+    <string name="health_notifications_off">Switched off. You will not notice new messages.</string>
+    <string name="settings_seal">Sealed messages</string>
+    <string name="settings_seal_text">Every message to somebody you have met is encrypted for that phone alone. Phones that carry it only see who it is for. Tap the name in a chat to compare its seal.</string>
+    <string name="settings_about">AirMesh %1$s · No internet, no account, no server</string>
+
+    <!-- Notifications -->
+    <string name="channel_messages">Messages</string>
+    <string name="channel_status">Mesh in the background</string>
+    <string name="channel_status_description">Shows that AirMesh keeps listening for messages</string>
+    <string name="new_message">New message</string>
+    <string name="reply">Reply</string>
+    <string name="mark_read">Mark as read</string>
+    <string name="status_searching">Listening for phones nearby</string>
+    <plurals name="status_peers">
+        <item quantity="one">%1$d phone in reach</item>
+        <item quantity="other">%1$d phones in reach</item>
+    </plurals>
+    <string name="status_bluetooth_off">Bluetooth is off, messages are waiting</string>
+    <string name="status_location_off">Location is off, nobody can be found</string>
+    <string name="status_permission">A permission is missing</string>
+    <string name="status_unsupported">This phone has no Bluetooth LE</string>
 </resources>

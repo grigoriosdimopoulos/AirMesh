@@ -1,0 +1,201 @@
+package com.airmesh.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.airmesh.R
+import com.airmesh.bluetooth.Obstacle
+import com.airmesh.ui.hermes.Caduceus
+import com.airmesh.ui.hermes.CaduceusPose
+import com.airmesh.ui.hermes.Glide
+import com.airmesh.ui.hermes.GoldButton
+import com.airmesh.ui.hermes.Icons
+import com.airmesh.ui.hermes.QuietButton
+import com.airmesh.ui.hermes.goldFrame
+import com.airmesh.ui.hermes.rememberSeconds
+import com.airmesh.ui.theme.Palette
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlin.math.sin
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+val LocalSharedScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
+val LocalScreenScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/** Lets an element fly from its place on one screen to the one with the same [key] on the next. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.travels(key: String): Modifier {
+    val shared = LocalSharedScope.current ?: return this
+    val screen = LocalScreenScope.current ?: return this
+    return with(shared) {
+        sharedElement(rememberSharedContentState(key), screen, boundsTransform = { _, _ -> spring(0.82f, 320f) })
+    }
+}
+
+/** The staff on top of the screen. Its wings beat whenever something flies through the mesh. */
+@Composable
+fun LivingEmblem(beats: Flow<Unit>, modifier: Modifier = Modifier) {
+    val seconds = rememberSeconds()
+    val strength = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    suspend fun beat() {
+        strength.snapTo(1f)
+        strength.animateTo(0f, tween(1300, easing = LinearEasing))
+    }
+    LaunchedEffect(beats) { beats.collectLatest { beat() } }
+    Caduceus(
+        pose = {
+            val time = seconds.floatValue
+            val glint = time % 7f - 2f
+            CaduceusPose(
+                wings = 0.95f + 0.05f * sin(time * 1.4f),
+                beat = time * 17f,
+                beatSize = strength.value * 1.3f,
+                glint = if (glint in 0f..1f) glint else -1f,
+            )
+        },
+        modifier = modifier.clickable(remember { MutableInteractionSource() }, indication = null) {
+            scope.launch { beat() }
+        },
+    )
+}
+
+/** Tells what keeps the mesh from working and offers to fix it. */
+@Composable
+fun ObstacleBanner(obstacle: Obstacle?, onFix: (Obstacle) -> Unit, modifier: Modifier = Modifier) {
+    // Keeps the text while the banner folds away.
+    var last by remember { mutableStateOf(obstacle) }
+    if (obstacle != null) last = obstacle
+    AnimatedVisibility(
+        obstacle != null, modifier,
+        enter = expandVertically(spring(0.8f, 300f)) + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        val shown = last ?: return@AnimatedVisibility
+        val texts = textsOf(shown)
+        val shape = RoundedCornerShape(20.dp)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp)
+                .clip(shape)
+                .background(Palette.Terracotta.copy(alpha = 0.14f))
+                .goldFrame(shape, 0.8f)
+                .padding(start = 16.dp, top = 12.dp, end = 10.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val icon = when (shown) {
+                Obstacle.BLUETOOTH_OFF -> Icons.BluetoothOff
+                Obstacle.LOCATION_OFF -> Icons.LocationOff
+                else -> Icons.Alert
+            }
+            Icon(icon, null, Modifier.size(24.dp), tint = Palette.Terracotta)
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(texts.title), style = MaterialTheme.typography.titleSmall, color = Palette.Ivory)
+                Text(stringResource(texts.text), style = MaterialTheme.typography.bodySmall, color = Palette.Sand)
+            }
+            if (texts.button != null) QuietButton(stringResource(texts.button), { onFix(shown) })
+        }
+    }
+}
+
+@Composable
+fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismiss) {
+        val shape = RoundedCornerShape(28.dp)
+        Column(
+            Modifier.clip(shape).background(Palette.Onyx).goldFrame(shape).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, color = Palette.Ivory)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.Sand)
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+            ) {
+                QuietButton(stringResource(R.string.cancel), onDismiss)
+                GoldButton(confirm, {
+                    onConfirm()
+                    onDismiss()
+                })
+            }
+        }
+    }
+}
+
+/** A small dot that breathes, for things that are alive. */
+@Composable
+fun PulseDot(active: Boolean, modifier: Modifier = Modifier) {
+    val seconds = rememberSeconds(active)
+    Canvas(modifier.size(10.dp)) {
+        val wave = seconds.floatValue % 1.8f / 1.8f
+        if (active) drawCircle(Palette.GoldLight, size.minDimension * (0.25f + 0.55f * wave), alpha = 0.5f * (1 - wave))
+        drawCircle(if (active) Palette.GoldLight else Palette.Dust, size.minDimension * 0.25f)
+    }
+}
+
+/** How far the intro has got, seen from the screen it reveals. */
+enum class Arrival { WAITING, LANDING, LANDED }
+
+/** Lets the rows of a list come in one after the other, once the intro makes room for them. */
+@Composable
+fun rememberEntrance(index: Int, arrival: Arrival, seenBefore: Boolean): Animatable<Float, AnimationVector1D> {
+    val progress = remember { Animatable(if (seenBefore || index >= 12) 1f else 0f) }
+    LaunchedEffect(arrival != Arrival.WAITING) {
+        if (arrival != Arrival.WAITING && progress.value < 1f) progress.animateTo(1f, tween(620, 60 + index * 55, Glide))
+    }
+    return progress
+}
+
+/** An icon in a golden ring. */
+@Composable
+fun IconCoin(icon: ImageVector, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(44.dp).clip(CircleShape).background(Palette.Smoke).goldFrame(CircleShape),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(21.dp), tint = Palette.GoldLight) }
+}

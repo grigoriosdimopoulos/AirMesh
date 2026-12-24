@@ -68,7 +68,10 @@ class IncomingReceipt(
 
 /** Called by the engine one event at a time, in order. */
 interface MeshListener {
-    /** May be called more than once for the same message id. Copies must be ignored. */
+    /**
+     * Has to store the message before it returns, because the sender is told right after. Called
+     * again for the same id when the app was interrupted in between, which must be ignored.
+     */
     suspend fun onMessage(message: IncomingMessage)
 
     /** Returns false when the messages were never sent to that phone, which discards the receipt. */
@@ -115,10 +118,10 @@ interface MeshStore {
     suspend fun holdAnnounce(held: Held)
 
     /**
-     * Drops records that are past their time and foreign packets held since before
-     * [foreignBefore], then the oldest foreign packets beyond [maxForeign].
+     * Drops records that are past their time and everything held since before [heldBefore]
+     * except own messages, then the oldest packets of others beyond [maxForeign].
      */
-    suspend fun sweep(now: Long, foreignBefore: Long, maxForeign: Int)
+    suspend fun sweep(now: Long, heldBefore: Long, maxForeign: Int)
 }
 
 class MeshConfig(
@@ -127,8 +130,6 @@ class MeshConfig(
     val announceEveryMs: Long = 60_000,
     /** A phone that was not heard for this long is no longer shown as reachable. */
     val presenceMs: Long = 170_000,
-    /** Time the recipient gets to confirm a direct delivery before other phones are asked to help. */
-    val directGraceMs: Long = 10_000,
     /** How often two connected phones compare what they hold, to repair anything that got lost. */
     val reconcileEveryMs: Long = 45_000,
     val helloTimeoutMs: Long = 20_000,

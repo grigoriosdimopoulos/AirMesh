@@ -1,52 +1,57 @@
 package com.airmesh
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
+import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
-import com.airmesh.ui.navigation.NavGraph
-import com.airmesh.ui.theme.AirMeshTheme
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.airmesh.bluetooth.MeshRadio
+import com.airmesh.notification.MessageAlerts
+import com.airmesh.ui.AirMeshRoot
+import com.airmesh.ui.model.AppViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
-    private val requiredPermissions: Array<String> by lazy {
-        buildList {
-            add(Manifest.permission.BLUETOOTH_SCAN)
-            add(Manifest.permission.BLUETOOTH_ADVERTISE)
-            add(Manifest.permission.BLUETOOTH_CONNECT)
-            add(Manifest.permission.ACCESS_FINE_LOCATION)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }.toTypedArray()
-    }
+    @Inject lateinit var radio: MeshRadio
+    private val app: AppViewModel by viewModels()
 
-    private val permissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { /* permissions handled gracefully in BleManager */ }
+    /** The chat of the notification that was tapped, until it has been opened. */
+    private var chatToOpen by mutableStateOf<Long?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
-        requestMissingPermissions()
-        setContent {
-            AirMeshTheme {
-                NavGraph()
-            }
-        }
+        // After a rotation the intent is still the old one.
+        if (savedInstanceState == null) readChat(intent)
+        setContent { AirMeshRoot(chatToOpen, onChatOpened = { chatToOpen = null }, app) }
     }
 
-    private fun requestMissingPermissions() {
-        val missing = requiredPermissions.filter { permission ->
-            ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isNotEmpty()) {
-            permissionLauncher.launch(missing.toTypedArray())
-        }
+    override fun onStart() {
+        super.onStart()
+        radio.appVisible.value = true
+        app.refresh()
+    }
+
+    override fun onStop() {
+        radio.appVisible.value = false
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readChat(intent)
+    }
+
+    private fun readChat(intent: Intent) {
+        chatToOpen = intent.getLongExtra(MessageAlerts.EXTRA_CHAT, -1).takeIf { it >= 0 }
     }
 }

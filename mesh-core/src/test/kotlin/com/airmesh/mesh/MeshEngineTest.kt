@@ -365,6 +365,101 @@ class MeshEngineTest {
     }
 
     @Test
+    fun `a message that could not be stored is not confirmed and comes again`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        b.storageBroken = true
+        connect(a, b)
+        pass(SECOND)
+        val id = a.write("B", "important", sealFor = b)
+        pass(5 * SECOND)
+        assertFalse(a.has(ReceiptKind.DELIVERED, id))
+        assertEquals(1, b.errors.size)
+        b.errors.clear()
+        b.storageBroken = false
+        pass(2 * MINUTE)
+        assertEquals("important", b.inbox.single().text)
+        assertTrue(a.has(ReceiptKind.DELIVERED, id))
+    }
+
+    @Test
+    fun `a deleted message does not come back with a late copy`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val courier = phone("Courier")
+        connect(a, courier)
+        pass(SECOND)
+        a.write("B", "delete me", sealFor = b)
+        pass(SECOND)
+        partAll()
+        connect(a, b)
+        pass(5 * SECOND)
+        b.inbox.clear()
+        connect(courier, b)
+        pass(2 * MINUTE)
+        assertTrue(b.inbox.isEmpty())
+        assertTrue(courier.store.messages().isEmpty())
+    }
+
+    @Test
+    fun `phones that slept next to each other stay connected`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        connect(a, b)
+        pass(20 * SECOND)
+        a.sleep(60 * MINUTE)
+        b.sleep(60 * MINUTE)
+        pass(20 * SECOND)
+        assertTrue(connected(a, b))
+        val id = a.write("B", "awake?", sealFor = b)
+        pass(5 * SECOND)
+        assertTrue(a.has(ReceiptKind.DELIVERED, id))
+    }
+
+    @Test
+    fun `others are asked at once when the recipient walks away`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val courier = phone("Courier")
+        connect(a, courier)
+        connect(a, b)
+        // Right after a regular comparison, so that the next one is far away.
+        pass(52 * SECOND)
+        part(a, b)
+        connect(a, b, breakAfter = 2_500)
+        pass(SECOND)
+        assertTrue(connected(a, b) && a.engine.peers.value.single { it.name == "B" }.linked)
+        a.write("B", "x".repeat(3_000), sealFor = b)
+        pass(8 * SECOND)
+        assertTrue(b.inbox.isEmpty())
+        assertEquals(1, courier.store.messages().size)
+    }
+
+    @Test
+    fun `a phone that brings an old copy is told that it can let go`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val courier = phone("Courier")
+        connect(a, courier)
+        pass(SECOND)
+        val id = a.write("B", "hello")
+        pass(SECOND)
+        partAll()
+        connect(a, b)
+        a.rewrite(id, "B", "hello", sealFor = b)
+        pass(5 * SECOND)
+        assertEquals(1, b.inbox.size)
+        partAll()
+        // Long enough for the first receipt to be thrown away.
+        b.sleep(8 * 24 * 60 * MINUTE)
+        pass(10 * SECOND)
+        connect(courier, b)
+        pass(10 * SECOND)
+        assertEquals(1, b.inbox.size)
+        assertTrue(courier.store.messages().isEmpty())
+    }
+
+    @Test
     fun `typing shows only next to each other and ends when the phone leaves`() = world {
         val a = phone("A")
         val b = phone("B")
@@ -410,7 +505,7 @@ class MeshEngineTest {
 
     @Test
     fun `random meetings deliver everything exactly once`() {
-        repeat(8) { seed ->
+        List(8) { it }.parallelStream().forEach { seed ->
             world {
                 val random = Random(seed)
                 val people = List(9) { phone("P$it", clockSkewMs = random.nextLong(-6 * HOUR, 6 * HOUR)) }

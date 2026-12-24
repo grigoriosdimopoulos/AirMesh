@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="you">Εσύ</string>
+    <string name="back">Πίσω</string>
+    <string name="cancel">Άκυρο</string>
+
+    <!-- Tabs -->
+    <string name="tab_chats">Συνομιλίες</string>
+    <string name="tab_radar">Ραντάρ</string>
+    <string name="tab_stats">Ταξίδια</string>
+    <string name="tab_settings">Ρυθμίσεις</string>
+
+    <!-- Introduction -->
+    <string name="intro_tagline">Μηνύματα με φτερά.\nΧωρίς ίντερνετ, χωρίς κεραίες.</string>
+    <string name="intro_name_title">Πώς σε φωνάζουν;</string>
+    <string name="intro_name_text">Με αυτό το όνομα σε βρίσκουν οι άλλοι. Χαράζεται στο νόμισμά σου.</string>
+    <string name="intro_name_hint">Το όνομά σου</string>
+    <string name="intro_name_button">Χάραξε το νόμισμα</string>
+    <string name="intro_wings_title">Άνοιξε τα φτερά σου</string>
+    <string name="intro_wings_text">Το AirMesh μιλάει με τα κινητά γύρω σου μέσω Bluetooth. Το Android θέλει πρώτα την άδειά σου.</string>
+    <string name="intro_wings_nearby">Εντοπισμός κοντινών κινητών</string>
+    <string name="intro_wings_nearby_text">Μόνο για να συνδεθούν μεταξύ τους. Η τοποθεσία σου δεν διαβάζεται ποτέ.</string>
+    <string name="intro_wings_location">Τοποθεσία</string>
+    <string name="intro_wings_location_text">Μέχρι το Android 11 η αναζήτηση Bluetooth χρειάζεται αυτή την άδεια. Το AirMesh δεν διαβάζει ποτέ την τοποθεσία σου.</string>
+    <string name="intro_wings_notify">Ειδοποίηση για μηνύματα</string>
+    <string name="intro_wings_notify_text">Για να τα βλέπεις και με κλειστή την εφαρμογή.</string>
+    <string name="intro_wings_button">Επίτρεψε και απογειώσου</string>
+    <string name="intro_wings_denied">Το Android δεν ρωτάει πια γι\' αυτό. Δώσε την άδεια από τις ρυθμίσεις της εφαρμογής.</string>
+    <string name="open_settings">Άνοιγμα ρυθμίσεων</string>
+
+    <!-- Presence -->
+    <string name="presence_linked">Ακριβώς δίπλα σου</string>
+    <string name="presence_via">Προσβάσιμος μέσω %1$s</string>
+    <string name="presence_away">Τελευταία φορά %1$s</string>
+    <string name="presence_unknown">Δεν έχετε συναντηθεί ακόμα</string>
+    <string name="presence_typing">γράφει…</string>
+    <string name="and_others">%1$s και άλλοι %2$d</string>
+
+    <!-- Chats -->
+    <string name="chats_nearby_none">Ψάχνω για παρέα</string>
+    <plurals name="chats_nearby">
+        <item quantity="one">%1$d κινητό σε εμβέλεια</item>
+        <item quantity="other">%1$d κινητά σε εμβέλεια</item>
+    </plurals>
+    <string name="chats_empty_title">Δεν πέταξε τίποτα ακόμα</string>
+    <string name="chats_empty_text">Άνοιξε το ραντάρ και γράψε σε κάποιον γύρω σου. Ή γράψε σε ένα όνομα: το μήνυμα περιμένει μέχρι να πλησιάσει αυτός ο άνθρωπος.</string>
+    <string name="chats_empty_button">Άνοιξε το ραντάρ</string>
+    <string name="chats_new">Νέα συνομιλία</string>
+    <plurals name="chats_unread">
+        <item quantity="one">%1$d αδιάβαστο μήνυμα</item>
+        <item quantity="other">%1$d αδιάβαστα μηνύματα</item>
+    </plurals>
+    <string name="chats_draft">Πρόχειρο:</string>
+    <string name="chat_delete">Διαγραφή συνομιλίας</string>
+    <string name="chat_delete_question">Διαγραφή συνομιλίας με %1$s;</string>
+    <string name="chat_delete_text">Όλα τα μηνύματά της σβήνονται από αυτό το κινητό. Όσα δεν έφτασαν ακόμα δεν στέλνονται πια.</string>
+    <string name="yesterday">Χθες</string>
+    <string name="today">Σήμερα</string>
+    <string name="now">τώρα</string>
+
+    <!-- Conversation -->
+    <string name="write_hint">Μήνυμα…</string>
+    <string name="send">Αποστολή</string>
+    <string name="conversation_empty">Πες ένα γεια: %1$s</string>
+    <string name="conversation_empty_near">Βρίσκεται κοντά σου. Το μήνυμά σου φτάνει σε μια στιγμή.</string>
+    <string name="conversation_empty_far">Δεν βρίσκεται σε εμβέλεια. Το μήνυμά σου πετάει από κινητό σε κινητό μέχρι να βρει τον δρόμο του.</string>
+    <string name="unread_line">Νέα μηνύματα</string>
+    <string name="twin_title">Κι άλλο κινητό λέγεται %1$s</string>
+    <string name="twin_text">Αν είναι ο ίδιος άνθρωπος με νέο κινητό, μπορείς να συνεχίσεις τη συνομιλία εκεί.</string>
+    <string name="twin_button">Ίδιος άνθρωπος</string>
+    <string name="chat_info">Λεπτομέρειες συνομιλίας: %1$s</string>
+    <string name="to_newest">Στο νεότερο μήνυμα</string>
+    <string name="seal_title">Σφραγίδα συνομιλίας</string>
+    <string name="seal_text">Τα μηνύματά σου ανοίγουν μόνο στο κινητό με όνομα %1$s. Συγκρίνετε αυτόν τον αριθμό στα δύο κινητά: αν είναι ίδιος, δεν μπαίνει κανείς ανάμεσα.</string>
+    <string name="seal_unknown">Μόλις συναντηθείτε, τα μηνύματά σου κρυπτογραφούνται μόνο για αυτό το κινητό. Μέχρι τότε είναι απλώς υπογεγραμμένα.</string>
+
+    <!-- Journey of a message -->
+    <string name="journey_title">Το ταξίδι</string>
+    <string name="journey_written">Γράφτηκε %1$s</string>
+    <string name="journey_waiting">Περιμένει σε αυτό το κινητό μέχρι να πλησιάσει κάποιος</string>
+    <string name="journey_travelling">Στον δρόμο, το κουβαλάνε άλλα κινητά</string>
+    <string name="journey_delivered">Έφτασε %1$s</string>
+    <string name="journey_read">Διαβάστηκε %1$s</string>
+    <string name="journey_direct">Πέταξε κατευθείαν από κινητό σε κινητό</string>
+    <plurals name="journey_carried">
+        <item quantity="one">Το κουβάλησε %1$d κινητό</item>
+        <item quantity="other">Το κουβάλησαν %1$d κινητά</item>
+    </plurals>
+    <string name="journey_sealed">Κρυπτογραφημένο από άκρη σε άκρη. Τα ενδιάμεσα κινητά δεν βλέπουν τίποτα.</string>
+    <string name="journey_open">Υπογεγραμμένο αλλά όχι κρυπτογραφημένο, γιατί το κινητό με όνομα %1$s δεν είχε βρεθεί ποτέ σε εμβέλεια.</string>
+    <string name="journey_open_in">Υπογεγραμμένο αλλά όχι κρυπτογραφημένο, γιατί γράφτηκε πριν συναντηθούν τα κινητά σας.</string>
+    <string name="copy">Αντιγραφή</string>
+    <string name="copied">Αντιγράφηκε</string>
+    <string name="delete">Διαγραφή</string>
+    <string name="state_waiting">Περιμένει</string>
+    <string name="state_travelling">Στον δρόμο</string>
+    <string name="state_delivered">Παραδόθηκε</string>
+    <string name="state_read">Διαβάστηκε</string>
+
+    <!-- Radar -->
+    <string name="radar_title">Ραντάρ</string>
+    <string name="radar_searching">Ψάχνω γύρω σου</string>
+    <string name="radar_paused">Το ραντάρ ξεκουράζεται</string>
+    <string name="radar_empty">Κανείς ακόμα. Και τα δύο κινητά θέλουν ανοιχτό το AirMesh και το Bluetooth.</string>
+    <string name="radar_connecting">Συνδέεται…</string>
+    <string name="radar_by_name">Γράψε σε ένα όνομα</string>
+    <string name="radar_by_name_text">Για κάποιον που δεν είναι εδώ. Το μήνυμα περιμένει και φεύγει με το πρώτο κινητό που θα περάσει.</string>
+    <string name="radar_name_hint">Όνομα</string>
+    <string name="radar_open">Έναρξη συνομιλίας</string>
+
+    <!-- Obstacles -->
+    <string name="obstacle_bluetooth">Το Bluetooth είναι κλειστό</string>
+    <string name="obstacle_bluetooth_text">Χωρίς αυτό τα μηνύματά σου δεν πετάνε.</string>
+    <string name="obstacle_bluetooth_button">Άνοιξέ το</string>
+    <string name="obstacle_location">Η τοποθεσία είναι κλειστή</string>
+    <string name="obstacle_location_text">Μέχρι το Android 11 το κινητό δεν βρίσκει κανέναν χωρίς αυτήν. Το AirMesh δεν διαβάζει ποτέ την τοποθεσία σου.</string>
+    <string name="obstacle_location_button">Άνοιξέ την</string>
+    <string name="obstacle_permission">Λείπει μια άδεια</string>
+    <string name="obstacle_permission_text">Το AirMesh δεν επιτρέπεται να ψάξει για κοντινά κινητά.</string>
+    <string name="obstacle_permission_button">Επίτρεψε</string>
+    <string name="obstacle_unsupported">Αυτό το κινητό δεν έχει Bluetooth LE</string>
+    <string name="obstacle_unsupported_text">Χωρίς αυτό το AirMesh δεν φτάνει σε κανέναν.</string>
+
+    <!-- Statistics -->
+    <string name="stats_sent">Στάλθηκαν</string>
+    <string name="stats_received">Ελήφθησαν</string>
+    <string name="stats_carried">Μεταφέρθηκαν</string>
+    <string name="stats_week">Τελευταίες επτά μέρες</string>
+    <string name="stats_week_empty">Το πρώτο σου μήνυμα ξεκινάει το μέτρημα.</string>
+    <plurals name="stats_on_board">
+        <item quantity="one">Κουβαλάς τώρα %1$d μήνυμα για άλλους</item>
+        <item quantity="other">Κουβαλάς τώρα %1$d μηνύματα για άλλους</item>
+    </plurals>
+    <string name="stats_people">Άνθρωποι στον δρόμο σου</string>
+    <string name="stats_people_empty">Εδώ εμφανίζονται όσοι συναντάς.</string>
+    <string name="stats_person">%1$d στάλθηκαν · %2$d ελήφθησαν · %3$d μεταφέρθηκαν</string>
+    <string-array name="ranks">
+        <item>Μαθητευόμενος</item>
+        <item>Δρομέας</item>
+        <item>Αγγελιαφόρος</item>
+        <item>Κήρυκας</item>
+        <item>Φτερωτός</item>
+        <item>Ερμής</item>
+    </string-array>
+    <plurals name="rank_next">
+        <item quantity="one">%1$d μήνυμα ακόμα για: %2$s</item>
+        <item quantity="other">%1$d μηνύματα ακόμα για: %2$s</item>
+    </plurals>
+    <string name="rank_top">Κανείς δεν πετάει ψηλότερα</string>
+
+    <!-- Settings -->
+    <string name="settings_spin">Γύρισέ το με το δάχτυλό σου</string>
+    <string name="settings_rename">Αλλαγή ονόματος</string>
+    <string name="settings_save">Αποθήκευση</string>
+    <string name="settings_feel">Εμφάνιση και αίσθηση</string>
+    <string name="settings_vibration">Δόνηση</string>
+    <string name="settings_vibration_text">Ένα φτερούγισμα όταν φεύγει μήνυμα</string>
+    <string name="settings_calm">Ήρεμα κινούμενα γραφικά</string>
+    <string name="settings_calm_text">Λιγότερη κίνηση στην οθόνη</string>
+    <string name="settings_previews">Κείμενο στις ειδοποιήσεις</string>
+    <string name="settings_previews_text">Δείχνει τα μηνύματα χωρίς να ανοίξεις την εφαρμογή</string>
+    <string name="settings_health">Κατάσταση του δικτύου</string>
+    <string name="health_radio">Πομπός</string>
+    <string name="health_radio_on">Ορατός στους άλλους και ψάχνει</string>
+    <string name="health_radio_hidden">Ψάχνει, αλλά αυτό το κινητό δεν μπορεί να φανεί στους άλλους. Συνδέεται όμως κανονικά μαζί τους.</string>
+    <string name="health_radio_starting">Ξεκινάει…</string>
+    <string name="health_links">Συνδέσεις</string>
+    <string name="health_links_none">Κανείς σε εμβέλεια αυτή τη στιγμή</string>
+    <plurals name="health_links_some">
+        <item quantity="one">%1$d κινητό συνδεδεμένο απευθείας</item>
+        <item quantity="other">%1$d κινητά συνδεδεμένα απευθείας</item>
+    </plurals>
+    <string name="health_battery">Λειτουργία στο παρασκήνιο</string>
+    <string name="health_battery_ok">Το Android αφήνει το AirMesh να τρέχει χωρίς όρια</string>
+    <string name="health_battery_limited">Το Android μπορεί να κοιμίσει το AirMesh και τα μηνύματα να αργούν.</string>
+    <string name="health_battery_button">Επίτρεψε</string>
+    <string name="health_notifications">Ειδοποιήσεις</string>
+    <string name="health_notifications_ok">Θα μαθαίνεις για νέα μηνύματα</string>
+    <string name="health_notifications_off">Κλειστές. Δεν θα καταλαβαίνεις τα νέα μηνύματα.</string>
+    <string name="settings_seal">Σφραγισμένα μηνύματα</string>
+    <string name="settings_seal_text">Κάθε μήνυμα προς κάποιον που έχεις συναντήσει κρυπτογραφείται μόνο για το δικό του κινητό. Όσα κινητά το κουβαλάνε βλέπουν μόνο για ποιον είναι. Πάτησε το όνομα σε μια συνομιλία για να συγκρίνετε τη σφραγίδα της.</string>
+    <string name="settings_about">AirMesh %1$s · Χωρίς ίντερνετ, χωρίς λογαριασμό, χωρίς διακομιστή</string>
+
+    <!-- Notifications -->
+    <string name="channel_messages">Μηνύματα</string>
+    <string name="channel_status">Λειτουργία στο παρασκήνιο</string>
+    <string name="channel_status_description">Δείχνει ότι το AirMesh συνεχίζει να ακούει για μηνύματα</string>
+    <string name="new_message">Νέο μήνυμα</string>
+    <string name="reply">Απάντηση</string>
+    <string name="mark_read">Σήμανση ως αναγνωσμένο</string>
+    <string name="status_searching">Ακούει για κοντινά κινητά</string>
+    <plurals name="status_peers">
+        <item quantity="one">%1$d κινητό σε εμβέλεια</item>
+        <item quantity="other">%1$d κινητά σε εμβέλεια</item>
+    </plurals>
+    <string name="status_bluetooth_off">Το Bluetooth είναι κλειστό, τα μηνύματα περιμένουν</string>
+    <string name="status_location_off">Η τοποθεσία είναι κλειστή, δεν βρίσκεται κανείς</string>
+    <string name="status_permission">Λείπει μια άδεια</string>
+    <string name="status_unsupported">Αυτό το κινητό δεν έχει Bluetooth LE</string>
+</resources>
