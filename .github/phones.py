@@ -1,0 +1,300 @@
+"""
+Everything a script needs to use AirMesh on emulators the way people do.
+
+    <script> AirMesh.apk [folder for the pictures]
+
+ANIMATIONS=0 switches the animations of Android off, which makes the emulators a lot faster.
+RENDERER picks the way Android draws, for emulators where its own choice does not work.
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ElementTree
+
+PACKAGE = "com.airmesh"
+APK = sys.argv[1]
+PICTURES = sys.argv[2] if len(sys.argv) > 2 else "pictures"
+ANIMATIONS = os.environ.get("ANIMATIONS", "1") != "0"
+RENDERER = os.environ.get("RENDERER", "")
+TAGS = [f"AirMesh{part}:V" for part in (
+    "", "Radio", "Host", "Client", "Advertiser", "Scanner", "Service", "Messenger", "Alerts",
+)]
+# Up to Android 11 the question is about the location, with an answer of its own.
+ALLOW = re.compile("allow|allow only while using the app|while using the app", re.IGNORECASE)
+
+phones = []
+results = []
+
+
+class NotThere(Exception):
+    pass
+
+
+class Phone:
+    pictures = 0
+    # What a restart would wipe out.
+    old_log = old_crash = ""
+
+    def __init__(self, serial, name):
+        self.serial, self.name = serial, name
+        phones.append(self)
+
+    def adb(self, *command, timeout=60):
+        try:
+            return subprocess.run(["adb", "-s", self.serial, *command], capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired as expired:
+            print(f"    {self.name} did not answer to {command} for {timeout} s", flush=True)
+            return subprocess.CompletedProcess(command, -1, expired.stdout or b"", expired.stderr or b"")
+
+    def sh(self, command, timeout=60):
+        return self.adb("shell", command, timeout=timeout).stdout.decode(errors="replace").strip()
+
+    def wait(self, check, seconds, complaint):
+        until = time.time() + seconds
+        while not check():
+            if time.time() > until:
+                raise NotThere(f"{self.name} {complaint}")
+            time.sleep(1)
+
+    # Looking ---------------------------------------------------------------------------------
+
+    def screen(self):
+        """Everything on the screen as (label, bounds)."""
+        raw = self.adb("exec-out", "uiautomator dump /dev/tty", timeout=40).stdout.decode(errors="replace")
+        end = raw.rfind("</hierarchy>")
+        if end < 0:
+            return []
+        try:
+            nodes = ElementTree.fromstring(raw[raw.index("<"):end + len("</hierarchy>")]).iter("node")
+        except ElementTree.ParseError as error:
+            print(f"    {self.name} shows something unreadable: {error}", flush=True)
+            return []
+        found = []
+        for node in nodes:
+            bounds = [int(number) for number in re.findall(r"-?\d+", node.get("bounds"))]
+            for label in (node.get("text"), node.get("content-desc")):
+                if label:
+                    found.append((label, bounds))
+        return found
+
+    def find(self, wanted):
+        """The last thing on the screen with this label, which is the one furthest down."""
+        matches = [
+            bounds for label, bounds in self.screen()
+            if (wanted.fullmatch(label) if isinstance(wanted, re.Pattern) else label == wanted)
+        ]
+        return matches[-1] if matches else None
+
+    def await_(self, *wanted, seconds=60):
+        until = time.time() + seconds
+        while True:
+            for one in wanted:
+                bounds = self.find(one)
+                if bounds:
+                    return bounds
+            if time.time() > until:
+                raise NotThere(f"{self.name} does not see {wanted}, but {[label for label, _ in self.screen()]}")
+            time.sleep(0.4)
+
+    def picture(self, title):
+        Phone.pictures += 1
+        path = os.path.join(PICTURES, f"{Phone.pictures:02d}-{self.name}-{title}.png".replace(" ", "-"))
+        with open(path, "wb") as file:
+            file.write(self.adb("exec-out", "screencap -p").stdout)
+
+    # Touching --------------------------------------------------------------------------------
+
+    def tap(self, wanted, seconds=60):
+        self.tap_at(self.await_(wanted, seconds=seconds))
+
+    def tap_at(self, bounds):
+        self.sh(f"input tap {middle(bounds)}")
+
+    def hold(self, wanted):
+        point = middle(self.await_(wanted))
+        self.sh(f"input swipe {point} {point} 1500")
+
+    def type(self, text):
+        # Android drops keys that had to wait for ten seconds, so a slow phone gets them one by one.
+        size = 1 if ANIMATIONS else 6
+        for start_ in range(0, len(text), size):
+            self.sh("input text '" + text[start_:start_ + size].replace(" ", "%s") + "'")
+
+    def press(self, *keys):
+        self.sh("input keycombination " + " ".join(f"KEYCODE_{key}" for key in keys))
+        # What is selected or copied only counts once it has been drawn.
+        time.sleep(2 if ANIMATIONS else 0.7)
+
+    def write(self, text, copies=1):
+        """Types the text and sends it. More [copies], a power of two, are pasted behind it."""
+        self.tap("Message…")
+        time.sleep(1)
+        self.type(text)
+        whole = text * copies
+        while copies > 1:
+            for key in "ACVV":
+                self.press("CTRL_LEFT", key)
+            copies //= 2
+        self.await_(whole, seconds=20)
+        self.tap("Send")
+
+    def allow_until(self, wanted, seconds=90):
+        """Android asks more than once, depending on its version."""
+        until = time.time() + seconds
+        while not self.find(wanted):
+            if time.time() > until:
+                raise NotThere(f"{self.name} never got to {wanted}")
+            question = self.find(ALLOW)
+            if question:
+                self.tap_at(question)
+                time.sleep(1.5)
+
+    # The phone itself ------------------------------------------------------------------------
+
+    def notification(self, text):
+        """Whether one of the notifications that are there right now contains the text."""
+        keys = [key for key in self.sh("cmd notification list").split() if f"|{PACKAGE}|" in key]
+        return any(text in self.sh(f"cmd notification get '{key}'") for key in keys)
+
+    def await_notification(self, text, seconds):
+        self.wait(lambda: self.notification(text), seconds, f'was not told about "{text}"')
+
+    def await_service(self, seconds):
+        self.wait(
+            lambda: "isForeground=true" in self.sh(f"dumpsys activity services {PACKAGE}"),
+            seconds, "does not run AirMesh in the background",
+        )
+
+    def await_boot(self, seconds=420):
+        self.wait(
+            lambda: self.sh("getprop sys.boot_completed; getprop init.svc.bootanim").split() in (["1"], ["1", "stopped"]),
+            seconds, "does not start",
+        )
+
+    def kill(self):
+        """What Android does to an app when the memory gets short."""
+        before = self.sh(f"pidof {PACKAGE}")
+        self.sh(f"kill -9 {before}")
+        return before
+
+    def reboot(self, meanwhile=lambda: None):
+        self.old_log, self.old_crash = self.log(), self.crash()
+        self.adb("reboot")
+        time.sleep(15)
+        meanwhile()
+        self.adb("wait-for-device", timeout=300)
+        self.await_boot()
+
+    def speed(self, package, action):
+        """How long Android takes for one picture of an app during the action."""
+        self.sh(f"dumpsys gfxinfo {package} reset")
+        action()
+        said = self.sh(f"dumpsys gfxinfo {package}")
+        frames, *percentiles = (
+            (re.search(wanted + r": (\d+)", said) or ["", "?"])[1]
+            for wanted in ("Total frames rendered", "50th percentile", "90th percentile")
+        )
+        return f"{frames} frames, half of them within {percentiles[0]} ms, 90 % within {percentiles[1]} ms"
+
+    def log(self):
+        return self.sh("logcat -d -v time " + " ".join(TAGS) + " AndroidRuntime:E *:S")
+
+    def crash(self):
+        return self.old_crash + self.sh(f"logcat -b crash -d | grep -A 20 '{PACKAGE}'")
+
+
+def middle(bounds):
+    left, top, right, bottom = bounds
+    return f"{(left + right) // 2} {(top + bottom) // 2}"
+
+
+def seconds_until(action):
+    begin = time.time()
+    action()
+    return f"{time.time() - begin:.1f} s"
+
+
+def step(title, vital=False):
+    """Runs a step, whatever happened to the ones before it, unless one of them was [vital]."""
+    def run(action):
+        print(f"\n--- {title}", flush=True)
+        begin = time.time()
+        try:
+            note = action() or ""
+            results.append((True, title, time.time() - begin, note))
+            print(f"    done in {time.time() - begin:.1f} s. {note}", flush=True)
+        except Exception as error:
+            results.append((False, title, time.time() - begin, str(error)))
+            print(f"    FAILED after {time.time() - begin:.1f} s: {error}", flush=True)
+            for phone in phones:
+                phone.picture("failed")
+            if vital:
+                finish()
+    return run
+
+
+def finish():
+    for phone in phones:
+        print(f"\n=== Log of {phone.name}\n{phone.old_log}\n{phone.log()}")
+        print(f"Keys that Android dropped: {phone.sh('logcat -d -s InputDispatcher | grep -ci stale')}")
+    print("\n=== Result")
+    for good, title, seconds, note in results:
+        print(f"{'ok    ' if good else 'FAILED'} {title} ({seconds:.0f} s) {note if good else ''}")
+    sys.exit(0 if all(result[0] for result in results) else 1)
+
+
+# How every test begins ---------------------------------------------------------------------------
+
+
+def start():
+    os.makedirs(PICTURES, exist_ok=True)
+    for phone in phones:
+        phone.await_boot()
+        phone.adb("root")
+    time.sleep(4)
+    for phone in phones:
+        phone.adb("wait-for-device")
+        phone.sh("svc power stayon true; wm dismiss-keyguard; settings put global package_verifier_enable 0")
+        phone.sh("settings put secure stylus_handwriting_enabled 0")
+        # Less pixels. Without a graphics card every one of them costs time.
+        phone.sh("wm size 360x800; wm density 140" if ANIMATIONS else "wm size 540x1200; wm density 210")
+        for kind in ("animator_duration", "window_animation", "transition_animation"):
+            phone.sh(f"settings put global {kind}_scale {int(ANIMATIONS)}")
+        phone.sh("svc bluetooth enable")
+        phone.sh("logcat -G 4M; logcat -c")
+    time.sleep(8)
+    for phone in phones:
+        if RENDERER:
+            phone.sh(f"setprop debug.hwui.renderer {RENDERER}")
+        phone.picture("started")
+    return ", ".join(f"{phone.name} has Android {phone.sh('getprop ro.build.version.release')}" for phone in phones)
+
+
+def install():
+    for phone in phones:
+        done = phone.adb("install", "-r", APK, timeout=240)
+        if b"Success" not in done.stdout:
+            raise NotThere(done.stdout.decode() + done.stderr.decode())
+
+
+def first_minute():
+    for phone in phones:
+        print("   ", phone.name, " ".join(phone.sh(f"am start -W -n {PACKAGE}/.MainActivity").split()))
+    for phone in phones:
+        phone.tap("Your name", seconds=90)
+        phone.type(phone.name)
+        phone.await_(phone.name, seconds=20)
+        phone.picture("name")
+        phone.tap("Strike the coin")
+        phone.tap("Allow and take off")
+        phone.await_(ALLOW)
+        phone.picture("question")
+        phone.allow_until("Open the radar")
+
+
+def no_crash():
+    crashes = [phone.crash() for phone in phones]
+    if any(crashes):
+        raise NotThere("Something crashed: " + "\n".join(crashes))

@@ -50,20 +50,26 @@ jobs:
           name: AirMesh
           path: app/build/outputs/apk/release/app-release.apk
 
-  two-phones:
-    name: Two phones in one room, ${{ matrix.name }}
+  phones:
+    name: ${{ matrix.phones == 2 && 'Two phones in one room' || 'One phone' }}, Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # There is no graphics card. These two ways to draw without one work, "swiftshader" gets stuck.
+        # There is no graphics card. These ways to draw without one work, "swiftshader" gets stuck.
+        # Emulators have Bluetooth from Android 13 on.
         include:
-          - { name: with all animations, animations: 1, gpu: swangle, renderer: skiagl }
-          - { name: without animations, animations: 0, gpu: lavapipe, renderer: skiavk }
+          - { version: 17, api: "37.0", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
+          - { version: 16, api: "36", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
+          - { version: 14, api: "34", phones: 2, animations: 1, gpu: swangle, renderer: skiagl }
+          - { version: 14, api: "34", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
+          - { version: 13, api: "33", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
+          - { version: 11, api: "30", phones: 1, animations: 1, gpu: swangle }
+          - { version: 8, api: "26", phones: 1, animations: 1, gpu: swangle }
     env:
-      IMAGE: system-images;android-34;default;x86_64
+      IMAGE: system-images;android-${{ matrix.api }};default;x86_64
       ANIMATIONS: ${{ matrix.animations }}
       RENDERER: ${{ matrix.renderer }}
       # The tools that create and start emulators do not agree on a place by themselves.
@@ -78,7 +84,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Get the phones
+      - name: Get Android ${{ matrix.version }}
         run: |
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
@@ -88,11 +94,11 @@ jobs:
           sdkmanager platform-tools emulator "$IMAGE" > /dev/null
           sudo apt-get update -qq && sudo apt-get install -qq -y libpulse0 > /dev/null
           mkdir -p "$ANDROID_AVD_HOME"
-          for name in ariadne nikos; do
+          for name in first second; do
             echo no | avdmanager create avd --name "$name" --package "$IMAGE" --device pixel_6
           done
           df -h / | tail -1
-      - name: Switch them on
+      - name: Switch on
         run: |
           emulator -version | head -1
           # Fewer frames leave more time for everything else.
@@ -105,14 +111,16 @@ jobs:
             echo "$(date +%T) load $(cut -d" " -f1 /proc/loadavg), $(free -m | awk "/Mem/ {print \$7}") MB free," \
               "emulators $(ps -C qemu-system-x86 -o rss=,pcpu= | xargs)"
           done' > vitals.log 2>&1 &
-          start ariadne 5554
-          sleep 15
-          start nikos 5556
+          start first 5554
+          if [ ${{ matrix.phones }} = 2 ]; then
+            sleep 15
+            start second 5556
+          fi
           adb start-server
           sleep 10
-          test "$(pgrep -c qemu-system)" = 2 || { cat ariadne.log nikos.log; exit 1; }
-      - name: Send messages
-        run: python3 -u .github/two_phones.py app-release.apk pictures
+          test "$(pgrep -c qemu-system)" = ${{ matrix.phones }} || { cat first.log second.log; exit 1; }
+      - name: Use AirMesh
+        run: python3 -u .github/${{ matrix.phones == 2 && 'two_phones' || 'one_phone' }}.py app-release.apk pictures
       - name: Show the pictures
         if: always()
         run: |
@@ -121,12 +129,12 @@ jobs:
       - name: Show what the emulators say
         if: always()
         run: |
-          tail -n 40 ariadne.log nikos.log
+          tail -n 40 first.log second.log || true
           cat vitals.log
           sudo dmesg | grep -i "oom\|killed\|segfault\|trap" | tail -n 20 || true
           find "${TMPDIR:-/tmp}" "$XDG_RUNTIME_DIR" -path "*netsim*" -name "*.log" 2> /dev/null | xargs -r tail -n 40
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pictures ${{ matrix.name }}
+          name: pictures of Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}
           path: pictures
