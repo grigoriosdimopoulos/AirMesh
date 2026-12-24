@@ -168,7 +168,7 @@ private fun WriteToName(onOpenName: (String) -> Unit, modifier: Modifier) {
         onOpenName(name)
         name = ""
     }
-    Panel(modifier.widthIn(max = 520.dp)) {
+    Panel(modifier.widthIn(max = 520.dp).staysAboveKeyboard()) {
         Text(stringResource(R.string.radar_by_name), style = MaterialTheme.typography.titleLarge)
         Text(
             stringResource(R.string.radar_by_name_text),

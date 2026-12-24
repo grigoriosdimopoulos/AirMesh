@@ -174,19 +174,22 @@ private fun NameStep(name: String, onName: (String) -> Unit, onStrike: () -> Uni
             color = Palette.Sand,
             textAlign = TextAlign.Center,
         )
-        GoldField(
-            name,
-            onName,
-            stringResource(R.string.intro_name_hint),
-            Modifier.widthIn(max = 420.dp),
-            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-            actions = KeyboardActions { strike() },
-        )
-        Spacer(Modifier.height(14.dp))
-        GoldButton(
-            stringResource(R.string.intro_name_button), ::strike,
-            Modifier.widthIn(max = 420.dp).fillMaxWidth(), enabled = name.isNotBlank(),
-        )
+        Column(
+            Modifier.widthIn(max = 420.dp).staysAboveKeyboard(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            GoldField(
+                name,
+                onName,
+                stringResource(R.string.intro_name_hint),
+                keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                actions = KeyboardActions { strike() },
+            )
+            GoldButton(
+                stringResource(R.string.intro_name_button), ::strike,
+                Modifier.fillMaxWidth(), enabled = name.isNotBlank(),
+            )
+        }
     }
 }
 

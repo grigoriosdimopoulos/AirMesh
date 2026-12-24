@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,9 +22,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -37,9 +42,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -91,6 +98,27 @@ fun Modifier.changesStage(key: String): Modifier {
             resizeMode = SharedTransitionScope.ResizeMode.ScaleToBounds(),
         )
     }
+}
+
+/**
+ * Keeps all of this above the keyboard while something in it is being typed. By itself Android only
+ * looks after the field with the cursor, and the button below it disappears.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Modifier.staysAboveKeyboard(): Modifier {
+    val view = remember { BringIntoViewRequester() }
+    var typing by remember { mutableStateOf(false) }
+    val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+    // Again for every step of the keyboard on its way up.
+    LaunchedEffect(typing, keyboard) {
+        if (!typing || keyboard == 0) return@LaunchedEffect
+        view.bringIntoView()
+        // The screen may only shrink at the end of this frame, and nothing follows the last step.
+        withFrameNanos { }
+        view.bringIntoView()
+    }
+    return bringIntoViewRequester(view).onFocusChanged { typing = it.hasFocus }
 }
 
 /** The staff on top of the screen. Its wings beat whenever something flies through the mesh. */

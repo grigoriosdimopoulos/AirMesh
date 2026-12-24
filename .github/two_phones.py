@@ -97,12 +97,24 @@ class Phone:
         self.sh(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
 
     def type(self, text):
-        self.sh("input text '" + text.replace(" ", "%s") + "'")
+        # Android drops keys that had to wait for ten seconds, so a slow phone gets a few at a time.
+        for start in range(0, len(text), 4):
+            self.sh("input text '" + text[start:start + 4].replace(" ", "%s") + "'")
 
-    def write(self, text):
+    def press(self, *keys):
+        self.sh("input keycombination " + " ".join(f"KEYCODE_{key}" for key in keys))
+
+    def write(self, text, copies=1):
+        """Types the text and sends it. More [copies], a power of two, are pasted behind it."""
         self.tap("Message…")
         time.sleep(1)
         self.type(text)
+        whole = text * copies
+        while copies > 1:
+            for key in "ACVV":
+                self.press("CTRL_LEFT", key)
+            copies //= 2
+        self.await_(whole, seconds=20)
         self.tap("Send")
 
     def allow_until(self, wanted, seconds=90):
@@ -164,6 +176,7 @@ def step(title, vital=False):
 def finish():
     for phone in phones:
         print(f"\n=== Log of {phone.name}\n{phone.old_log}\n{phone.log()}")
+        print(f"Keys that Android dropped: {phone.sh('logcat -d -s InputDispatcher | grep -ci stale')}")
     print("\n=== Result")
     for good, title, seconds, note in results:
         print(f"{'ok    ' if good else 'FAILED'} {title} ({seconds:.0f} s) {note if good else ''}")
@@ -220,7 +233,7 @@ def _():
     for phone in phones:
         phone.tap("Your name", seconds=90)
         phone.type(phone.name)
-        time.sleep(1)
+        phone.await_(phone.name, seconds=20)
         phone.picture("name")
         phone.tap("Strike the coin")
         phone.tap("Allow and take off")
@@ -266,10 +279,11 @@ def _():
 
 @step("A long text arrives in one piece")
 def _():
-    text = " ".join(f"word{number}" for number in range(180))
-    nikos.write(text)
-    ariadne.await_(text, seconds=60)
-    return f"{len(text)} characters"
+    text = "".join(f"{number} feathers and " for number in range(100, 108)) + "wings"
+    nikos.write(text, copies=8)
+    note = seconds_until(lambda: ariadne.await_(text * 8, seconds=120))
+    ariadne.picture("long")
+    return f"{len(text) * 8} characters took {note}"
 
 
 @step("A message reaches an app in the background")
