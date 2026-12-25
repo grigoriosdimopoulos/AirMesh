@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""
+Three emulators, but Ariadne and Markos keep missing each other: the Bluetooth of at least one of
+them is off, until the very end. Only Nikos is always there. So what the two write to each other
+has to travel with Nikos, who must not learn a word of it.
+"""
+import time
+
+from phones import ALLOW, PACKAGE, NotThere, Phone, finish, first_minute, install, no_crash, phones, seconds_until, start, step
+
+QUESTION = "Shall we meet at the harbour?"
+ANSWER = "At sunset near the lighthouse"
+REQUEST = "Bring bread and olives"
+NOBODY = "Looking for company"
+
+ariadne = Phone("emulator-5554", "Ariadne")
+nikos = Phone("emulator-5556", "Nikos")
+markos = Phone("emulator-5558", "Markos")
+
+
+def leaves(phone):
+    phone.sh("svc bluetooth disable")
+    # Everything that comes now proves that the message is with Nikos and nowhere else.
+    nikos.await_(NOBODY, seconds=60)
+
+
+def comes(phone):
+    phone.sh("svc bluetooth enable")
+
+
+def carries(on_board, carried):
+    """Nikos looks at the journeys and goes back to the chats, where nothing may have appeared."""
+    nikos.tap("Journeys")
+    nikos.await_("Carried")
+    time.sleep(5)
+    nikos.picture("carries")
+    labels = [label for label, _ in nikos.screen()]
+    seen = [label for label in labels if "on board" in label], labels[labels.index("Carried") - 1]
+    if seen != (on_board, carried):
+        raise NotThere(f"Nikos should carry {on_board}, {carried} in all, but it says {seen}")
+    nikos.tap("Chats")
+    nikos.await_("Nothing has flown in yet")
+
+
+def has_text(phone, text):
+    """Whether the text can be read anywhere in the files of the app."""
+    return bool(phone.sh(f"grep -rl '{text}' /data/data/{PACKAGE}"))
+
+
+def is_secret(text, writer):
+    if not has_text(writer, text):
+        raise NotThere(f"The files of {writer.name} do not contain the text, so looking for it proves nothing")
+    if has_text(nikos, text) or nikos.notification(text):
+        raise NotThere(f'Nikos can read "{text}"')
+
+
+step("The phones start", vital=True)(start)
+markos.sh("svc bluetooth disable")
+step("Installing", vital=True)(install)
+step("The first minute with the app", vital=True)(first_minute)
+
+
+@step("Two of them find each other", vital=True)
+def _():
+    for phone in (ariadne, nikos):
+        phone.await_("1 phone in reach", seconds=120)
+    markos.await_("Bluetooth is off")
+    markos.picture("bluetooth-off")
+
+
+@step("Nikos takes a message for somebody Ariadne has never met", vital=True)
+def _():
+    ariadne.write_to_name("Markos")
+    ariadne.write(QUESTION)
+    ariadne.await_("On its way")
+    ariadne.picture("on-its-way")
+    carries(["1 message of others is on board right now"], "1")
+
+
+@step("It is delivered while Ariadne is away", vital=True)
+def _():
+    leaves(ariadne)
+    markos.tap("Switch on")
+    markos.tap(ALLOW)
+    note = seconds_until(lambda: markos.await_(QUESTION, seconds=120))
+    markos.picture("received")
+    markos.tap(QUESTION)
+    markos.await_("Message…")
+    time.sleep(2)
+    markos.tap(QUESTION)
+    markos.await_("Carried by 1 phone")
+    time.sleep(2)
+    markos.picture("journey")
+    markos.sh("input keyevent KEYCODE_BACK; sleep 2")
+    return f"It arrived {note} after Markos switched Bluetooth on"
+
+
+@step("The answer takes the same way, and Nikos cannot read it", vital=True)
+def _():
+    markos.write(ANSWER)
+    markos.await_("On its way")
+    is_secret(ANSWER, markos)
+    leaves(markos)
+    comes(ariadne)
+    note = seconds_until(lambda: ariadne.await_(ANSWER, seconds=120))
+    ariadne.await_("Read")
+    ariadne.picture("answered")
+    ariadne.tap(ANSWER)
+    ariadne.await_("Carried by 1 phone")
+    ariadne.await_("End-to-end encrypted. The phones in between see nothing.")
+    time.sleep(2)
+    ariadne.picture("journey")
+    ariadne.sh("input keyevent KEYCODE_BACK; sleep 2")
+    return f"It arrived {note} after Ariadne was back"
+
+
+@step("The next message is encrypted as well")
+def _():
+    ariadne.write(REQUEST)
+    ariadne.await_("On its way")
+    is_secret(REQUEST, ariadne)
+    leaves(ariadne)
+    comes(markos)
+    note = seconds_until(lambda: markos.await_(REQUEST, seconds=120))
+    return f"It arrived {note} after Markos was back"
+
+
+@step("In the end they meet")
+def _():
+    comes(ariadne)
+    nikos.await_("2 phones in reach", seconds=120)
+    ariadne.await_("Right next to you")
+    ariadne.await_("Read")
+    ariadne.write("There you are!")
+    note = seconds_until(lambda: markos.await_("There you are!"))
+    markos.picture("together")
+    carries([], "3")
+    nikos.tap("Radar")
+    time.sleep(4)
+    nikos.picture("radar")
+    return f"Without the detour it took {note}"
+
+
+step("Nothing crashed")(no_crash)
+finish()

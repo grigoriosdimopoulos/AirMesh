@@ -51,7 +51,7 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
 
   phones:
-    name: ${{ matrix.phones == 2 && 'Two phones in one room' || 'One phone' }}, Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}
+    name: ${{ matrix.phones == 1 && 'One phone' || matrix.phones == 2 && 'Two phones in one room' || 'Three phones' }}, Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -61,6 +61,7 @@ jobs:
         # There is no graphics card. These ways to draw without one work, "swiftshader" gets stuck.
         # The Bluetooth of emulators reaches others from Android 13 on.
         include:
+          - { version: 14, api: "34", phones: 3, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 17, api: "37.0", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 16, api: "36", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 15, api: "35", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
@@ -97,8 +98,8 @@ jobs:
           sdkmanager platform-tools emulator "$IMAGE" > /dev/null
           sudo apt-get update -qq && sudo apt-get install -qq -y libpulse0 > /dev/null
           mkdir -p "$ANDROID_AVD_HOME"
-          for name in first second; do
-            echo no | avdmanager create avd --name "$name" --package "$IMAGE" --device pixel_6
+          for number in $(seq ${{ matrix.phones }}); do
+            echo no | avdmanager create avd --name "phone$number" --package "$IMAGE" --device pixel_6
           done
           df -h / | tail -1
       - name: Switch on
@@ -106,24 +107,22 @@ jobs:
           emulator -version | head -1
           # Fewer frames leave more time for everything else.
           start() {
-            nohup emulator -avd "$1" -port "$2" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-              -gpu ${{ matrix.gpu }} -vsync-rate 20 -memory 3072 -cores 2 \
-              -packet-streamer-endpoint default > "$1.log" 2>&1 &
+            nohup emulator -avd "phone$1" -port $((5552 + 2 * $1)) -no-window -no-audio -no-boot-anim -no-snapshot \
+              -no-metrics -gpu ${{ matrix.gpu }} -vsync-rate 20 -memory 3072 -cores 2 \
+              -packet-streamer-endpoint default > "phone$1.log" 2>&1 &
           }
           nohup bash -c 'while sleep 5; do
             echo "$(date +%T) load $(cut -d" " -f1 /proc/loadavg), $(free -m | awk "/Mem/ {print \$7}") MB free," \
               "emulators $(ps -C qemu-system-x86 -o rss=,pcpu= | xargs)"
           done' > vitals.log 2>&1 &
-          start first 5554
-          if [ ${{ matrix.phones }} = 2 ]; then
+          for number in $(seq ${{ matrix.phones }}); do
+            start $number
             sleep 15
-            start second 5556
-          fi
+          done
           adb start-server
-          sleep 10
-          test "$(pgrep -c qemu-system)" = ${{ matrix.phones }} || { cat first.log second.log; exit 1; }
+          test "$(pgrep -c qemu-system)" = ${{ matrix.phones }} || { cat phone*.log; exit 1; }
       - name: Use AirMesh
-        run: python3 -u .github/${{ matrix.phones == 2 && 'two_phones' || 'one_phone' }}.py app-release.apk pictures
+        run: python3 -u .github/${{ matrix.phones == 1 && 'one_phone' || matrix.phones == 2 && 'two_phones' || 'three_phones' }}.py app-release.apk pictures
       - name: Show the pictures
         if: always()
         run: |
@@ -132,12 +131,12 @@ jobs:
       - name: Show what the emulators say
         if: always()
         run: |
-          tail -n 40 first.log second.log || true
+          tail -n 40 phone*.log || true
           cat vitals.log
           sudo dmesg | grep -i "oom\|killed\|segfault\|trap" | tail -n 20 || true
           find "${TMPDIR:-/tmp}" "$XDG_RUNTIME_DIR" -path "*netsim*" -name "*.log" 2> /dev/null | xargs -r tail -n 40
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pictures of Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}
+          name: pictures of ${{ matrix.phones }} with Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}
           path: pictures

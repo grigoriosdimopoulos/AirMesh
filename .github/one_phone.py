@@ -22,14 +22,7 @@ def _():
 
 @step("A message waits for somebody who is not here")
 def _():
-    hermes.tap("Radar")
-    hermes.await_("Write to a name")
-    # On a low screen the field is behind the tabs at first.
-    hermes.scroll_down()
-    hermes.tap("Name")
-    hermes.type("Markos")
-    hermes.picture("radar")
-    hermes.tap("Start chat")
+    hermes.write_to_name("Markos")
     hermes.write("Whenever you come by")
     hermes.await_("Waiting")
     hermes.picture("waiting")

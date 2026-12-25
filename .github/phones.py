@@ -43,6 +43,7 @@ class Phone:
     def __init__(self, serial, name, runs_free=True):
         """[runs_free] is the answer to the question whether the app may always run in the background."""
         self.serial, self.name, self.runs_free = serial, name, runs_free
+        self.tapped = []
         phones.append(self)
 
     def adb(self, *command, timeout=60):
@@ -126,9 +127,16 @@ class Phone:
     # Touching --------------------------------------------------------------------------------
 
     def tap(self, wanted, seconds=60):
-        self.tap_at(self.await_(wanted, seconds=seconds))
+        bounds = self.await_(wanted, seconds=seconds)
+        # What still moves would be somewhere else by the time the finger arrives.
+        for _ in range(5):
+            before, bounds = bounds, self.await_(wanted, seconds=seconds)
+            if bounds == before:
+                break
+        self.tap_at(bounds)
 
     def tap_at(self, bounds):
+        self.tapped = self.tapped[-4:] + [middle(bounds)]
         complaint = self.sh(f"input tap {middle(bounds)} 2>&1")
         if complaint:
             print(f"    {self.name} could not be touched: {complaint}", flush=True)
@@ -147,6 +155,17 @@ class Phone:
         self.sh("input keycombination " + " ".join(f"KEYCODE_{key}" for key in keys))
         # What is selected or copied only counts once it has been drawn.
         time.sleep(2 if ANIMATIONS else 0.7)
+
+    def write_to_name(self, name):
+        """Opens the chat with somebody who is not here."""
+        self.tap("Radar")
+        self.await_("Write to a name")
+        # On a low screen the field is behind the tabs at first.
+        self.scroll_down()
+        self.tap("Name")
+        self.type(name)
+        self.picture("name-of-somebody")
+        self.tap("Start chat")
 
     def scroll_down(self):
         width, height = re.findall(r"(\d+)x(\d+)", self.sh("wm size"))[-1]
@@ -245,7 +264,7 @@ class Phone:
         """What Android did with the last touches, to find out why one of them had no effect."""
         said = self.sh("dumpsys input")
         lines = said[said.find("Input Dispatcher State"):].splitlines()
-        return "\n".join(f"      {line[:260]}" for line in lines[:110] if line.strip())
+        return f"      The last ones went to {', '.join(self.tapped)}\n" + "\n".join(f"      {line[:260]}" for line in lines[:110] if line.strip())
 
     def crash(self):
         return self.old_crash + self.sh(f"logcat -b crash -d | grep -A 20 '{PACKAGE}'")
