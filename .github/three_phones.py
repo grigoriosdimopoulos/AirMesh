@@ -2,7 +2,8 @@
 """
 Three emulators, but Ariadne and Markos keep missing each other: the Bluetooth of at least one of
 them is off. Only Nikos is always there. So what the two write to each other has to travel with
-Nikos, who must not learn a word of it. Later they meet, and in the end Nikos stands between them.
+Nikos, who must not learn a word of it. Later they meet, and in the end they are too far apart to
+see each other, with Nikos in the middle.
 """
 import re
 import time
@@ -12,6 +13,8 @@ from phones import ALLOW, PACKAGE, NotThere, Phone, finish, first_minute, instal
 QUESTION = "Shall we meet at the harbour?"
 ANSWER = "At sunset near the lighthouse"
 REQUEST = "Bring bread and olives"
+CALL = "Can you hear me over there?"
+REPLY = "Loud and clear"
 NOBODY = "Looking for company"
 # What the chat with somebody says who is not in reach, not even through somebody else.
 AWAY = re.compile("Last seen .+")
@@ -31,9 +34,11 @@ def comes(phone):
     phone.sh("svc bluetooth enable")
 
 
-def blind(phone, is_blind):
-    """A phone that may not search is still found by others, but finds nobody."""
-    print("   ", phone.sh(f"cmd appops set {PACKAGE} BLUETOOTH_SCAN {'ignore' if is_blind else 'allow'} 2>&1"))
+def loses_sight(phone, other):
+    """All emulators share one room. But Android can hide a signal from the apps, as if it was too far away."""
+    node = re.findall(r"Radio is on, node (\w+)", other.log())[-1]
+    # The part of the signal that says who it is: length, type and company, see Beacon.kt.
+    phone.sh(f"device_config put bluetooth location_denylist_advertising_data +09FFFFFF{node.upper()}")
 
 
 def carries(on_board, carried):
@@ -162,27 +167,34 @@ def _():
     return f"It took {note}"
 
 
-@step("Two who do not see each other talk through the one in between")
+@step("Two who are too far apart talk through the one in between")
 def _():
-    # All emulators are in the same room. But when only Nikos can search, only Nikos connects.
-    for phone in (ariadne, markos):
-        blind(phone, True)
-        phone.sh("svc bluetooth disable; sleep 4; svc bluetooth enable")
+    loses_sight(ariadne, markos)
+    loses_sight(markos, ariadne)
+    comes(markos)
     for phone in (ariadne, markos):
         phone.await_("Reachable through Nikos", seconds=120)
-    ariadne.write("Can you hear me over there?")
-    there = seconds_until(lambda: markos.await_("Can you hear me over there?"))
+    ariadne.write(CALL)
+    there = seconds_until(lambda: markos.await_(CALL))
     ariadne.await_("Read")
-    markos.write("Loud and clear")
-    back = seconds_until(lambda: ariadne.await_("Loud and clear"))
+    markos.write(REPLY)
+    back = seconds_until(lambda: ariadne.await_(REPLY))
     markos.await_("Read")
     ariadne.await_("Reachable through Nikos", seconds=5)
     ariadne.picture("through-nikos")
-    ariadne.tap("Loud and clear")
+    ariadne.tap(REPLY)
     ariadne.await_("Carried by 1 phone")
-    for phone in (ariadne, markos):
-        blind(phone, False)
+    ariadne.sh("input keyevent KEYCODE_BACK; sleep 2")
+    is_secret(CALL, ariadne)
+    is_secret(REPLY, markos)
+    carries([], "5")
     return f"{there} there and {back} back"
+
+
+@step("Word gets around when the one at the far end leaves")
+def _():
+    markos.sh("svc bluetooth disable")
+    return f"It took {seconds_until(lambda: ariadne.await_(AWAY))}"
 
 
 step("Nothing crashed")(no_crash)
