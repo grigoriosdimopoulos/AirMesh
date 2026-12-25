@@ -24,8 +24,10 @@ internal class Advertiser(private val adapter: BluetoothAdapter) {
         var retry = FIRST_RETRY_MS
         while (true) {
             val callback = Callback()
+            // Android does not hand this out any more once Bluetooth is being switched off. Without it
+            // there would be no way to stop, and the phone would go on calling after it has left.
+            val advertiser = adapter.bluetoothLeAdvertiser
             try {
-                val advertiser = adapter.bluetoothLeAdvertiser
                 if (advertiser == null) {
                     // Some older phones cannot advertise. They still find and connect to others.
                     Log.w(TAG, "This phone cannot advertise")
@@ -44,7 +46,7 @@ internal class Advertiser(private val adapter: BluetoothAdapter) {
                 Log.w(TAG, "Bluetooth is not ready", e)
             } finally {
                 onChange(false)
-                runCatching { adapter.bluetoothLeAdvertiser?.stopAdvertising(callback) }
+                runCatching { advertiser?.stopAdvertising(callback) }
             }
             delay(retry)
             retry = (retry * 2).coerceAtMost(LONGEST_RETRY_MS)

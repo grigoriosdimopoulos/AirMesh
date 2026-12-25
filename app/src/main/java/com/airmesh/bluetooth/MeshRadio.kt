@@ -130,7 +130,7 @@ class MeshRadio @Inject constructor(
                         }
                     }
                     launch {
-                        Scanner(adapter) { result -> handler.post { onSeen(result) } }
+                        Scanner(adapter, handler, ::onSeen)
                             .run(scanMode, scanPaused) { on -> _status.update { it.copy(searching = on) } }
                     }
                     launch { appVisible.collectLatest { chooseScanMode() } }

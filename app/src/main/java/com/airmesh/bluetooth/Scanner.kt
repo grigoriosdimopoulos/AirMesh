@@ -2,10 +2,12 @@ package com.airmesh.bluetooth
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.os.Handler
 import android.os.ParcelUuid
 import android.os.SystemClock
 import android.util.Log
@@ -24,6 +26,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 @SuppressLint("MissingPermission")
 internal class Scanner(
     private val adapter: BluetoothAdapter,
+    /** The thread this runs on, and [onResult] with it. */
+    private val handler: Handler,
     private val onResult: (ScanResult) -> Unit,
 ) {
     private val starts = ArrayDeque<Long>()
@@ -52,7 +56,8 @@ internal class Scanner(
             } catch (e: IllegalStateException) {
                 Log.w(TAG, "Bluetooth is not ready", e)
             } finally {
-                runCatching { scanner?.stopScan(callback) }
+                callback.isOver = true
+                scanner?.let { stop(it, callback) }
             }
             onChange(false)
             delay(RETRY_MS)
@@ -79,6 +84,15 @@ internal class Scanner(
         error
     }
 
+    /**
+     * Android refuses this while Bluetooth is being switched off. The scan may well go on after that,
+     * because many phones stay awake to look for beacons, so it is told again a little later.
+     */
+    private fun stop(scanner: BluetoothLeScanner, callback: Callback, attempts: Int = STOP_ATTEMPTS) {
+        val refused = runCatching { scanner.stopScan(callback) }.isFailure
+        if (refused && attempts > 1) handler.postDelayed({ stop(scanner, callback, attempts - 1) }, STOP_RETRY_MS)
+    }
+
     /** An app that starts more than five scans within 30 seconds gets no results at all. */
     private suspend fun awaitBudget() {
         while (starts.size >= MAX_STARTS) {
@@ -102,10 +116,16 @@ internal class Scanner(
 
     private inner class Callback : ScanCallback() {
         val failure = CompletableDeferred<Int>()
+        var isOver = false
 
-        override fun onScanResult(callbackType: Int, result: ScanResult) = onResult(result)
+        override fun onScanResult(callbackType: Int, result: ScanResult) = passOn(result)
 
-        override fun onBatchScanResults(results: List<ScanResult>) = results.forEach(onResult)
+        override fun onBatchScanResults(results: List<ScanResult>) = results.forEach(::passOn)
+
+        /** Some are still on their way when the scan is over already. */
+        private fun passOn(result: ScanResult) {
+            handler.post { if (!isOver) onResult(result) }
+        }
 
         override fun onScanFailed(errorCode: Int) {
             failure.complete(errorCode)
@@ -116,6 +136,8 @@ internal class Scanner(
         const val TAG = "AirMeshScanner"
         const val RENEW_MS = 8 * 60 * 1000L
         const val RETRY_MS = 10_000L
+        const val STOP_RETRY_MS = 500L
+        const val STOP_ATTEMPTS = 20
         const val MAX_STARTS = 4
         const val BUDGET_WINDOW_MS = 31_000L
     }
