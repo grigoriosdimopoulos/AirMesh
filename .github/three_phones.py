@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Three emulators, but Ariadne and Markos keep missing each other: the Bluetooth of at least one of
-them is off, until the very end. Only Nikos is always there. So what the two write to each other
-has to travel with Nikos, who must not learn a word of it.
+them is off. Only Nikos is always there. So what the two write to each other has to travel with
+Nikos, who must not learn a word of it. Later they meet, and in the end Nikos stands between them.
 """
 import re
 import time
@@ -29,6 +29,11 @@ def leaves(phone):
 
 def comes(phone):
     phone.sh("svc bluetooth enable")
+
+
+def blind(phone, is_blind):
+    """A phone that may not search is still found by others, but finds nobody."""
+    print("   ", phone.sh(f"cmd appops set {PACKAGE} BLUETOOTH_SCAN {'ignore' if is_blind else 'allow'} 2>&1"))
 
 
 def carries(on_board, carried):
@@ -155,6 +160,29 @@ def _():
     nikos.tap("Chats")
     nikos.await_("1 phone in reach", seconds=15)
     return f"It took {note}"
+
+
+@step("Two who do not see each other talk through the one in between")
+def _():
+    # All emulators are in the same room. But when only Nikos can search, only Nikos connects.
+    for phone in (ariadne, markos):
+        blind(phone, True)
+        phone.sh("svc bluetooth disable; sleep 4; svc bluetooth enable")
+    for phone in (ariadne, markos):
+        phone.await_("Reachable through Nikos", seconds=120)
+    ariadne.write("Can you hear me over there?")
+    there = seconds_until(lambda: markos.await_("Can you hear me over there?"))
+    ariadne.await_("Read")
+    markos.write("Loud and clear")
+    back = seconds_until(lambda: ariadne.await_("Loud and clear"))
+    markos.await_("Read")
+    ariadne.await_("Reachable through Nikos", seconds=5)
+    ariadne.picture("through-nikos")
+    ariadne.tap("Loud and clear")
+    ariadne.await_("Carried by 1 phone")
+    for phone in (ariadne, markos):
+        blind(phone, False)
+    return f"{there} there and {back} back"
 
 
 step("Nothing crashed")(no_crash)
