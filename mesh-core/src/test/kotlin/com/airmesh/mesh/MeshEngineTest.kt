@@ -362,6 +362,207 @@ class MeshEngineTest {
     }
 
     @Test
+    fun `everybody notices at once when a phone leaves or returns`() = world {
+        val line = List(5) { phone("P$it") }
+        line.zipWithNext { a, b -> connect(a, b) }
+        pass(5 * SECOND)
+        assertEquals(listOf("P1", "P2", "P3", "P4"), line[0].reachable)
+        part(line[2], line[3])
+        pass(SECOND)
+        assertEquals(listOf("P1", "P2"), line[0].reachable)
+        assertEquals(listOf("P2", "P0"), line[1].reachable.sortedDescending())
+        assertEquals(listOf("P3"), line[4].reachable)
+        // So soon that everybody still has the same announcement.
+        connect(line[2], line[3])
+        pass(2 * SECOND)
+        assertEquals(listOf("P1", "P2", "P3", "P4"), line[0].reachable)
+        assertEquals(listOf("P3", "P2", "P1", "P0"), line[4].reachable)
+        assertEquals(listOf("P3", "P2", "P1"), line[0].engine.peers.value.last().via)
+    }
+
+    @Test
+    fun `somebody who has left is not reachable for those who come later`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val c = phone("C")
+        val d = phone("D")
+        connect(c, d)
+        connect(a, b)
+        pass(5 * SECOND)
+        part(a, b)
+        pass(20 * SECOND)
+        connect(b, c)
+        pass(3 * SECOND)
+        assertEquals(listOf("B", "D"), c.reachable)
+        assertEquals(listOf("C", "B"), d.reachable)
+        assertEquals(a.identity.node, c.known["A"]?.node, "the key still travels, so that messages are encrypted")
+        connect(a, b)
+        pass(2 * SECOND)
+        assertEquals(listOf("B", "D", "A"), c.reachable)
+        assertEquals(listOf("C", "B", "A"), d.reachable)
+    }
+
+    @Test
+    fun `a lost connection does not matter while there is another way`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val c = phone("C")
+        val d = phone("D")
+        connect(a, b)
+        connect(b, c)
+        connect(b, d)
+        connect(c, d)
+        pass(5 * SECOND)
+        part(b, d)
+        pass(2 * SECOND)
+        assertEquals(listOf("A", "C", "D"), b.reachable)
+        assertEquals(listOf("C"), b.engine.peers.value.single { it.name == "D" }.via)
+        assertEquals(listOf("B", "C", "D"), a.reachable)
+        assertEquals(listOf("C", "B"), a.engine.peers.value.single { it.name == "D" }.via)
+        part(c, d)
+        pass(SECOND)
+        assertEquals(listOf("B", "C"), a.reachable)
+        assertEquals(emptyList(), d.reachable)
+    }
+
+    @Test
+    fun `everybody finds the way around a broken connection`() = world {
+        val ring = List(6) { phone("P$it") }
+        ring.forEachIndexed { i, phone -> connect(phone, ring[(i + 1) % 6]) }
+        pass(5 * SECOND)
+        assertEquals(1, ring[0].engine.peers.value.single { it.name == "P1" }.hops)
+        part(ring[0], ring[1])
+        pass(10 * SECOND)
+        ring.forEach { phone -> assertEquals(5, phone.reachable.size, "$phone sees ${phone.reachable}") }
+        assertEquals(listOf("P2", "P3", "P4", "P5"), ring[0].engine.peers.value.single { it.name == "P1" }.via)
+    }
+
+    @Test
+    fun `somebody known by hearsay is noticed when they turn up`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val c = phone("C")
+        val d = phone("D")
+        connect(a, b)
+        pass(5 * SECOND)
+        part(a, b)
+        pass(SECOND)
+        connect(b, c)
+        pass(3 * SECOND)
+        part(b, c)
+        assertEquals(a.identity.node, c.known["A"]?.node)
+        // It still has the same announcement, of which C believes that it is nothing new.
+        connect(a, d)
+        pass(2 * SECOND)
+        connect(c, d)
+        pass(8 * SECOND)
+        assertEquals(listOf("D", "A"), c.reachable)
+    }
+
+    @Test
+    fun `two who connect while somebody joins do not miss it`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        val c = phone("C")
+        val d = phone("D")
+        connect(a, b)
+        pass(5 * SECOND)
+        part(a, b)
+        pass(12 * SECOND)
+        connect(c, d)
+        connect(a, c)
+        connect(b, d)
+        pass(10 * SECOND)
+        listOf(a, b, c, d).forEach { assertEquals(3, it.reachable.size, "$it sees ${it.reachable}") }
+    }
+
+    @Test
+    fun `old friends do not tell each other the same things again`() = world {
+        val a = phone("A")
+        val b = phone("B")
+        repeat(25) {
+            val other = phone("P$it")
+            connect(a, other)
+            pass(2 * MINUTE)
+            part(a, other)
+            connect(b, other)
+            pass(SECOND)
+            part(b, other)
+        }
+        connect(a, b)
+        pass(20 * SECOND)
+        part(a, b)
+        assertEquals(25, a.known.keys.count { it.startsWith("P") })
+        assertEquals(25, b.known.keys.count { it.startsWith("P") })
+        val frames = listOf(2 * SECOND, MINUTE, HOUR).map { apart ->
+            pass(apart)
+            val before = sent
+            connect(a, b)
+            pass(20 * SECOND)
+            part(a, b)
+            sent - before
+        }
+        // Shortly afterwards they still ask about the last one, who might have come back.
+        assertTrue(frames.all { it <= 12 }, "$frames frames")
+        assertEquals(4, frames.last(), "a greeting and a list from each of them")
+    }
+
+    @Test
+    fun `phones always agree on who is there`() {
+        List(24) { it }.parallelStream().forEach { seed ->
+            world {
+                val random = Random(seed)
+                val people = List(random.nextInt(3, 10)) { phone("P$it", clockSkewMs = random.nextLong(-6 * HOUR, 6 * HOUR)) }
+                fun around(phone: World.Phone): Set<World.Phone> {
+                    val found = mutableSetOf(phone)
+                    val next = ArrayDeque(found)
+                    while (next.isNotEmpty()) {
+                        val one = next.removeFirst()
+                        people.filter { it !in found && connected(one, it) }.forEach {
+                            found += it
+                            next += it
+                        }
+                    }
+                    return found - phone
+                }
+                repeat(40) { round ->
+                    repeat(random.nextInt(1, 4)) {
+                        val (a, b) = people.shuffled(random)
+                        if (connected(a, b)) part(a, b) else connect(a, b, chunk = listOf(20, 180, 509).random(random))
+                        pass(random.nextLong(100))
+                    }
+                    pass(random.nextLong(10 * SECOND, 40 * SECOND))
+                    people.forEach { person ->
+                        val expected = around(person).map { it.name }.sorted()
+                        assertEquals(expected, person.reachable.sorted(), "seed $seed, round $round: $person")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `the news that somebody has left does not go around in circles`() {
+        List(40) { it }.parallelStream().forEach { seed ->
+            world {
+                val random = Random(seed)
+                val group = List(6) { phone("P$it") }
+                group.forEachIndexed { i, a -> group.drop(i + 1).forEach { b -> connect(a, b) } }
+                // Around the moment when everybody announces itself again.
+                pass(59 * SECOND + random.nextLong(2 * SECOND))
+                val before = sent
+                group.drop(1).shuffled(random).forEach {
+                    part(group[0], it)
+                    pass(random.nextLong(200))
+                }
+                pass(20 * SECOND)
+                assertTrue(sent - before < 600, "seed $seed: ${sent - before} frames because one phone has left")
+                group.drop(1).forEach { assertEquals(4, it.reachable.size, "seed $seed: $it sees ${it.reachable}") }
+            }
+        }
+    }
+
+    @Test
     fun `a new name reaches everybody`() = world {
         val a = phone("A")
         val b = phone("B")

@@ -20,6 +20,10 @@ class World(private val test: TestScope) {
     fun phone(name: String, clockSkewMs: Long = 0, store: MemoryStore = MemoryStore(), identity: Identity = Identity.generate()) =
         Phone(name, clockSkewMs, store, identity).also { phones += it }
 
+    /** How many frames went out so far. */
+    var sent = 0
+        private set
+
     fun pass(ms: Long) {
         test.advanceTimeBy(ms)
         test.runCurrent()
@@ -74,6 +78,7 @@ class World(private val test: TestScope) {
         }
 
         override fun send(bytes: ByteArray, onDone: (Boolean) -> Unit) {
+            sent++
             if (closed) onDone(false) else queue.trySend(bytes to onDone)
         }
 

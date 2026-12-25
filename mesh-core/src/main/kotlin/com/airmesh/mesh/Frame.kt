@@ -21,6 +21,9 @@ internal sealed interface Frame {
 
     class Typing(val active: Boolean) : Frame
 
+    /** Phones that can no longer be reached through the one that says this. */
+    class Lost(val nodes: List<NodeId>) : Frame
+
     data object Bye : Frame
 
     fun encode(): ByteArray {
@@ -30,6 +33,7 @@ internal sealed interface Frame {
             is Want -> WANT to ids.encodeIds()
             is Data -> DATA to packet.encode()
             is Typing -> TYPING to byteArrayOf(if (active) 1 else 0)
+            is Lost -> LOST to ByteWriter(nodes.size * NodeId.SIZE).also { nodes.forEach(it::node) }.toByteArray()
             Bye -> BYE to ByteArray(0)
         }
         val out = ByteWriter(payload.size + OVERHEAD).u8(MAGIC).u8(type).i32(payload.size).raw(payload)
@@ -49,6 +53,7 @@ internal sealed interface Frame {
         private const val DATA = 4
         private const val TYPING = 5
         private const val BYE = 6
+        private const val LOST = 7
 
         fun checksum(type: Int, payload: ByteArray): Int =
             CRC32().apply { update(type); update(payload) }.value.toInt()
@@ -61,6 +66,7 @@ internal sealed interface Frame {
             DATA -> Data(Packet.decode(payload))
             TYPING -> Typing(payload.firstOrNull()?.toInt() == 1)
             BYE -> Bye
+            LOST -> Lost(payload.decodeNodes())
             else -> null
         }
 
@@ -71,6 +77,12 @@ internal sealed interface Frame {
             if (size % 16 != 0 || size / 16 > MAX_IDS) throw MalformedException("id list of $size bytes")
             val input = ByteReader(this)
             return List(size / 16) { input.uuid() }
+        }
+
+        private fun ByteArray.decodeNodes(): List<NodeId> {
+            if (size % NodeId.SIZE != 0) throw MalformedException("list of phones with $size bytes")
+            val input = ByteReader(this)
+            return List(size / NodeId.SIZE) { input.node() }
         }
     }
 }

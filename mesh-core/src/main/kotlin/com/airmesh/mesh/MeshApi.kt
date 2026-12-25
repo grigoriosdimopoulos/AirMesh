@@ -133,6 +133,8 @@ class MeshConfig(
     val announceEveryMs: Long = 60_000,
     /** A phone that was not heard for this long is no longer shown as reachable. */
     val presenceMs: Long = 170_000,
+    /** How long the news that somebody is gone may take to get around. */
+    val spreadMs: Long = 2_000,
     /** How often two connected phones compare what they hold, to repair anything that got lost. */
     val reconcileEveryMs: Long = 45_000,
     val helloTimeoutMs: Long = 20_000,

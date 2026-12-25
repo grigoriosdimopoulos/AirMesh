@@ -38,6 +38,9 @@ class MeshEngine(
 
         /** Packets the phone on the other side is known to have. */
         val has = RecentIds(4_000)
+
+        /** Whom the phone on the other side has lost, and when it said so. */
+        val misses = HashMap<NodeId, Long>()
         var peer: MeshPeer? = null
 
         /** Which run of the app is on the other side. */
@@ -47,7 +50,15 @@ class MeshEngine(
     }
 
     /** The latest announcement of a phone. */
-    private class Heard(val held: MeshStore.Held, val peer: MeshPeer, val at: Long, var reachable: Boolean)
+    private class Heard(
+        val held: MeshStore.Held,
+        val peer: MeshPeer,
+        val at: Long,
+        /** Which of the connected phones it came from. That is the phone itself when there is nobody in between. */
+        var source: NodeId?,
+        var reachable: Boolean,
+        var lostAt: Long? = null,
+    )
 
     private val commands = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     private val connections = LinkedHashMap<MeshLink, Connection>()
@@ -174,7 +185,9 @@ class MeshEngine(
             is Frame.Hello -> receiveHello(from, frame.run, frame.announce)
             is Frame.Offer -> {
                 frame.ids.forEach(from.has::add)
-                val missing = frame.ids.filterNot { isSeen(it) }
+                // Somebody this phone has just lost may still be there for the other one.
+                val lost = heard.values.filter { !it.reachable && isRecent(it) }.mapTo(HashSet()) { it.held.packet.id }
+                val missing = frame.ids.filter { it in lost || !isSeen(it) }
                 if (missing.isNotEmpty()) from.send(Frame.Want(missing))
             }
             is Frame.Want -> frame.ids.forEach { id ->
@@ -186,6 +199,12 @@ class MeshEngine(
             }
             is Frame.Data -> receivePacket(from, frame.packet)
             is Frame.Typing -> from.peer?.let { listener.onTyping(it.node, frame.active) }
+            is Frame.Lost -> {
+                from.peer?.let { lose(frame.nodes, source = it.node) }
+                frame.nodes.forEach { from.misses[it] = elapsed() }
+                offerDetours(from)
+                refreshPeers()
+            }
             Frame.Bye -> {
                 connections.remove(from.link)
                 from.link.close()
@@ -212,6 +231,8 @@ class MeshEngine(
                 twin.comparedAt = 0
                 return compare(twin)
             }
+            // Whatever it said last over the old connection may not have arrived.
+            lose(heard.keys.toList(), source = peer.node)
         }
         receiveAnnounce(from, packet, announce)
         compare(from)
@@ -246,15 +267,36 @@ class MeshEngine(
     // Announcements --------------------------------------------------------------------------
 
     private suspend fun receiveAnnounce(from: Connection, packet: Packet, announce: Body.Announce) {
-        if (!recent.add(packet.id)) return
-        val peerName = UserName.clean(packet.originName) ?: return
+        val known = heard[packet.origin]
+        val fresh = packet.ageMs < config.presenceMs
+        val lost = fresh && known != null && !known.reachable
+        val returning = lost && !isRumour(from, packet, known)
         val now = clock()
         val heardAt = now - packet.ageMs
-        val known = heard[packet.origin]
-        if (known != null && known.peer.heardAt >= heardAt && known.reachable) return
+        if (known != null && from.peer?.node != packet.origin) {
+            val isNews = when (packet.id) {
+                // It shows another way to somebody who was lost.
+                known.held.packet.id -> returning
+                in recent -> false
+                // Clocks may be set back, so for somebody who returns the time does not matter.
+                else -> returning || heardAt > known.peer.heardAt || packet.createdAt > known.held.packet.createdAt
+            }
+            if (!isNews) {
+                // Exactly this old means that the other phone cannot reach that one either. From
+                // somebody who can, the same announcement would be news.
+                if (packet.ageMs != config.presenceMs) recent.add(packet.id)
+                // Which makes the other phone say it again later, if it is still true then.
+                if (lost && !returning) from.send(Frame.Lost(listOf(packet.origin)))
+                return
+            }
+        }
+        val peerName = UserName.clean(packet.originName) ?: return
         if (!PacketFactory.isGenuine(packet, announce)) return
+        recent.add(packet.id)
+        // The others were told that this phone is gone, so they have to hear it again.
+        if (returning) connections.values.filter { it !== from }.forEach { it.has.remove(packet.id) }
 
-        val linked = connections.values.any { it.peer?.node == packet.origin }
+        val linked = isLinked(packet.origin)
         val peer = MeshPeer(
             node = packet.origin,
             name = peerName,
@@ -263,10 +305,9 @@ class MeshEngine(
             via = if (linked) emptyList() else packet.route,
             heardAt = heardAt,
         )
-        val fresh = packet.ageMs < config.presenceMs
         val held = MeshStore.Held(packet.hop(name), now, own = false)
         val stale = known == null || known.peer.name != peerName || now - known.held.since > PERSIST_ANNOUNCE_MS
-        heard[packet.origin] = Heard(held, peer, elapsed() - packet.ageMs, reachable = fresh)
+        heard[packet.origin] = Heard(held, peer, elapsed() - packet.ageMs, from.peer?.node, reachable = fresh)
         connections.values.filter { it.peer?.node == packet.origin }.forEach { it.peer = peer }
         if (stale) store.holdAnnounce(held)
         listener.onHeard(peer).forEach { sendOwn(it) }
@@ -287,9 +328,55 @@ class MeshEngine(
                 heardAt = held.since - held.packet.ageMs,
             )
             recent.add(held.packet.id)
-            heard[peer.node] = Heard(held, peer, elapsed(), reachable = false)
+            heard[peer.node] = Heard(held, peer, elapsed() - (clock() - peer.heardAt), source = null, reachable = false)
         }
     }
+
+    /**
+     * [nodes] can no longer be reached through [source]. Phones that only know them through this
+     * one have to hear about it, or they would believe for minutes that somebody is still there.
+     * That includes [source], which may just have learned the way back from this phone.
+     */
+    private fun lose(nodes: Collection<NodeId>, source: NodeId) {
+        val lost = nodes.filter { node ->
+            val known = heard[node]
+            if (known == null || known.source != source || !known.reachable) return@filter false
+            known.reachable = isLinked(node)
+            if (known.reachable) known.source = node else known.lostAt = elapsed()
+            !known.reachable
+        }
+        if (lost.isNotEmpty()) connections.values.filter { it.peer != null }.forEach { it.send(Frame.Lost(lost)) }
+    }
+
+    /**
+     * Right after a phone was lost, somebody who has not heard of it yet may still claim to reach
+     * it. Believing that would send the wrong news around in circles. Only two know better: a phone
+     * that is connected to the lost one, and the one that reported the loss.
+     */
+    private fun isRumour(from: Connection, packet: Packet, known: Heard?): Boolean {
+        val lostAt = known?.lostAt ?: return false
+        return elapsed() - lostAt < config.spreadMs && packet.route.size > 1 && from.peer?.node != known.source
+    }
+
+    /** Whoever knows another way to a phone that was lost says so, once it is more than a rumour. */
+    private fun offerDetours(to: Connection) {
+        val now = elapsed()
+        val ready = to.misses.filter { (node, since) -> isNextTo(node) || now - since >= config.spreadMs }.keys
+        ready.mapNotNull { heard[it] }.filter(::isReachable).forEach {
+            to.has.remove(it.held.packet.id)
+            offerTo(to, it.held)
+        }
+        to.misses -= ready
+    }
+
+    /** True when nobody was between that phone and this one. */
+    private fun isNextTo(node: NodeId): Boolean = heard[node]?.held?.packet?.route?.size == 1
+
+    private fun isLinked(node: NodeId): Boolean = connections.values.any { it.peer?.node == node }
+
+    private fun isRecent(known: Heard): Boolean = elapsed() - known.at < config.presenceMs
+
+    private fun isReachable(known: Heard): Boolean = known.reachable && isRecent(known)
 
     private fun currentAnnounce(): Packet {
         val current = ownAnnounce
@@ -445,7 +532,11 @@ class MeshEngine(
         if (held.packet.ttl <= 0) return
         val peer = connection.peer ?: return
         val message = held.packet.body as? Body.Message
-        connection.send(Frame.Data(held.packet.aged(clock() - held.since))) { written ->
+        var packet = held.packet.aged(clock() - held.since)
+        // The key of somebody who has left is still of use. But it must not look as if that phone was here.
+        val absent = heard[packet.origin]?.takeIf { packet.body is Body.Announce && !isReachable(it) }
+        if (absent != null) packet = packet.aged(config.presenceMs - packet.ageMs)
+        connection.send(Frame.Data(packet)) { written ->
             if (written && held.own && message != null) post { listener.onHandedOver(message.messageId, peer) }
         }
     }
@@ -455,9 +546,18 @@ class MeshEngine(
     /** Tells the other phone what this one holds. An empty list still shows that the link works. */
     private suspend fun compare(connection: Connection) {
         val peer = connection.peer ?: return
-        val announced = heard.values.filter { it.peer.node != peer.node }.map { it.held.packet.id }
+        val announced = heard.values
+            .filter { it.peer.node != peer.node && (isReachable(it) || it.held.packet.id !in connection.has) }
+            .map { it.held.packet.id }
         var ids = announced + store.heldIds()
         if (ids.size > SMALL_OFFER && connection.comparedAt > 0) ids = ids.filterNot { it in connection.has }
+        if (connection.comparedAt == 0L) {
+            // The list below does not tell who of them is out of reach.
+            heard.values.filter { !isReachable(it) && clock() - it.held.since < config.presenceMs }
+                .map { it.peer.node }
+                .chunked(Frame.MAX_IDS)
+                .forEach { connection.send(Frame.Lost(it)) }
+        }
         connection.comparedAt = elapsed()
         if (ids.isEmpty()) connection.send(Frame.Offer(emptyList()))
         ids.chunked(Frame.MAX_IDS).forEach { connection.send(Frame.Offer(it)) }
@@ -481,6 +581,7 @@ class MeshEngine(
                 connection.peer != null && now - connection.comparedAt >= config.reconcileEveryMs -> compare(connection)
             }
         }
+        connections.values.forEach(::offerDetours)
         if (now - announcedAt >= config.announceEveryMs && connections.values.any { it.peer != null }) {
             announceAgain()
         }
@@ -499,20 +600,20 @@ class MeshEngine(
 
     private fun gone(connection: Connection) {
         val peer = connection.peer ?: return
-        if (connections.values.any { it.peer?.node == peer.node }) return
-        heard[peer.node]?.takeIf { it.peer.linked }?.reachable = false
+        if (isLinked(peer.node)) return
         listener.onTyping(peer.node, false)
         // Whatever was on its way to that phone now needs the help of the others.
         connections.values.forEach { it.comparedAt = 0 }
+        lose(heard.keys.toList(), source = peer.node)
         refreshPeers()
     }
 
     private fun refreshPeers() {
         val linked = connections.values.mapNotNull { it.peer }.associateBy { it.node }
-        val now = elapsed()
         val remote = heard.values
-            .filter { it.reachable && it.peer.node !in linked && now - it.at < config.presenceMs }
-            .map { it.peer.copy(linked = false) }
+            .filter { it.peer.node !in linked && isReachable(it) }
+            // The last name on the route is the one of this phone.
+            .map { it.peer.copy(linked = false, via = it.held.packet.route.dropLast(1)) }
         _peers.value = (linked.values + remote).sortedWith(compareBy({ it.hops }, { it.name.lowercase() }))
     }
 
@@ -541,5 +642,9 @@ internal class RecentIds(private val limit: Int) {
         val added = ids.add(id)
         if (ids.size > limit) ids.iterator().run { next(); remove() }
         return added
+    }
+
+    fun remove(id: UUID) {
+        ids.remove(id)
     }
 }
