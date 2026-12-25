@@ -6,7 +6,9 @@ the way two people do and checks that every message arrives.
 import re
 import time
 
-from phones import PACKAGE, NotThere, Phone, finish, first_minute, install, no_crash, phones, seconds_until, start, step
+from phones import (
+    PACKAGE, NotThere, Phone, finish, first_minute, install, no_crash, phones, radio_log, seconds_until, start, step,
+)
 
 IN_REACH = re.compile(r"\d+ phones? in reach")
 REPLY = re.compile("reply", re.IGNORECASE)
@@ -99,12 +101,12 @@ def _():
         time.sleep(6)
         for phone in phones:
             print(f"--- What {phone.name} did", phone.bluetooth_log(), sep="\n")
-        print("--- What went through the air", radio_log(begin), sep="\n")
         ariadne.write("Written during the silence")
         time.sleep(5)
         if nikos.notification("Written during the silence"):
             raise NotThere("Bluetooth was not off")
         ariadne.picture("waiting")
+        print("--- What went through the air", radio_log(begin), sep="\n")
     finally:
         nikos.sh("svc bluetooth enable")
     note = seconds_until(lambda: nikos.await_notification("Written during the silence", 120))
