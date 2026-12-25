@@ -63,10 +63,13 @@ jobs:
         include:
           - { version: 17, api: "37.0", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 16, api: "36", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
+          - { version: 15, api: "35", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 14, api: "34", phones: 2, animations: 1, gpu: swangle, renderer: skiagl }
           - { version: 14, api: "34", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 13, api: "33", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
+          - { version: 12, api: "31", phones: 1, animations: 1, gpu: swangle }
           - { version: 11, api: "30", phones: 1, animations: 1, gpu: swangle }
+          - { version: 10, api: "29", phones: 1, animations: 1, gpu: swangle }
           - { version: 8, api: "26", phones: 1, animations: 1, gpu: swangle }
     env:
       IMAGE: system-images;android-${{ matrix.api }};default;x86_64
