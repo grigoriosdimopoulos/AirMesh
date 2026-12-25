@@ -312,15 +312,16 @@ def middle(bounds):
     return f"{(left + right) // 2} {(top + bottom) // 2}"
 
 
-def seconds_on_air(phone, since):
+def seconds_on_air(phone, since, does="Accepting LE Scan request"):
     """
     How long a phone still answered to others after that moment, as its virtual radio has written down.
+    With "Sending LE Scan request" it is about how long it has still looked for others itself.
 
     A real radio loses its power together with Bluetooth. The virtual one goes on for as long as
     nobody tells it to stop, and Android 17 never does. The others call the phone in vain then.
     """
     begin = time.strftime("%m-%d %H:%M:%S", time.localtime(since))
-    answer = re.compile(rf"netsim \w (\d\d-\d\d [\d:]{{8}}).* - \[{phones.index(phone)}\] Accepting LE Scan request")
+    answer = re.compile(rf"netsim \w (\d\d-\d\d [\d:]{{8}}).* - \[{phones.index(phone)}\] {does}")
     seconds = set()
     for name in glob.glob(f"{tempfile.gettempdir()}/**/*netsim*/**/*.log", recursive=True):
         with open(name, errors="replace") as file:

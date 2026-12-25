@@ -112,6 +112,31 @@ def _():
     return f"It arrived {note} after Bluetooth was back"
 
 
+# With Bluetooth off the radio of most real phones stays awake to look for beacons. Android itself stops
+# nothing then. If the app did not, everybody around would still see a phone that has left.
+@step("Bluetooth goes off, but the radio stays awake")
+def _():
+    nikos.sh("settings put global ble_scan_always_enabled 1; cmd bluetooth_manager enableBle")
+    nikos.sh("svc bluetooth disable")
+    try:
+        time.sleep(4)
+        begin = time.time()
+        time.sleep(12)
+        state = nikos.sh("dumpsys bluetooth_manager | grep -m 1 'state:'").split(":")[-1].strip()
+        heard = seconds_on_air(nikos, begin)
+        looked = seconds_on_air(nikos, begin, "Sending LE Scan request")
+    finally:
+        nikos.sh("cmd bluetooth_manager disableBle; svc bluetooth enable")
+    found = f"Android says {state or 'nothing'}, it was heard for {heard} s and looked for others for {looked} s"
+    if state != "BLE_ON":
+        return f"This Android switches the radio off, too: {found}"
+    if heard or looked:
+        raise NotThere(found)
+    ariadne.write("Written after a light sleep")
+    note = seconds_until(lambda: nikos.await_notification("Written after a light sleep", 60))
+    return f"{found}. The message took {note}"
+
+
 # Everything is over when the app hears of it.
 @step("Bluetooth goes off and is on again at once")
 def _():
