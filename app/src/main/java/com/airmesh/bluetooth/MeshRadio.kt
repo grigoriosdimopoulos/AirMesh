@@ -1,5 +1,6 @@
 package com.airmesh.bluetooth
 
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanResult
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -79,8 +81,12 @@ class MeshRadio @Inject constructor(
         node: NodeId, name: StateFlow<String>, events: LinkEvents, peers: StateFlow<List<MeshPeer>>,
     ) = oneAtATime.withLock {
         withContext(dispatcher) {
-            environment.obstacle.collectLatest { obstacle ->
-                if (obstacle != null) return@collectLatest
+            combine(environment.obstacle, environment.interruptions) { obstacle, _ -> obstacle }.collectLatest { obstacle ->
+                // Should the news that nothing is in the way any more get lost, nobody may notice for days.
+                if (obstacle != null) while (true) {
+                    delay(RECHECK_MS)
+                    environment.refresh()
+                }
                 var pause = SETTLE_MS
                 while (true) {
                     delay(pause)
@@ -123,6 +129,7 @@ class MeshRadio @Inject constructor(
         suspend fun run(name: StateFlow<String>) = try {
             if (host.open()) {
                 Log.i(TAG, "Radio is on, node $me")
+                chooseScanMode()
                 coroutineScope {
                     launch {
                         name.collectLatest { current ->
@@ -235,6 +242,7 @@ class MeshRadio @Inject constructor(
         private suspend fun dialLoop() {
             while (true) {
                 withTimeoutOrNull(DIAL_POLL_MS) { newcomer.receive() }
+                checkBluetooth()
                 chooseScanMode()
                 nextToDial()?.let { dial(it) }
             }
@@ -306,7 +314,16 @@ class MeshRadio @Inject constructor(
 
         override fun onDown(link: MeshLink) {
             events.onDown(link)
+            checkBluetooth()
             chooseScanMode()
+        }
+
+        /**
+         * The news that Bluetooth goes off can take seconds to get here. Until then others would still
+         * see this phone and try to reach it.
+         */
+        private fun checkBluetooth() {
+            if (adapter.state != BluetoothAdapter.STATE_ON) environment.refresh()
         }
 
         /** With the screen off the processor would go back to sleep before a message is stored. */
@@ -341,6 +358,7 @@ class MeshRadio @Inject constructor(
         /** Bluetooth needs a moment after it reports to be on. */
         const val SETTLE_MS = 700L
         const val LONGEST_PAUSE_MS = 10_000L
+        const val RECHECK_MS = 10_000L
 
         /** Most phones support seven connections, and headphones or a watch need theirs. */
         const val MAX_LINKS = 6

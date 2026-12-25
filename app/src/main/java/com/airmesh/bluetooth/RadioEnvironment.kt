@@ -30,9 +30,21 @@ class RadioEnvironment @Inject constructor(@ApplicationContext private val conte
     /** The first thing the user has to take care of, or null when the radio can run. */
     val obstacle: StateFlow<Obstacle?> = _obstacle.asStateFlow()
 
+    private val _interruptions = MutableStateFlow(0)
+
+    /**
+     * Grows whenever Bluetooth was off. It may be on again before the news gets here, so that there is
+     * no [obstacle], but nothing that was started before works any more.
+     */
+    val interruptions: StateFlow<Int> = _interruptions.asStateFlow()
+
     init {
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = refresh()
+            override fun onReceive(context: Context, intent: Intent) {
+                val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.STATE_ON)
+                if (state == BluetoothAdapter.STATE_OFF) _interruptions.value++
+                refresh()
+            }
         }
         val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
         if (needsLocation) filter.addAction(LocationManager.MODE_CHANGED_ACTION)

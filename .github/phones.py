@@ -311,6 +311,7 @@ def finish():
     for phone in phones:
         print(f"\n=== Log of {phone.name}\n{phone.old_log}\n{phone.log()}")
         print(f"Keys that Android dropped: {phone.sh('logcat -d -s InputDispatcher | grep -ci stale')}")
+        print(f"Scans that Android refused: {phone.sh('logcat -d | grep -c "scanning too frequently"')}")
     print("\n=== Result")
     for good, title, seconds, note in results:
         print(f"{'ok    ' if good else 'FAILED'} {title} ({seconds:.0f} s) {note if good else ''}")

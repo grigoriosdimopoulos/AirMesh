@@ -9,7 +9,6 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.os.Handler
 import android.os.ParcelUuid
-import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -19,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -30,8 +30,6 @@ internal class Scanner(
     private val handler: Handler,
     private val onResult: (ScanResult) -> Unit,
 ) {
-    private val starts = ArrayDeque<Long>()
-
     /**
      * Runs until cancelled, following [mode] (one of the `ScanSettings.SCAN_MODE_` values) and
      * resting while [paused]. [onChange] tells whether phones can be found, short rests aside.
@@ -39,15 +37,15 @@ internal class Scanner(
     suspend fun run(mode: StateFlow<Int>, paused: StateFlow<Boolean>, onChange: (Boolean) -> Unit) = try {
         while (true) {
             paused.first { !it }
-            awaitBudget()
             val current = mode.value
             val callback = Callback()
             val scanner = adapter.bluetoothLeScanner
             try {
                 if (scanner != null) {
-                    scanner.startScan(filters, settings(current), callback)
+                    val start = { scanner.startScan(filters, settings(current), callback) }
+                    start()
                     onChange(true)
-                    val error = awaitEnd(current, mode, paused, callback)
+                    val error = awaitEnd(current, mode, paused, callback, start)
                     if (error == null) continue
                     Log.w(TAG, "Scan failed with error $error")
                 }
@@ -71,8 +69,9 @@ internal class Scanner(
      * renewed before that happens. Returns the error code when the scan broke down.
      */
     private suspend fun awaitEnd(
-        current: Int, mode: StateFlow<Int>, paused: StateFlow<Boolean>, callback: Callback,
+        current: Int, mode: StateFlow<Int>, paused: StateFlow<Boolean>, callback: Callback, start: () -> Unit,
     ): Int? = coroutineScope {
+        val insisting = launch { insist(callback, start) }
         val changed = async { combine(mode, paused) { wanted, rest -> rest || wanted != current }.first { it } }
         val error = withTimeoutOrNull(RENEW_MS) {
             select<Int?> {
@@ -81,7 +80,23 @@ internal class Scanner(
             }
         }
         changed.cancel()
+        insisting.cancel()
         error
+    }
+
+    /**
+     * An app that has started five scans within 30 seconds finds nothing with the next one, and Android
+     * does not tell. It only complains when a scan is started that runs already. So this one is started
+     * again until there is a complaint or somebody is found.
+     */
+    private suspend fun insist(callback: Callback, start: () -> Unit) {
+        repeat(MOST_STARTS) { times ->
+            if (withTimeoutOrNull(PROOF_MS) { callback.proof.await() } != null) {
+                if (times > 1) Log.i(TAG, "Android had to be told ${times + 1} times to scan")
+                return
+            }
+            start()
+        }
     }
 
     /**
@@ -91,16 +106,6 @@ internal class Scanner(
     private fun stop(scanner: BluetoothLeScanner, callback: Callback, attempts: Int = STOP_ATTEMPTS) {
         val refused = runCatching { scanner.stopScan(callback) }.isFailure
         if (refused && attempts > 1) handler.postDelayed({ stop(scanner, callback, attempts - 1) }, STOP_RETRY_MS)
-    }
-
-    /** An app that starts more than five scans within 30 seconds gets no results at all. */
-    private suspend fun awaitBudget() {
-        while (starts.size >= MAX_STARTS) {
-            val wait = starts.first() + BUDGET_WINDOW_MS - SystemClock.elapsedRealtime()
-            if (wait > 0) delay(wait)
-            starts.removeFirst()
-        }
-        starts.addLast(SystemClock.elapsedRealtime())
     }
 
     private val filters = listOf(
@@ -116,6 +121,9 @@ internal class Scanner(
 
     private inner class Callback : ScanCallback() {
         val failure = CompletableDeferred<Int>()
+
+        /** Complete when it is certain that the scan runs. */
+        val proof = CompletableDeferred<Unit>()
         var isOver = false
 
         override fun onScanResult(callbackType: Int, result: ScanResult) = passOn(result)
@@ -124,11 +132,12 @@ internal class Scanner(
 
         /** Some are still on their way when the scan is over already. */
         private fun passOn(result: ScanResult) {
+            proof.complete(Unit)
             handler.post { if (!isOver) onResult(result) }
         }
 
         override fun onScanFailed(errorCode: Int) {
-            failure.complete(errorCode)
+            if (errorCode == SCAN_FAILED_ALREADY_STARTED) proof.complete(Unit) else failure.complete(errorCode)
         }
     }
 
@@ -136,9 +145,9 @@ internal class Scanner(
         const val TAG = "AirMeshScanner"
         const val RENEW_MS = 8 * 60 * 1000L
         const val RETRY_MS = 10_000L
+        const val PROOF_MS = 2_000L
+        const val MOST_STARTS = 20
         const val STOP_RETRY_MS = 500L
         const val STOP_ATTEMPTS = 20
-        const val MAX_STARTS = 4
-        const val BUDGET_WINDOW_MS = 31_000L
     }
 }

@@ -107,6 +107,15 @@ def _():
     return f"It arrived {note} after Bluetooth was back"
 
 
+# Everything is over when the app hears of it.
+@step("Bluetooth goes off and is on again at once")
+def _():
+    nikos.sh("svc bluetooth disable; svc bluetooth enable")
+    ariadne.write("Written after a blink")
+    note = seconds_until(lambda: nikos.await_notification("Written after a blink", 60))
+    return f"The message took {note}"
+
+
 # Bluetooth keeps the connection when only the app ends that accepted it. Which one of them that is
 # depends on their ids, so both have to go through this.
 
