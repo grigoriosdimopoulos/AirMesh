@@ -179,7 +179,11 @@ class MeshRadio @Inject constructor(
                 known.name = sighting.name ?: known.name
                 known.rssi += (result.rssi - known.rssi) * RSSI_SMOOTHING
                 known.at = now
-                if (now - known.leftAt > LEAVING_MS) known.presentAt = now
+                if (now - known.leftAt > LEAVING_MS) {
+                    // Somebody is back, and both phones notice it now. That is like the first time.
+                    if (known.presentAt == 0L) known.dialAt = maxOf(known.dialAt, now + turn(known.node))
+                    known.presentAt = now
+                }
             }
         }
 
@@ -322,8 +326,8 @@ class MeshRadio @Inject constructor(
         var rssi: Float,
         var at: Long,
         /**
-         * The last time that shows that it is still here. Somebody who has just left was seen a
-         * moment ago, too, but trying to reach them would only keep others waiting.
+         * The last time that shows that it is still here, or 0 since it has left. Somebody who has just
+         * left was seen a moment ago, too, but trying to reach them would only keep others waiting.
          */
         var presentAt: Long,
         var dialAt: Long,
