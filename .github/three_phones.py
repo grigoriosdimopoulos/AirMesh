@@ -8,7 +8,7 @@ see each other, with Nikos in the middle.
 import re
 import time
 
-from phones import ALLOW, PACKAGE, NotThere, Phone, finish, first_minute, install, no_crash, phones, seconds_until, start, step
+from phones import ALLOW, PACKAGE, NotThere, Phone, finish, first_minute, install, no_crash, seconds_until, start, step
 
 QUESTION = "Shall we meet at the harbour?"
 ANSWER = "At sunset near the lighthouse"

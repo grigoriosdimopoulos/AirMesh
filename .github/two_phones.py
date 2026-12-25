@@ -112,28 +112,28 @@ def _():
     return f"It arrived {note} after Bluetooth was back"
 
 
-# With Bluetooth off the radio of most real phones stays awake to look for beacons. Android itself stops
-# nothing then. If the app did not, everybody around would still see a phone that has left.
+# With Bluetooth off the radio of most real phones stays awake to look for beacons. An app that does not
+# stop by itself could then still be seen by everybody around.
 @step("Bluetooth goes off, but the radio stays awake")
 def _():
-    nikos.sh("settings put global ble_scan_always_enabled 1; cmd bluetooth_manager enableBle")
+    nikos.sh("settings put global ble_scan_always_enabled 1")
+    print(f"    Android answers: {nikos.sh('cmd bluetooth_manager enableBle 2>&1 | head -n 3')}")
     nikos.sh("svc bluetooth disable")
     try:
         time.sleep(4)
         begin = time.time()
         time.sleep(12)
-        state = nikos.sh("dumpsys bluetooth_manager | grep -m 1 'state:'").split(":")[-1].strip()
+        state, _ = nikos.bluetooth()
         heard = seconds_on_air(nikos, begin)
         looked = seconds_on_air(nikos, begin, "Sending LE Scan request")
     finally:
         nikos.sh("cmd bluetooth_manager disableBle; svc bluetooth enable")
-    found = f"Android says {state or 'nothing'}, it was heard for {heard} s and looked for others for {looked} s"
-    if state != "BLE_ON":
-        return f"This Android switches the radio off, too: {found}"
-    if heard or looked:
-        raise NotThere(found)
     ariadne.write("Written after a light sleep")
     note = seconds_until(lambda: nikos.await_notification("Written after a light sleep", 60))
+    found = f"Android said {state}, it was heard for {heard} s and looked for others for {looked} s"
+    # Not every Android can be told to stay awake
+    if state == "BLE_ON" and (heard or looked):
+        raise NotThere(found)
     return f"{found}. The message took {note}"
 
 
@@ -144,6 +144,23 @@ def _():
     ariadne.write("Written after a blink")
     note = seconds_until(lambda: nikos.await_notification("Written after a blink", 60))
     return f"The message took {note}"
+
+
+# Android can end without Bluetooth after this. What counts is that the app never believes anything else.
+@step("Bluetooth is switched back and forth in haste")
+def _():
+    nikos.sh("svc bluetooth disable")
+    time.sleep(12)
+    nikos.sh("svc bluetooth enable; svc bluetooth disable; svc bluetooth enable")
+    time.sleep(20)
+    android, app = nikos.bluetooth()
+    if android in ("ON", "OFF") and android != app:
+        raise NotThere(f"Android says {android}, but AirMesh says {app}")
+    if app == "OFF":
+        nikos.sh("svc bluetooth enable")
+    ariadne.write("Written after some haste")
+    note = seconds_until(lambda: nikos.await_notification("Written after some haste", 60))
+    return f"Android ended with {android}, AirMesh with {app}. The message took {note}"
 
 
 # Bluetooth keeps the connection when only the app ends that accepted it. Which one of them that is

@@ -249,6 +249,13 @@ class Phone:
     def await_notification(self, text, seconds):
         self.wait(lambda: self.notification(text), seconds, f'was not told about "{text}"')
 
+    def bluetooth(self):
+        """What Android and AirMesh say about Bluetooth, like ("ON", "ON") or ("BLE_ON", "OFF")."""
+        said = self.sh("dumpsys bluetooth_manager")
+        found = re.search(r"\bstate: *(\w+)", said, re.IGNORECASE)
+        believed = "OFF" if self.notification("Bluetooth is off") else "ON"
+        return found[1] if found else f"nothing but: {' '.join(said.split())[:300]}", believed
+
     def await_service(self, seconds):
         self.wait(
             lambda: "isForeground=true" in self.sh(f"dumpsys activity services {PACKAGE}"),
@@ -349,6 +356,8 @@ def step(title, vital=False):
             print(f"    FAILED after {time.time() - begin:.1f} s: {error}", flush=True)
             for phone in phones:
                 phone.picture("failed")
+                android, app = phone.bluetooth()
+                print(f"    Bluetooth of {phone.name}: Android says {android}, AirMesh says {app}")
                 print(f"    --- Touches of {phone.name}\n{phone.touches()}", flush=True)
             if vital:
                 finish()
