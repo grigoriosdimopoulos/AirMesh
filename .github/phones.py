@@ -6,10 +6,13 @@ Everything a script needs to use AirMesh on emulators the way people do.
 ANIMATIONS=0 switches the animations of Android off, which makes the emulators a lot faster.
 RENDERER picks the way Android draws, for emulators where its own choice does not work.
 """
+import collections
+import glob
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ElementTree
 
@@ -41,6 +44,8 @@ class Phone:
     pictures = 0
     # What a restart would wipe out.
     old_log = old_crash = ""
+    # Seconds that went by with the tool that reads the screen getting no answer.
+    silent = 0.0
 
     def __init__(self, serial, name, runs_free=True):
         """[runs_free] is the answer to the question whether the app may always run in the background."""
@@ -69,11 +74,13 @@ class Phone:
 
     def screen(self):
         """Everything on the screen as (label, bounds)."""
+        begin = time.time()
         done = self.adb("exec-out", "uiautomator dump /dev/tty", timeout=40)
         raw = done.stdout.decode(errors="replace")
         end = raw.rfind("</hierarchy>")
         if end < 0:
             print(f"    {self.name} does not tell what it shows: {(raw + done.stderr.decode())[-200:].strip()}", flush=True)
+            self.silent += time.time() - begin
             return []
         try:
             hierarchy = ElementTree.fromstring(raw[raw.index("<"):end + len("</hierarchy>")])
@@ -111,13 +118,17 @@ class Phone:
         return matches[-1] if matches else None
 
     def await_(self, *wanted, seconds=60):
-        until = time.time() + seconds
+        """
+        The tool gives an app one second to answer. A slow computer that has to draw all the animations
+        often needs longer, so the time without an answer does not count, up to a limit.
+        """
+        begin, silent = time.time(), self.silent
         while True:
             for one in wanted:
                 bounds = self.find(one)
                 if bounds:
                     return bounds
-            if time.time() > until:
+            if time.time() - begin - min(self.silent - silent, 3 * seconds) > seconds:
                 labels = [label for label, _ in self.screen()]
                 if not labels:
                     print(f"    What it is busy with:\n{self.sh('timeout 5 uiautomator events')[-3000:]}", flush=True)
@@ -276,7 +287,10 @@ class Phone:
 
     def bluetooth_log(self):
         """What Android and the app have just done with Bluetooth."""
-        return self.sh("logcat -d -v time -t 4000 | grep -iE 'bluetooth|btgatt|bt_btm|AirMesh' | cut -c1-200 | tail -n 160")
+        return self.sh(
+            "logcat -d -v time -t 4000 | grep -iE 'bluetooth|btgatt|bt_btm|AirMesh' | "
+            "grep -v 'a handler which has been cleared' | cut -c1-200 | tail -n 160"
+        )
 
     def touches(self):
         """What Android did with the last touches, to find out why one of them had no effect."""
@@ -291,6 +305,19 @@ class Phone:
 def middle(bounds):
     left, top, right, bottom = bounds
     return f"{(left + right) // 2} {(top + bottom) // 2}"
+
+
+def radio_log(since):
+    """What went through the air since then, second by second. Only the virtual radio itself knows that."""
+    seen = collections.Counter()
+    begin = time.strftime("%m-%d %H:%M:%S", time.localtime(since))
+    for name in glob.glob(f"{tempfile.gettempdir()}/**/*netsim*/**/*.log", recursive=True):
+        with open(name, errors="replace") as file:
+            for line in file:
+                entry = re.match(r"netsim \w (\d\d-\d\d [\d:]{8})\S* \S+ - (.*)", line)
+                if entry and entry[1] >= begin:
+                    seen[entry[1], entry[2].replace("[RANDOM_DEVICE_ADDRESS]", "")] += 1
+    return "\n".join(f"{second} {count:3} x {what[:170]}" for (second, what), count in sorted(seen.items()))
 
 
 def seconds_until(action):

@@ -93,10 +93,13 @@ def _():
 
 @step("Bluetooth goes off and on again")
 def _():
+    begin = time.time()
     nikos.sh("svc bluetooth disable")
     try:
         time.sleep(6)
-        print(nikos.bluetooth_log())
+        for phone in phones:
+            print(f"--- What {phone.name} did", phone.bluetooth_log(), sep="\n")
+        print("--- What went through the air", radio_log(begin), sep="\n")
         ariadne.write("Written during the silence")
         time.sleep(5)
         if nikos.notification("Written during the silence"):
