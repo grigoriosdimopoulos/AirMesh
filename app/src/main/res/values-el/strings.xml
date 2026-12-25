@@ -40,6 +40,7 @@
 
     <!-- Chats -->
     <string name="chats_nearby_none">Ψάχνω για παρέα</string>
+    <string name="chats_nearby_off">Δεν ψάχνω</string>
     <plurals name="chats_nearby">
         <item quantity="one">%1$d κινητό κοντά</item>
         <item quantity="other">%1$d κινητά κοντά</item>

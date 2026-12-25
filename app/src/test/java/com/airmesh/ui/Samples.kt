@@ -92,7 +92,7 @@ object Samples {
     )
 
     val settings = SettingsState(
-        name = "Γρηγόρης", seal = "3f2a9b1c77d012ee", visible = true, searching = true, links = 3,
+        name = "Οδυσσέας", seal = "3f2a9b1c77d012ee", visible = true, searching = true, links = 3,
         unlimited = false, notifications = true, version = "2.0",
     )
 }

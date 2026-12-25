@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 class BeaconTest {
     private val node = NodeId(0x0123456789AB)
-    private val names = listOf("A", "Νίκος", "Nikos1", "Γρηγόρης Δημόπουλος", "Αλεξάνδρα-Κωνσταντίνα", "🦅🦅🦅🦅🦅🦅🦅🦅", "x".repeat(24))
+    private val names = listOf("A", "Νίκος", "Nikos1", "Οδυσσέας Λαερτιάδης", "Αλεξάνδρα-Κωνσταντίνα", "🦅🦅🦅🦅🦅🦅🦅🦅", "x".repeat(24))
 
     @Test
     fun `every allowed name fits, Android refuses to advertise otherwise`() {

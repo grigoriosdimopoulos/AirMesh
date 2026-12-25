@@ -3,8 +3,6 @@ package com.airmesh
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
-import android.util.Log
-import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -35,12 +33,6 @@ class MainActivity : ComponentActivity() {
         // After a rotation the intent is still the old one.
         if (savedInstanceState == null) readChat(intent)
         setContent { AirMeshRoot(chatToOpen, onChatOpened = { chatToOpen = null }, app) }
-    }
-
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        val used = super.dispatchTouchEvent(event)
-        Log.v("AirMesh", "used $used raw ${event.rawX} ${event.rawY} $event")
-        return used
     }
 
     override fun onStart() {

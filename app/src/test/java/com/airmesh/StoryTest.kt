@@ -23,7 +23,7 @@ class StoryTest : AppTest() {
         film("intro", 40, 96)
 
         // Who are you?
-        field().performTextInput("Γρηγόρης")
+        field().performTextInput("Οδυσσέας")
         film("strike", 8, 64)
         tap(string(R.string.intro_name_button))
         film("wings", 14, 80)
@@ -61,10 +61,10 @@ class StoryTest : AppTest() {
         film("read", 14, 64)
 
         // The answer.
-        ariadne.type("Γρηγόρης", true)
+        ariadne.type("Οδυσσέας", true)
         awaitText(string(R.string.presence_typing))
         film("typing", 14, 80)
-        val answer = ariadne.write("Γρηγόρης", ANSWER)
+        val answer = ariadne.write("Οδυσσέας", ANSWER)
         awaitText(ANSWER)
         film("answer", 16, 64)
         until("she knows that it was read") { ariadne.knows(ReceiptKind.READ, answer) }

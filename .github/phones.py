@@ -73,16 +73,26 @@ class Phone:
             print(f"    {self.name} does not tell what it shows: {(raw + done.stderr.decode())[-200:].strip()}", flush=True)
             return []
         try:
-            nodes = ElementTree.fromstring(raw[raw.index("<"):end + len("</hierarchy>")]).iter("node")
+            hierarchy = ElementTree.fromstring(raw[raw.index("<"):end + len("</hierarchy>")])
         except ElementTree.ParseError as error:
             print(f"    {self.name} shows something unreadable: {error}", flush=True)
             return []
         found = []
-        for node in nodes:
+
+        def look(node, around):
             bounds = [int(number) for number in re.findall(r"-?\d+", node.get("bounds"))]
+            # The tool of Android 13 cuts off the end of the screen, and what lies in there
+            # completely loses its place. The upper part of what it belongs to is still there.
+            if not any(bounds):
+                bounds = around
             for label in (node.get("text"), node.get("content-desc")):
                 if label:
                     found.append((label, bounds))
+            for child in node:
+                look(child, bounds)
+
+        for node in hierarchy:
+            look(node, [0, 0, 0, 0])
         return found
 
     def find(self, wanted):

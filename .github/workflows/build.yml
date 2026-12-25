@@ -51,7 +51,7 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
 
   phones:
-    name: ${{ matrix.script }} ${{ matrix.script && matrix.gpu }} ${{ matrix.phones == 2 && 'Two phones in one room' || 'One phone' }}, Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}
+    name: ${{ matrix.phones == 2 && 'Two phones in one room' || 'One phone' }}, Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -66,7 +66,6 @@ jobs:
           - { version: 14, api: "34", phones: 2, animations: 1, gpu: swangle, renderer: skiagl }
           - { version: 14, api: "34", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 13, api: "33", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
-          - { version: 13, api: "33", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk, script: first_taps }
           - { version: 11, api: "30", phones: 1, animations: 1, gpu: swangle }
           - { version: 8, api: "26", phones: 1, animations: 1, gpu: swangle }
     env:
@@ -121,7 +120,7 @@ jobs:
           sleep 10
           test "$(pgrep -c qemu-system)" = ${{ matrix.phones }} || { cat first.log second.log; exit 1; }
       - name: Use AirMesh
-        run: python3 -u .github/${{ matrix.script || (matrix.phones == 2 && 'two_phones' || 'one_phone') }}.py app-release.apk pictures
+        run: python3 -u .github/${{ matrix.phones == 2 && 'two_phones' || 'one_phone' }}.py app-release.apk pictures
       - name: Show the pictures
         if: always()
         run: |
@@ -137,5 +136,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pictures of Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}${{ matrix.script }}${{ matrix.script && matrix.gpu }}
+          name: pictures of Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}
           path: pictures

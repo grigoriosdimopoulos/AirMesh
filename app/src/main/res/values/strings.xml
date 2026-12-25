@@ -41,6 +41,7 @@
 
     <!-- Chats -->
     <string name="chats_nearby_none">Looking for company</string>
+    <string name="chats_nearby_off">Not searching</string>
     <plurals name="chats_nearby">
         <item quantity="one">%1$d phone in reach</item>
         <item quantity="other">%1$d phones in reach</item>

@@ -201,8 +201,11 @@ private fun Nearby(state: ChatsState, onRadar: () -> Unit) {
     ) {
         PulseDot(state.nearby > 0)
         Text(
-            if (state.nearby == 0) stringResource(R.string.chats_nearby_none)
-            else pluralStringResource(R.plurals.chats_nearby, state.nearby, state.nearby),
+            when {
+                state.nearby > 0 -> pluralStringResource(R.plurals.chats_nearby, state.nearby, state.nearby)
+                state.obstacle != null -> stringResource(R.string.chats_nearby_off)
+                else -> stringResource(R.string.chats_nearby_none)
+            },
             style = MaterialTheme.typography.labelMedium,
             color = if (state.nearby > 0) Palette.GoldLight else Palette.Sand,
             maxLines = 1,
