@@ -58,10 +58,10 @@ def _():
 @step("A long text arrives in one piece")
 def _():
     text = "Long words travel in many pieces, 1234567890."
-    nikos.write(text, copies=32)
-    note = seconds_until(lambda: ariadne.await_(text * 32, seconds=120))
+    written = nikos.write(text, length=1000)
+    note = seconds_until(lambda: ariadne.await_(written, seconds=120))
     ariadne.picture("long")
-    return f"{len(text) * 32} characters took {note}"
+    return f"{len(written)} characters took {note}"
 
 
 @step("A message reaches an app in the background")

@@ -148,19 +148,34 @@ class Phone:
         # What is selected or copied only counts once it has been drawn.
         time.sleep(2 if ANIMATIONS else 0.7)
 
-    def write(self, text, copies=1):
-        """Types the text and sends it. More [copies], a power of two, are pasted behind it."""
+    def scroll_down(self):
+        width, height = re.findall(r"(\d+)x(\d+)", self.sh("wm size"))[-1]
+        x = int(width) // 2
+        self.sh(f"input swipe {x} {int(height) * 3 // 5} {x} {int(height) // 5} 300")
+        time.sleep(2)
+
+    def write(self, text, length=0):
+        """Types the text and sends it, pasted again and again until it has this [length]. Returns what was sent."""
         self.tap("Message…")
         time.sleep(1)
         self.type(text)
         self.await_(text, seconds=20)
-        whole = text * copies
-        while copies > 1:
+        for _ in range(12):
+            written = self.repeated(text)
+            if len(written) >= length:
+                break
+            # A slow phone may miss one of these. Then there is less than twice as much.
             for key in "ACVV":
                 self.press("CTRL_LEFT", key)
-            copies //= 2
-        self.await_(whole, seconds=20)
+        else:
+            raise NotThere(f"{self.name} has only {len(written)} of {length} characters")
         self.tap("Send")
+        return written
+
+    def repeated(self, text):
+        """The longest thing on the screen that is this text, once or several times."""
+        several = re.compile(f"({re.escape(text)})+")
+        return max((label for label, _ in self.screen() if several.fullmatch(label)), key=len, default="")
 
     def allow_until(self, wanted, seconds=90):
         """Android asks more than once, depending on its version."""
