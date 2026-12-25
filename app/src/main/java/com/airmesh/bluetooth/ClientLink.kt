@@ -69,15 +69,19 @@ internal class ClientLink(
         gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
         // The answer does not matter. With the default size everything still works, only slower.
         perform(StepKind.MTU, MTU_TIMEOUT_MS) { gatt.requestMtu(MAX_MTU) }
+        // Without an answer there is no point in asking again, while others wait for their turn.
+        if (!discover(gatt)) return false
         if (enableOutbox(gatt)) return true
         // Android remembers the services of a phone and does not notice when its app was restarted.
         if (isClosed || !gatt.forgetServices()) return false
         delay(FORGET_PAUSE_MS)
-        return enableOutbox(gatt)
+        return discover(gatt) && enableOutbox(gatt)
     }
 
+    private suspend fun discover(gatt: BluetoothGatt): Boolean =
+        perform(StepKind.DISCOVER, DISCOVER_TIMEOUT_MS) { gatt.discoverServices() } == SUCCESS
+
     private suspend fun enableOutbox(gatt: BluetoothGatt): Boolean {
-        if (perform(StepKind.DISCOVER, DISCOVER_TIMEOUT_MS) { gatt.discoverServices() } != SUCCESS) return false
         val service = gatt.getService(GattProfile.SERVICE)
         val outbox = service?.getCharacteristic(GattProfile.OUTBOX)
         val config = outbox?.getDescriptor(GattProfile.CLIENT_CONFIG)

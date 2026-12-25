@@ -70,7 +70,7 @@ class MeshService : Service() {
                 .distinctUntilChanged()
                 .collect { (peers, obstacle) -> notice.update(peers, obstacle) }
         }
-        radio.run(node, name, messenger.links, messenger::linkedNodes)
+        radio.run(node, name, messenger.links, messenger.peers)
     }
 
     private fun enterForeground(): Boolean = try {

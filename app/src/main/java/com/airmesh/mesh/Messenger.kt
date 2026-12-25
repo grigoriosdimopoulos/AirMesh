@@ -84,8 +84,6 @@ class Messenger @Inject constructor(
         override fun onDown(link: MeshLink) = engine.onLinkDown(link)
     }
 
-    fun linkedNodes(): Set<NodeId> = peers.value.filter { it.linked }.mapTo(HashSet()) { it.node }
-
     /** Runs for as long as the app lives. Does nothing until the user has chosen a name. */
     suspend fun run() {
         val names = settings.settings.map { it.name }.filterNotNull()

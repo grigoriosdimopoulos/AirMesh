@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.airmesh.mesh.Beacon
 import com.airmesh.mesh.MeshLink
+import com.airmesh.mesh.MeshPeer
 import com.airmesh.mesh.NodeId
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -72,9 +73,11 @@ class MeshRadio @Inject constructor(
 
     /**
      * Runs until cancelled. Waits whenever Bluetooth is off or not permitted and continues by
-     * itself afterwards. [linked] returns the phones that already have a connection.
+     * itself afterwards. [peers] tells which phones already have a connection.
      */
-    suspend fun run(node: NodeId, name: StateFlow<String>, events: LinkEvents, linked: () -> Set<NodeId>) = oneAtATime.withLock {
+    suspend fun run(
+        node: NodeId, name: StateFlow<String>, events: LinkEvents, peers: StateFlow<List<MeshPeer>>,
+    ) = oneAtATime.withLock {
         withContext(dispatcher) {
             environment.obstacle.collectLatest { obstacle ->
                 if (obstacle != null) return@collectLatest
@@ -82,7 +85,7 @@ class MeshRadio @Inject constructor(
                 while (true) {
                     delay(pause)
                     try {
-                        Session(node, events, linked).run(name)
+                        Session(node, events, peers).run(name)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: RuntimeException) {
@@ -100,7 +103,7 @@ class MeshRadio @Inject constructor(
     private inner class Session(
         private val me: NodeId,
         private val events: LinkEvents,
-        private val linked: () -> Set<NodeId>,
+        private val peers: StateFlow<List<MeshPeer>>,
     ) : LinkEvents {
         private val scope = CoroutineScope(SupervisorJob() + dispatcher)
         private val manager = context.getSystemService(BluetoothManager::class.java)
@@ -131,6 +134,7 @@ class MeshRadio @Inject constructor(
                             .run(scanMode, scanPaused) { on -> _status.update { it.copy(searching = on) } }
                     }
                     launch { appVisible.collectLatest { chooseScanMode() } }
+                    launch { noticeLeaving() }
                     launch { dialLoop() }
                     launch { publishLoop() }
                 }
@@ -164,6 +168,7 @@ class MeshRadio @Inject constructor(
                     name = sighting.name,
                     rssi = result.rssi.toFloat(),
                     at = now,
+                    presentAt = now,
                     dialAt = now + turn(sighting.node),
                 )
                 Log.d(TAG, "Found ${sighting.name} (${sighting.node}) at ${result.rssi} dBm")
@@ -174,6 +179,20 @@ class MeshRadio @Inject constructor(
                 known.name = sighting.name ?: known.name
                 known.rssi += (result.rssi - known.rssi) * RSSI_SMOOTHING
                 known.at = now
+                if (now - known.leftAt > LEAVING_MS) known.presentAt = now
+            }
+        }
+
+        /** What was seen up to the end of a connection says nothing about the time after it. */
+        private suspend fun noticeLeaving() {
+            var before = emptySet<NodeId>()
+            peers.collect {
+                val now = linked()
+                (before - now).mapNotNull { seen[it] }.forEach {
+                    it.leftAt = SystemClock.elapsedRealtime()
+                    it.presentAt = 0
+                }
+                before = now
             }
         }
 
@@ -206,6 +225,8 @@ class MeshRadio @Inject constructor(
 
         // Connecting -------------------------------------------------------------------------
 
+        private fun linked(): Set<NodeId> = peers.value.filter { it.linked }.mapTo(HashSet()) { it.node }
+
         /** One attempt at a time. Android's Bluetooth stack does not cope well with more. */
         private suspend fun dialLoop() {
             while (true) {
@@ -230,7 +251,7 @@ class MeshRadio @Inject constructor(
             }
             if (dialled.size + host.linkCount >= MAX_LINKS || host.expectsCaller) return null
             return seen.values
-                .filter { it.node !in connected && it.node !in dialled && now >= it.dialAt && now - it.at < FRESH_MS }
+                .filter { it.node !in connected && it.node !in dialled && now >= it.dialAt && now - it.presentAt < FRESH_MS }
                 .maxByOrNull { it.rssi }
         }
 
@@ -300,7 +321,13 @@ class MeshRadio @Inject constructor(
         var name: String?,
         var rssi: Float,
         var at: Long,
+        /**
+         * The last time that shows that it is still here. Somebody who has just left was seen a
+         * moment ago, too, but trying to reach them would only keep others waiting.
+         */
+        var presentAt: Long,
         var dialAt: Long,
+        var leftAt: Long = 0,
         var failures: Int = 0,
     )
 
@@ -318,6 +345,9 @@ class MeshRadio @Inject constructor(
         const val DIAL_POLL_MS = 1_000L
         const val SCAN_STOP_MS = 150L
         const val FRESH_MS = 12_000L
+
+        /** A phone that switches off is still heard for a moment after it has said goodbye. */
+        const val LEAVING_MS = 1_500L
         const val FIRST_RETRY_MS = 1_500L
         const val LONGEST_RETRY_MS = 30_000L
         const val FORGET_MS = 45_000L

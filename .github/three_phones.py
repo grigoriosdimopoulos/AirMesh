@@ -4,6 +4,7 @@ Three emulators, but Ariadne and Markos keep missing each other: the Bluetooth o
 them is off, until the very end. Only Nikos is always there. So what the two write to each other
 has to travel with Nikos, who must not learn a word of it.
 """
+import re
 import time
 
 from phones import ALLOW, PACKAGE, NotThere, Phone, finish, first_minute, install, no_crash, phones, seconds_until, start, step
@@ -12,6 +13,8 @@ QUESTION = "Shall we meet at the harbour?"
 ANSWER = "At sunset near the lighthouse"
 REQUEST = "Bring bread and olives"
 NOBODY = "Looking for company"
+# What the chat with somebody says who is not in reach, not even through somebody else.
+AWAY = re.compile("Last seen .+")
 
 ariadne = Phone("emulator-5554", "Ariadne")
 nikos = Phone("emulator-5556", "Nikos")
@@ -83,9 +86,12 @@ def _():
     markos.tap("Switch on")
     markos.tap(ALLOW)
     note = seconds_until(lambda: markos.await_(QUESTION, seconds=120))
+    # Only Nikos. A letter from Ariadne does not mean that she is around.
+    markos.await_("1 phone in reach", seconds=15)
     markos.picture("received")
     markos.tap(QUESTION)
     markos.await_("Message…")
+    markos.await_(AWAY, seconds=15)
     time.sleep(2)
     markos.tap(QUESTION)
     markos.await_("Carried by 1 phone")
@@ -104,6 +110,7 @@ def _():
     comes(ariadne)
     note = seconds_until(lambda: ariadne.await_(ANSWER, seconds=120))
     ariadne.await_("Read")
+    ariadne.await_(AWAY, seconds=15)
     ariadne.picture("answered")
     ariadne.tap(ANSWER)
     ariadne.await_("Carried by 1 phone")
@@ -139,6 +146,15 @@ def _():
     time.sleep(4)
     nikos.picture("radar")
     return f"Without the detour it took {note}"
+
+
+@step("Everybody notices when somebody leaves")
+def _():
+    markos.sh("svc bluetooth disable")
+    note = seconds_until(lambda: ariadne.await_(AWAY))
+    nikos.tap("Chats")
+    nikos.await_("1 phone in reach", seconds=15)
+    return f"It took {note}"
 
 
 step("Nothing crashed")(no_crash)
