@@ -11,6 +11,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry.getInstrumentation
 import com.airmesh.mesh.ReceiptKind
@@ -21,6 +22,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowDialog
 
 /** What makes AirMesh more than a chat between two phones, seen from inside the app. */
 class MeshInAppTest : AppTest() {
@@ -75,6 +77,9 @@ class MeshInAppTest : AppTest() {
         tap("Through the mesh to you")
         awaitText(app.resources.getQuantityString(R.plurals.journey_carried, 1, 1))
         pass(1_200)
+        val sheet = ShadowDialog.getLatestDialog().window!!
+        val bars = WindowCompat.getInsetsController(sheet, sheet.decorView)
+        assertFalse("The black sheet has white bars", bars.isAppearanceLightNavigationBars || bars.isAppearanceLightStatusBars)
         film("carried", 10, 130)
     }
 

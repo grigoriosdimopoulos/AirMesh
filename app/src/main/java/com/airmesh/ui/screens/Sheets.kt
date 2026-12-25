@@ -1,5 +1,6 @@
 package com.airmesh.ui.screens
 
+import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -27,6 +28,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,12 +42,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.airmesh.R
 import com.airmesh.ui.hermes.Coin
 import com.airmesh.ui.hermes.Icons
@@ -82,6 +87,7 @@ private fun HermesSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.
             Box(Modifier.padding(vertical = 12.dp).size(40.dp, 4.dp).background(Palette.GoldDeep, CircleShape))
         },
     ) {
+        DarkBars()
         Column(
             Modifier
                 .fillMaxWidth()
@@ -96,6 +102,23 @@ private fun HermesSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.
                 }
             }
         }
+    }
+}
+
+/**
+ * The sheet is a window of its own. On a phone with a bright theme Android would put a white bar
+ * below it, and symbols above it that nobody can see.
+ */
+@Composable
+private fun DarkBars() {
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
     }
 }
 
