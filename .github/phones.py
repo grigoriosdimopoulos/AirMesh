@@ -274,6 +274,10 @@ class Phone:
     def log(self):
         return self.sh("logcat -d -v time " + " ".join(TAGS) + " AndroidRuntime:E *:S")
 
+    def bluetooth_log(self):
+        """What Android and the app have just done with Bluetooth."""
+        return self.sh("logcat -d -v time -t 4000 | grep -iE 'bluetooth|btgatt|bt_btm|AirMesh' | cut -c1-200 | tail -n 160")
+
     def touches(self):
         """What Android did with the last touches, to find out why one of them had no effect."""
         said = self.sh("dumpsys input")
@@ -319,7 +323,7 @@ def finish():
     for phone in phones:
         print(f"\n=== Log of {phone.name}\n{phone.old_log}\n{phone.log()}")
         print(f"Keys that Android dropped: {phone.sh('logcat -d -s InputDispatcher | grep -ci stale')}")
-        print(f"Scans that Android refused: {phone.sh('logcat -d | grep -c "scanning too frequently"')}")
+        print(f"Scans that Android refused: {phone.sh('logcat -d | grep -c "scanning too [f]requently"')}")
     print("\n=== Result")
     for good, title, seconds, note in results:
         print(f"{'ok    ' if good else 'FAILED'} {title} ({seconds:.0f} s) {note if good else ''}")

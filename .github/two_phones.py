@@ -96,6 +96,7 @@ def _():
     nikos.sh("svc bluetooth disable")
     try:
         time.sleep(6)
+        print(nikos.bluetooth_log())
         ariadne.write("Written during the silence")
         time.sleep(5)
         if nikos.notification("Written during the silence"):
