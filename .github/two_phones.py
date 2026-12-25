@@ -7,7 +7,8 @@ import re
 import time
 
 from phones import (
-    PACKAGE, NotThere, Phone, finish, first_minute, install, no_crash, phones, radio_log, seconds_until, start, step,
+    PACKAGE, NotThere, Phone, finish, first_minute, install, no_crash, phones, seconds_on_air, seconds_until,
+    start, step,
 )
 
 IN_REACH = re.compile(r"\d+ phones? in reach")
@@ -99,14 +100,12 @@ def _():
     nikos.sh("svc bluetooth disable")
     try:
         time.sleep(6)
-        for phone in phones:
-            print(f"--- What {phone.name} did", phone.bluetooth_log(), sep="\n")
         ariadne.write("Written during the silence")
         time.sleep(5)
         if nikos.notification("Written during the silence"):
             raise NotThere("Bluetooth was not off")
         ariadne.picture("waiting")
-        print("--- What went through the air", radio_log(begin), sep="\n")
+        print(f"    The radio of {nikos.name} was on the air for {seconds_on_air(nikos, begin)} s after that")
     finally:
         nikos.sh("svc bluetooth enable")
     note = seconds_until(lambda: nikos.await_notification("Written during the silence", 120))

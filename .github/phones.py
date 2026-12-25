@@ -6,7 +6,6 @@ Everything a script needs to use AirMesh on emulators the way people do.
 ANIMATIONS=0 switches the animations of Android off, which makes the emulators a lot faster.
 RENDERER picks the way Android draws, for emulators where its own choice does not work.
 """
-import collections
 import glob
 import os
 import re
@@ -285,13 +284,6 @@ class Phone:
     def log(self):
         return self.sh("logcat -d -v time " + " ".join(TAGS) + " AndroidRuntime:E *:S")
 
-    def bluetooth_log(self):
-        """What Android and the app have just done with Bluetooth."""
-        return self.sh(
-            "logcat -d -v time -t 4000 | grep -iE 'bluetooth|btgatt|bt_btm|AirMesh' | "
-            "grep -v 'a handler which has been cleared' | cut -c1-200 | tail -n 160"
-        )
-
     def touches(self):
         """What Android did with the last touches, to find out why one of them had no effect."""
         said = self.sh("dumpsys input")
@@ -307,17 +299,20 @@ def middle(bounds):
     return f"{(left + right) // 2} {(top + bottom) // 2}"
 
 
-def radio_log(since):
-    """What went through the air since then, second by second. Only the virtual radio itself knows that."""
-    seen = collections.Counter()
+def seconds_on_air(phone, since):
+    """
+    How long a phone still answered to others after that moment, as its virtual radio has written down.
+
+    A real radio loses its power together with Bluetooth. The virtual one goes on for as long as
+    nobody tells it to stop, and Android 17 never does. The others call the phone in vain then.
+    """
     begin = time.strftime("%m-%d %H:%M:%S", time.localtime(since))
+    answer = re.compile(rf"netsim \w (\d\d-\d\d [\d:]{{8}}).* - \[{phones.index(phone)}\] Accepting LE Scan request")
+    seconds = set()
     for name in glob.glob(f"{tempfile.gettempdir()}/**/*netsim*/**/*.log", recursive=True):
         with open(name, errors="replace") as file:
-            for line in file:
-                entry = re.match(r"netsim \w (\d\d-\d\d [\d:]{8})\S* \S+ - (.*)", line)
-                if entry and entry[1] >= begin:
-                    seen[entry[1], entry[2].replace("[RANDOM_DEVICE_ADDRESS]", "")] += 1
-    return "\n".join(f"{second} {count:3} x {what[:170]}" for (second, what), count in sorted(seen.items()))
+            seconds |= {found[1] for found in map(answer.match, file) if found and found[1] >= begin}
+    return len(seconds)
 
 
 def seconds_until(action):
