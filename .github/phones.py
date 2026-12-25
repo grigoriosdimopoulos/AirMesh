@@ -24,6 +24,8 @@ TAGS = [f"AirMesh{part}:V" for part in (
 # Up to Android 11 the question is about the location, with an answer of its own.
 ALLOW = re.compile("allow|allow only while using the app|while using the app|yes", re.IGNORECASE)
 DENY = re.compile("deny|no", re.IGNORECASE)
+# What Android says about parts of itself when the computer is too slow for the emulators.
+HANGS = re.compile("(?!AirMesh).+ isn't responding")
 # The last question, in the words of new and of old Androids.
 BACKGROUND = re.compile(r"Let app always run in background\?|Ignore battery optimizations\?")
 
@@ -94,6 +96,10 @@ class Phone:
 
         for node in hierarchy:
             look(node, [0, 0, 0, 0])
+        for label, _ in found:
+            if HANGS.fullmatch(label):
+                print(f"    {self.name} says that {label}", flush=True)
+                self.tap_at(dict(found)["Wait"])
         return found
 
     def find(self, wanted):
