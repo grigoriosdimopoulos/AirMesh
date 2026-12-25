@@ -238,6 +238,14 @@ class Phone:
             seconds, "does not start",
         )
 
+    def install(self, apk):
+        done = self.adb("install", "-r", apk, timeout=240)
+        if b"Success" not in done.stdout:
+            raise NotThere(done.stdout.decode() + done.stderr.decode())
+
+    def version(self):
+        return self.sh(f"dumpsys package {PACKAGE} | grep -m 1 versionName").split("=")[-1]
+
     def kill(self):
         """What Android does to an app when the memory gets short."""
         before = self.sh(f"pidof {PACKAGE}")
@@ -347,9 +355,7 @@ def start():
 
 def install():
     for phone in phones:
-        done = phone.adb("install", "-r", APK, timeout=240)
-        if b"Success" not in done.stdout:
-            raise NotThere(done.stdout.decode() + done.stderr.decode())
+        phone.install(APK)
 
 
 def first_minute():
