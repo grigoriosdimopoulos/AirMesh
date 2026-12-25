@@ -2,6 +2,7 @@ package com.airmesh.bluetooth
 
 import android.app.Application
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattServer
 import android.bluetooth.BluetoothGattService
@@ -9,22 +10,28 @@ import android.bluetooth.BluetoothManager
 import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanRecord
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.airmesh.mesh.Beacon
 import com.airmesh.mesh.MeshLink
+import com.airmesh.mesh.MeshPeer
 import com.airmesh.mesh.NodeId
+import com.airmesh.mesh.PublicKeyBytes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -42,6 +49,7 @@ import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBluetoothGattServer
 import org.robolectric.shadows.ShadowBluetoothLeScanner
+import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 
 /** Android does not follow every order, and sometimes it does not even say so. */
@@ -56,6 +64,7 @@ class StrictAndroidTest {
     private val adapter = app.getSystemService(BluetoothManager::class.java).adapter
     private val scanner get() = Shadow.extract<StrictScanner>(adapter.bluetoothLeScanner)
     private val looper = shadowOf(Looper.getMainLooper())
+    private var radioThread: HandlerThread? = null
 
     @Before
     fun switchOn() {
@@ -157,14 +166,60 @@ class StrictAndroidTest {
         running.cancel()
     }
 
-    private fun start(radio: MeshRadio): Job {
+    @Test
+    fun `the phone falls silent even if there is no news that Bluetooth goes off`() {
+        val running = start(MeshRadio(app, RadioEnvironment(app)))
+        val android = shadowOf(adapter.bluetoothLeAdvertiser)
+        await { android.advertisementRequestCount.takeIf { it == 1 } }
+
+        shadowOf(adapter).setState(BluetoothAdapter.STATE_TURNING_OFF)
+        pass(Duration.ofMillis(500))
+        assertEquals(0, android.advertisementRequestCount)
+        running.cancel()
+    }
+
+    @Test
+    fun `the echo of somebody who has left is not a return`() {
+        val friend = MeshPeer(NodeId(7), "Iris", PublicKeyBytes(ByteArray(0)), linked = true, via = emptyList(), heardAt = 0)
+        val phone = adapter.getRemoteDevice("00:11:22:33:44:55")
+        val peers = MutableStateFlow(listOf(friend))
+        val running = start(MeshRadio(app, RadioEnvironment(app)), peers)
+        await { scanner.activeScans.singleOrNull() }
+        fun hear(time: Duration) = repeat((time.toMillis() / 250).toInt()) {
+            scanner.activeScans.single().scanCallback()!!
+                .onScanResult(ScanSettings.CALLBACK_TYPE_ALL_MATCHES, signal(phone, friend.node))
+            pass(Duration.ofMillis(250))
+        }
+        hear(Duration.ofSeconds(5))
+
+        peers.value = emptyList()
+        hear(Duration.ofMillis(2_500))
+        pass(Duration.ofSeconds(10))
+        assertEquals(0, shadowOf(phone).bluetoothGatts.size)
+
+        hear(Duration.ofSeconds(2))
+        assertEquals(1, shadowOf(phone).bluetoothGatts.size)
+        running.cancel()
+    }
+
+    private fun signal(phone: BluetoothDevice, node: NodeId): ScanResult {
+        val field = Beacon.nodeData(node)
+        val bytes = byteArrayOf((field.size + 3).toByte(), -1, Beacon.COMPANY_ID.toByte(), (Beacon.COMPANY_ID shr 8).toByte()) + field
+        val record = ReflectionHelpers.callStaticMethod<ScanRecord>(
+            ScanRecord::class.java, "parseFromBytes", ReflectionHelpers.ClassParameter.from(ByteArray::class.java, bytes),
+        )
+        return ScanResult(phone, 0, 0, 0, 0, 0, -50, 0, record, 0)
+    }
+
+    private fun start(radio: MeshRadio, peers: StateFlow<List<MeshPeer>> = MutableStateFlow(emptyList())): Job {
         val nobody = object : LinkEvents {
             override fun onUp(link: MeshLink) = Unit
             override fun onBytes(link: MeshLink, bytes: ByteArray) = Unit
             override fun onDown(link: MeshLink) = Unit
         }
+        radioThread = ReflectionHelpers.getField(radio, "thread")
         return CoroutineScope(Dispatchers.Default).launch {
-            radio.run(NodeId(42), MutableStateFlow("Hermes"), nobody, MutableStateFlow(emptyList()))
+            radio.run(NodeId(42), MutableStateFlow("Hermes"), nobody, peers)
         }
     }
 
@@ -179,6 +234,7 @@ class StrictAndroidTest {
     /** Lets time pass for all threads. */
     private fun pass(time: Duration) = repeat((time.toMillis() / STEP.toMillis()).toInt()) {
         looper.idleFor(STEP)
+        radioThread?.let { shadowOf(it.looper).idle() }
         Thread.sleep(2)
     }
 

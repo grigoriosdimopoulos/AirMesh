@@ -140,6 +140,7 @@ class MeshRadio @Inject constructor(
                         Scanner(adapter, handler, ::onSeen)
                             .run(scanMode, scanPaused) { on -> _status.update { it.copy(searching = on) } }
                     }
+                    launch { watchBluetooth() }
                     launch { appVisible.collectLatest { chooseScanMode() } }
                     launch { noticeLeaving() }
                     launch { dialLoop() }
@@ -149,6 +150,7 @@ class MeshRadio @Inject constructor(
                 Log.w(TAG, "Android did not accept the service")
             }
         } finally {
+            Log.i(TAG, "Radio is off, ${environment.obstacle.value ?: "nothing is in the way"}")
             withContext(NonCancellable) {
                 coroutineScope {
                     dialled.values.toList().forEach { launch { it.shutDown() } }
@@ -242,7 +244,6 @@ class MeshRadio @Inject constructor(
         private suspend fun dialLoop() {
             while (true) {
                 withTimeoutOrNull(DIAL_POLL_MS) { newcomer.receive() }
-                checkBluetooth()
                 chooseScanMode()
                 nextToDial()?.let { dial(it) }
             }
@@ -263,7 +264,7 @@ class MeshRadio @Inject constructor(
             }
             if (dialled.size + host.linkCount >= MAX_LINKS || host.expectsCaller) return null
             return seen.values
-                .filter { it.node !in connected && it.node !in dialled && now >= it.dialAt && now - it.presentAt < FRESH_MS }
+                .filter { it.node !in connected && it.node !in dialled && now >= it.dialAt && it.isPresent(now) }
                 .maxByOrNull { it.rssi }
         }
 
@@ -322,6 +323,13 @@ class MeshRadio @Inject constructor(
          * The news that Bluetooth goes off can take seconds to get here. Until then others would still
          * see this phone and try to reach it.
          */
+        private suspend fun watchBluetooth() {
+            while (true) {
+                delay(STATE_POLL_MS)
+                checkBluetooth()
+            }
+        }
+
         private fun checkBluetooth() {
             if (adapter.state != BluetoothAdapter.STATE_ON) environment.refresh()
         }
@@ -350,7 +358,9 @@ class MeshRadio @Inject constructor(
         var dialAt: Long,
         var leftAt: Long = 0,
         var failures: Int = 0,
-    )
+    ) {
+        fun isPresent(now: Long) = presentAt != 0L && now - presentAt < FRESH_MS
+    }
 
     private companion object {
         const val TAG = "AirMeshRadio"
@@ -368,8 +378,9 @@ class MeshRadio @Inject constructor(
         const val SCAN_STOP_MS = 150L
         const val FRESH_MS = 12_000L
 
-        /** A phone that switches off is still heard for a moment after it has said goodbye. */
-        const val LEAVING_MS = 1_500L
+        /** A phone that switches off is still heard for a moment after its connections have ended. */
+        const val LEAVING_MS = 3_000L
+        const val STATE_POLL_MS = 250L
         const val FIRST_RETRY_MS = 1_500L
         const val LONGEST_RETRY_MS = 30_000L
         const val FORGET_MS = 45_000L
