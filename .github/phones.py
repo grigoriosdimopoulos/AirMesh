@@ -71,24 +71,39 @@ class Phone:
 
     # Looking ---------------------------------------------------------------------------------
 
-    def screen(self):
-        """Everything on the screen as (label, bounds)."""
-        begin = time.time()
+    def screen(self, patience=90):
+        """
+        Everything on the screen as (label, bounds).
+
+        The tool that reads it gives an app one second to answer. A slow computer that has to draw all
+        the animations often needs longer, so the tool may have to ask again and again.
+        """
+        until = time.time() + patience
+        while True:
+            begin = time.time()
+            found = self.look()
+            if found is not None:
+                return found
+            self.silent += time.time() - begin
+            if time.time() > until:
+                return []
+
+    def look(self):
+        """What [screen] returns, or None when there was no answer."""
         done = self.adb("exec-out", "uiautomator dump /dev/tty", timeout=40)
         raw = done.stdout.decode(errors="replace")
         end = raw.rfind("</hierarchy>")
         if end < 0:
             print(f"    {self.name} does not tell what it shows: {(raw + done.stderr.decode())[-200:].strip()}", flush=True)
-            self.silent += time.time() - begin
-            return []
+            return None
         try:
             hierarchy = ElementTree.fromstring(raw[raw.index("<"):end + len("</hierarchy>")])
         except ElementTree.ParseError as error:
             print(f"    {self.name} shows something unreadable: {error}", flush=True)
-            return []
+            return None
         found = []
 
-        def look(node, around):
+        def collect(node, around):
             bounds = [int(number) for number in re.findall(r"-?\d+", node.get("bounds"))]
             # The tool of Android 13 cuts off the end of the screen, and what lies in there
             # completely loses its place. The upper part of what it belongs to is still there.
@@ -98,10 +113,10 @@ class Phone:
                 if label:
                     found.append((label, bounds))
             for child in node:
-                look(child, bounds)
+                collect(child, bounds)
 
         for node in hierarchy:
-            look(node, [0, 0, 0, 0])
+            collect(node, [0, 0, 0, 0])
         for label, _ in found:
             if HANGS.fullmatch(label):
                 print(f"    {self.name} says that {label}", flush=True)
@@ -117,10 +132,7 @@ class Phone:
         return matches[-1] if matches else None
 
     def await_(self, *wanted, seconds=60):
-        """
-        The tool gives an app one second to answer. A slow computer that has to draw all the animations
-        often needs longer, so the time without an answer does not count, up to a limit.
-        """
+        """Where the first one of these appears. The time without an answer does not count, up to a limit."""
         begin, silent = time.time(), self.silent
         while True:
             for one in wanted:
@@ -203,7 +215,8 @@ class Phone:
             for key in "ACVV":
                 self.press("CTRL_LEFT", key)
         else:
-            raise NotThere(f"{self.name} has only {len(written)} of {length} characters")
+            labels = [label for label, _ in self.screen()]
+            raise NotThere(f"{self.name} has only {len(written)} of {length} characters, but {labels}")
         self.tap("Send")
         return written
 
