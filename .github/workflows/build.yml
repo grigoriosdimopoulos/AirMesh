@@ -49,7 +49,7 @@ jobs:
         with:
           name: AirMesh
           path: app/build/outputs/apk/release/app-release.apk
-      # An update needs an older version with the same key. This is the first one that people have got.
+      # An update needs an older version with the same key. This is the first one that people have got, from before passwords.
       - uses: actions/checkout@v4
         with:
           ref: 5a09b5188773cb58d8d33f2d034d9d1a070eca6a
@@ -65,7 +65,7 @@ jobs:
     name: ${{ matrix.title || matrix.phones == 1 && 'One phone' || matrix.phones == 2 && 'Two phones in one room' || 'Three phones' }}, Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}
     needs: apk
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

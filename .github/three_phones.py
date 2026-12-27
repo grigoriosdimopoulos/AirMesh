@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 Three emulators, but Ariadne and Markos keep missing each other: the Bluetooth of at least one of
-them is off. Only Nikos is always there. So what the two write to each other has to travel with
-Nikos, who must not learn a word of it. Later they meet, and in the end they are too far apart to
-see each other, with Nikos in the middle.
+them is off. Only Nikos is always there. Ariadne has the public key of Markos, and everything else
+the two need to write to each other has to travel with Nikos, who must not learn a word of it.
+Later they meet, and in the end they are too far apart to see each other, with Nikos in the middle.
 """
 import re
 import time
@@ -47,7 +47,7 @@ def carries(on_board, carried):
     nikos.await_("Carried")
     time.sleep(5)
     nikos.picture("carries")
-    labels = [label for label, _ in nikos.screen()]
+    labels = nikos.labels()
     seen = [label for label in labels if "on board" in label], labels[labels.index("Carried") - 1]
     if seen != (on_board, carried):
         raise NotThere(f"Nikos should carry {on_board}, {carried} in all, but it says {seen}")
@@ -81,20 +81,38 @@ def _():
     markos.picture("bluetooth-off")
 
 
-@step("Nikos takes a message for somebody Ariadne has never met", vital=True)
+@step("Ariadne writes to somebody of whom nobody has heard yet", vital=True)
 def _():
-    ariadne.write_to_name("Markos")
+    ariadne.write_to(markos.key, "Markos")
     ariadne.write(QUESTION)
-    ariadne.await_("On its way")
+    ariadne.await_("Waiting")
+    ariadne.await_("Not met yet")
+    ariadne.picture("waiting")
+    # It can only be sealed for Markos once somebody has met Markos.
+    carries([], "0")
+
+
+@step("Nikos meets Markos, and later takes the message along", vital=True)
+def _():
+    leaves(ariadne)
+    markos.tap("Switch on")
+    markos.tap(ALLOW)
+    nikos.await_("1 phone in reach", seconds=120)
+    markos.await_("1 phone in reach")
+    leaves(markos)
+    comes(ariadne)
+    note = seconds_until(lambda: ariadne.await_("On its way", seconds=120))
+    ariadne.await_(AWAY, seconds=15)
     ariadne.picture("on-its-way")
+    is_secret(QUESTION, ariadne)
     carries(["1 message of others is on board right now"], "1")
+    return f"Nikos had it {note} after Ariadne was back"
 
 
 @step("It is delivered while Ariadne is away", vital=True)
 def _():
     leaves(ariadne)
-    markos.tap("Switch on")
-    markos.tap(ALLOW)
+    comes(markos)
     note = seconds_until(lambda: markos.await_(QUESTION, seconds=120))
     # Only Nikos. A letter from Ariadne does not mean that she is around.
     markos.await_("1 phone in reach", seconds=15)
@@ -108,11 +126,12 @@ def _():
     time.sleep(2)
     markos.picture("journey")
     markos.sh("input keyevent KEYCODE_BACK; sleep 2")
-    return f"It arrived {note} after Markos switched Bluetooth on"
+    return f"It arrived {note} after Markos was back"
 
 
 @step("The answer takes the same way, and Nikos cannot read it", vital=True)
 def _():
+    # Without a public key. The one of Ariadne came along with the message.
     markos.write(ANSWER)
     markos.await_("On its way")
     is_secret(ANSWER, markos)
@@ -131,7 +150,7 @@ def _():
     return f"It arrived {note} after Ariadne was back"
 
 
-@step("The next message is encrypted as well")
+@step("Neither can Nikos read the next message")
 def _():
     ariadne.write(REQUEST)
     ariadne.await_("On its way")
@@ -173,14 +192,14 @@ def _():
     loses_sight(markos, ariadne)
     comes(markos)
     for phone in (ariadne, markos):
-        phone.await_("Reachable through Nikos", seconds=120)
+        phone.await_("In reach through Nikos", seconds=120)
     ariadne.write(CALL)
     there = seconds_until(lambda: markos.await_(CALL))
     ariadne.await_("Read")
     markos.write(REPLY)
     back = seconds_until(lambda: ariadne.await_(REPLY))
     markos.await_("Read")
-    ariadne.await_("Reachable through Nikos", seconds=5)
+    ariadne.await_("In reach through Nikos", seconds=5)
     ariadne.picture("through-nikos")
     ariadne.tap(REPLY)
     ariadne.await_("Carried by 1 phone")

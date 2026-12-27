@@ -7,11 +7,12 @@ import re
 import time
 
 from phones import (
-    PACKAGE, NotThere, Phone, finish, first_minute, install, no_crash, phones, seconds_on_air, seconds_until,
-    start, step,
+    PACKAGE, PASSWORD, NotThere, Phone, every_language, finish, first_minute, hidden, install, no_crash, phones,
+    seconds_on_air, seconds_until, start, step,
 )
 
 IN_REACH = re.compile(r"\d+ phones? in reach")
+AWAY = re.compile("Last seen .+")
 REPLY = re.compile("reply", re.IGNORECASE)
 
 ariadne = Phone("emulator-5554", "Ariadne")
@@ -20,7 +21,19 @@ nikos = Phone("emulator-5556", "Nikos", runs_free=False)
 
 step("Both phones start", vital=True)(start)
 step("Installing", vital=True)(install)
-step("The first minute with the app", vital=True)(first_minute)
+step("The first minute with the app", vital=True)(lambda: first_minute(nikos))
+
+
+@step("Nobody can take the name of somebody who is near", vital=True)
+def _():
+    print("   ", ariadne.name, ariadne.open())
+    ariadne.sign_up(name="nikos")
+    ariadne.allow(until=re.compile("Somebody near you is already called nikos.+"))
+    ariadne.picture("taken")
+    ariadne.fill("nikos", "Ariadne", erase=5)
+    ariadne.tap("Forge my key")
+    ariadne.take_off()
+    return f"Nikos is {nikos.key} and Ariadne is {ariadne.key}"
 
 
 @step("They find each other")
@@ -31,12 +44,25 @@ def _():
         phone.picture("found")
 
 
-@step("The first message is delivered")
+@step("Nobody can write without the public key")
 def _():
     ariadne.tap("Radar")
     ariadne.await_("Right next to you")
+    ariadne.await_("Public key needed")
     ariadne.picture("radar")
     ariadne.tap("Right next to you")
+    ariadne.await_("Public key of Nikos")
+    wrong = nikos.key[:-1] + str((int(nikos.key[-1]) + 1) % 10)
+    for key, answer in (wrong, "One of the digits is wrong."), (ariadne.key, "This is your own key."):
+        ariadne.type_key(key)
+        ariadne.await_(answer, seconds=30)
+        ariadne.picture("wrong-key")
+    ariadne.enter_key(nikos.key)
+    ariadne.picture("right-key")
+
+
+@step("The first message is delivered")
+def _():
     ariadne.write("Do you hear me without any network?")
     note = seconds_until(lambda: ariadne.await_("Delivered", "Read"))
     ariadne.picture("sent")
@@ -56,6 +82,19 @@ def _():
     for phone in phones:
         phone.picture("answered")
     return f"The answer took {note}"
+
+
+@step("The key that came along with the message is the right one")
+def _():
+    nikos.tap("Ariadne")
+    if nikos.read_key() != ariadne.key:
+        raise NotThere(f"Nikos has got {nikos.read_key()} instead of {ariadne.key}")
+    time.sleep(2)
+    nikos.picture("compare")
+    nikos.tap("It is the same")
+    nikos.await_("You got this key from its owner, so nobody else can be behind the name.")
+    nikos.back()
+    nikos.await_("Message…")
 
 
 @step("A long text arrives in one piece")
@@ -179,7 +218,7 @@ def _():
 def _():
     before = ariadne.kill()
     time.sleep(2)
-    ariadne.sh(f"am start -W -n {PACKAGE}/.MainActivity")
+    ariadne.open()
     after = ariadne.sh(f"pidof {PACKAGE}")
     if before == after:
         raise NotThere("The app was not killed")
@@ -202,47 +241,93 @@ def _():
 
 @step("Everything is in order in the end")
 def _():
-    nikos.sh(f"am start -W -n {PACKAGE}/.MainActivity")
+    nikos.open()
     nikos.tap("Written during the restart", seconds=60)
     nikos.await_("Message…")
     time.sleep(2)
     nikos.picture("chat")
-    ariadne.sh("input keyevent KEYCODE_BACK; sleep 1; input keyevent KEYCODE_BACK; sleep 1")
+    ariadne.leave_chat()
     ariadne.tap("Journeys")
     time.sleep(3)
     ariadne.picture("journeys")
     ariadne.tap("Settings")
-    ariadne.await_("Visible to others and searching")
-    ariadne.picture("settings")
-
-
-@step("A new name reaches the other phone")
-def _():
-    nikos.sh("input keyevent KEYCODE_BACK; sleep 1")
-    ariadne.tap("Change name")
-    ariadne.await_("Save")
     time.sleep(2)
-    ariadne.type(" of Crete")
-    ariadne.await_("Ariadne of Crete")
-    ariadne.picture("rename")
-    ariadne.tap("Save")
-    note = seconds_until(lambda: nikos.await_("Ariadne of Crete"))
-    nikos.picture("renamed")
-    return f"It took {note}"
+    ariadne.picture("settings")
+    ariadne.scroll_to("Visible to others and searching")
+    ariadne.picture("state")
+
+
+@step("Nothing arrives after logging out, and everything after logging in")
+def _():
+    nikos.leave_chat()
+    nikos.log_out()
+    nikos.picture("logged-out")
+    ariadne.tap("Chats")
+    ariadne.tap("Written during the restart")
+    ariadne.await_(AWAY)
+    nikos.wait(lambda: not nikos.runs_service(), 20, "still runs AirMesh in the background")
+    ariadne.write("Written for nobody")
+    nikos.tap("Nikos")
+    nikos.await_("Welcome back")
+    time.sleep(2)
+    nikos.log_in("not the password")
+    nikos.await_("This is not the password of Nikos.")
+    nikos.picture("wrong-password")
+    nikos.fill(hidden("not the password"), PASSWORD, secret=True, erase=16)
+    nikos.tap("Log in")
+    back = seconds_until(lambda: nikos.await_("Written for nobody", seconds=120))
+    nikos.picture("logged-in")
+    ariadne.await_("Delivered")
+    return f"The message arrived {back} after logging in"
+
+
+@step("The password brings the same key to every phone")
+def _():
+    ariadne.leave_chat()
+    ariadne.log_out()
+    ariadne.tap("I already have a name")
+    ariadne.await_("Welcome back")
+    time.sleep(2)
+    ariadne.fill("Your name", "nikos")
+    ariadne.log_in()
+    ariadne.await_("Is this your public key?", seconds=90)
+    time.sleep(5)
+    ariadne.picture("same-key")
+    if ariadne.read_key() != nikos.key:
+        raise NotThere(f"The other phone makes {ariadne.read_key()} of it instead of {nikos.key}")
+    ariadne.scroll_to("No, try again")
+    ariadne.tap("No, try again")
+    ariadne.await_("Welcome back")
+    ariadne.back()
+    ariadne.tap("Ariadne")
+    ariadne.await_("Welcome back")
+    time.sleep(2)
+    ariadne.log_in()
+    ariadne.tap("Written for nobody", seconds=90)
+    ariadne.write("Here I am again")
+    note = seconds_until(lambda: nikos.await_("Here I am again"))
+    ariadne.leave_chat()
+    return f"Ariadne is back as well, the message took {note}"
 
 
 @step("A deleted chat leaves nothing behind")
 def _():
     def shortcuts():
-        return re.findall(r"chat-\d+", nikos.sh(f"cmd shortcut get-shortcuts {PACKAGE}"))
+        # The account and the number of the chat.
+        return re.findall(r"\b[0-9a-f]{12}-\d+", nikos.sh(f"cmd shortcut get-shortcuts {PACKAGE}"))
     if not shortcuts():
         raise NotThere("There is no shortcut to the chat")
-    nikos.hold("Ariadne of Crete")
-    nikos.await_("Delete the chat with Ariadne of Crete?")
+    nikos.hold("Here I am again")
+    nikos.await_("Delete the chat with Ariadne?")
     nikos.picture("delete")
     nikos.tap("Delete")
     nikos.await_("Nothing has flown in yet")
     nikos.wait(lambda: not shortcuts(), 10, "still has a shortcut to the chat")
+
+
+@step("It speaks three languages")
+def _():
+    every_language(ariadne, in_company=True)
 
 
 @step("Drawing is not much more work than for other apps")

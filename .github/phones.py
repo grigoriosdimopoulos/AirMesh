@@ -30,6 +30,17 @@ DENY = re.compile("deny|no", re.IGNORECASE)
 HANGS = re.compile("(?!AirMesh).+ isn't responding")
 # The last question, in the words of new and of old Androids.
 BACKGROUND = re.compile(r"Let app always run in background\?|Ignore battery optimizations\?")
+# Short, because a slow phone gets it letter by letter, and just good enough for AirMesh.
+PASSWORD = "olive57sail"
+# The card with the public key of its owner, for those who cannot see it.
+KEY = re.compile(r"Public key, .+: (\d{4}(?: \d{4}){4})")
+KEY_FIELD = "Public key, 20 digits"
+# What the button for a language says, the word for the settings in that language and how it counts phones.
+LANGUAGES = {
+    "el": ("Ελληνικά", "Ρυθμίσεις", "κινητό σε εμβέλεια"),
+    "grc": ("Ἀρχαία", "Διάταξις", "Δέλτοι πλησίον"),
+    "en": ("English", "Settings", "phone in reach"),
+}
 
 phones = []
 results = []
@@ -49,6 +60,8 @@ class Phone:
     def __init__(self, serial, name, runs_free=True):
         """[runs_free] is the answer to the question whether the app may always run in the background."""
         self.serial, self.name, self.runs_free = serial, name, runs_free
+        # The public key as soon as there is one, without the spaces.
+        self.key = ""
         self.tapped = []
         phones.append(self)
 
@@ -123,6 +136,9 @@ class Phone:
                 self.tap_at(dict(found)["Wait"])
         return found
 
+    def labels(self):
+        return [label for label, _ in self.screen()]
+
     def find(self, wanted):
         """The last thing on the screen with this label, which is the one furthest down."""
         matches = [
@@ -140,7 +156,7 @@ class Phone:
                 if bounds:
                     return bounds
             if time.time() - begin - min(self.silent - silent, 3 * seconds) > seconds:
-                labels = [label for label, _ in self.screen()]
+                labels = self.labels()
                 if not labels:
                     print(f"    What it is busy with:\n{self.sh('timeout 5 uiautomator events')[-3000:]}", flush=True)
                 raise NotThere(f"{self.name} does not see {wanted}, but {labels}")
@@ -184,22 +200,120 @@ class Phone:
         # What is selected or copied only counts once it has been drawn.
         time.sleep(2 if ANIMATIONS else 0.7)
 
-    def write_to_name(self, name):
-        """Opens the chat with somebody who is not here."""
-        self.tap("Radar")
-        self.await_("Write to a name")
-        # On a low screen the field is behind the tabs at first.
-        self.scroll_down()
-        self.tap("Name")
-        self.type(name)
-        self.picture("name-of-somebody")
-        self.tap("Start chat")
+    def back(self):
+        self.sh("input keyevent KEYCODE_BACK; sleep 1")
 
-    def scroll_down(self):
-        width, height = re.findall(r"(\d+)x(\d+)", self.sh("wm size"))[-1]
-        x = int(width) // 2
-        self.sh(f"input swipe {x} {int(height) * 3 // 5} {x} {int(height) // 5} 300")
+    def leave_chat(self):
+        """Back to the tabs. When there is a keyboard, it goes first."""
+        while not self.find("Settings"):
+            self.back()
+
+    def fill(self, field, text, secret=False, erase=0):
+        """
+        Types into a field. One with something in it does not show its label any more, so it is found by
+        its content. Then [erase] says how many characters have to go first.
+        """
+        shown = hidden(text) if secret else text
+        self.tap(field)
+        if erase:
+            self.sh("input keyevent KEYCODE_MOVE_END" + " KEYCODE_DEL" * erase)
+        before = self.labels().count(shown)
+        self.type(text)
+        self.wait(lambda: self.labels().count(shown) > before, 30, f'does not have "{text}" in the field "{field}"')
+
+    def scroll_to(self, wanted):
+        """Down to something on a page that is higher than the screen."""
+        width, height = (int(side) for side in re.findall(r"(\d+)x(\d+)", self.sh("wm size"))[-1])
+        for _ in range(8):
+            place = self.find(wanted)
+            # The tabs cover what lies at the lower end.
+            if place and place[3] < height * 0.84:
+                return
+            self.sh(f"input swipe {width // 2} {height * 3 // 5} {width // 2} {height // 4} 400")
+            time.sleep(2)
+        raise NotThere(f"{self.name} does not get down to {wanted}, only to {self.labels()}")
+
+    # Accounts --------------------------------------------------------------------------------
+
+    def sign_up(self, name=None):
+        """Fills in the form for a new account."""
+        self.await_("I am new here", seconds=90)
+        # During the intro a tap only skips ahead.
+        time.sleep(5)
+        self.picture("welcome")
+        self.tap("I am new here")
+        self.await_("Your name and password")
         time.sleep(2)
+        self.fill("Your name", name or self.name)
+        self.choose_password()
+
+    def choose_password(self):
+        self.fill("Password", PASSWORD, secret=True)
+        self.fill("Password once more", PASSWORD, secret=True)
+        self.picture("name")
+        self.tap("Forge my key")
+
+    def allow(self, until="Take off"):
+        """Says yes to everything that Android asks for, or almost everything."""
+        self.tap("Allow and take off")
+        self.await_(ALLOW)
+        self.picture("question")
+        self.allow_until(until)
+        if (PACKAGE in self.sh("dumpsys deviceidle whitelist")) != self.runs_free:
+            raise NotThere(f"Android did not hear the last answer of {self.name}")
+
+    def take_off(self):
+        """From the new public key into the app."""
+        self.await_("Take off", seconds=90)
+        # The digits are struck into the card one after the other.
+        time.sleep(5)
+        self.picture("key")
+        self.key = self.read_key()
+        self.tap("Take off")
+        self.await_("Chats")
+
+    def read_key(self):
+        self.await_(KEY)
+        return next(match[1] for match in map(KEY.fullmatch, self.labels()) if match).replace(" ", "")
+
+    def log_out(self):
+        self.tap("Settings")
+        self.scroll_to("Log out")
+        self.tap("Log out")
+        self.await_("Log out?")
+        time.sleep(1)
+        self.picture("log-out")
+        self.tap("Log out")
+        self.await_("On this phone")
+        time.sleep(2)
+
+    def log_in(self, password=PASSWORD):
+        """On the page that asks for the password of somebody."""
+        self.fill("Password", password, secret=True)
+        self.tap("Log in")
+
+    # Messages --------------------------------------------------------------------------------
+
+    def type_key(self, key):
+        self.tap(KEY_FIELD)
+        self.sh("input keyevent KEYCODE_MOVE_END" + " KEYCODE_DEL" * len(key))
+        self.type(key)
+
+    def write_to(self, key, name=""):
+        """Opens the chat with somebody whose public key one has, from the list of chats."""
+        self.tap(re.compile("Enter a public key|New chat"))
+        self.enter_key(key, name)
+
+    def enter_key(self, key, name=""):
+        """Opens the chat from the sheet that asks for a public key. It wants a [name] when nobody knows whose key it is."""
+        self.type_key(key)
+        if name:
+            self.await_("Open! Nobody with this key has been near yet.", seconds=30)
+            self.fill("Name of this person", name)
+            self.picture("open")
+            self.tap("Start chat")
+        self.await_("Message…", seconds=30)
+        time.sleep(1)
 
     def write(self, text, length=0):
         """Types the text and sends it, pasted again and again until it has this [length]. Returns what was sent."""
@@ -215,15 +329,14 @@ class Phone:
             for key in "ACVV":
                 self.press("CTRL_LEFT", key)
         else:
-            labels = [label for label, _ in self.screen()]
-            raise NotThere(f"{self.name} has only {len(written)} of {length} characters, but {labels}")
+            raise NotThere(f"{self.name} has only {len(written)} of {length} characters, but {self.labels()}")
         self.tap("Send")
         return written
 
     def repeated(self, text):
         """The longest thing on the screen that is this text, once or several times."""
         several = re.compile(f"({re.escape(text)})+")
-        return max((label for label, _ in self.screen() if several.fullmatch(label)), key=len, default="")
+        return max(filter(several.fullmatch, self.labels()), key=len, default="")
 
     def allow_until(self, wanted, seconds=90):
         """Android asks more than once, depending on its version."""
@@ -256,11 +369,11 @@ class Phone:
         believed = "OFF" if self.notification("Bluetooth is off") else "ON"
         return found[1] if found else f"nothing but: {' '.join(said.split())[:300]}", believed
 
+    def runs_service(self):
+        return "isForeground=true" in self.sh(f"dumpsys activity services {PACKAGE}")
+
     def await_service(self, seconds):
-        self.wait(
-            lambda: "isForeground=true" in self.sh(f"dumpsys activity services {PACKAGE}"),
-            seconds, "does not run AirMesh in the background",
-        )
+        self.wait(self.runs_service, seconds, "does not run AirMesh in the background")
 
     def await_boot(self, seconds=420):
         self.wait(
@@ -272,6 +385,9 @@ class Phone:
         done = self.adb("install", "-r", apk, timeout=240)
         if b"Success" not in done.stdout:
             raise NotThere(done.stdout.decode() + done.stderr.decode())
+
+    def open(self):
+        return " ".join(self.sh(f"am start -W -n {PACKAGE}/.MainActivity").split())
 
     def version(self):
         return self.sh(f"dumpsys package {PACKAGE} | grep -m 1 versionName").split("=")[-1]
@@ -312,6 +428,11 @@ class Phone:
 
     def crash(self):
         return self.old_crash + self.sh(f"logcat -b crash -d | grep -A 20 '{PACKAGE}'")
+
+
+def hidden(password):
+    """What is to be seen of a password."""
+    return "✦" * len(password)
 
 
 def middle(bounds):
@@ -407,24 +528,29 @@ def install():
         phone.install(APK)
 
 
-def first_minute():
-    for phone in phones:
-        print("   ", phone.name, " ".join(phone.sh(f"am start -W -n {PACKAGE}/.MainActivity").split()))
-    for phone in phones:
-        phone.await_("Your name", seconds=90)
-        # During the intro a tap only skips ahead.
-        time.sleep(5)
-        phone.tap("Your name")
-        phone.type(phone.name)
-        phone.await_(phone.name, seconds=20)
-        phone.picture("name")
-        phone.tap("Strike the coin")
-        phone.tap("Allow and take off")
-        phone.await_(ALLOW)
-        phone.picture("question")
-        phone.allow_until("Open the radar")
-        if (PACKAGE in phone.sh("dumpsys deviceidle whitelist")) != phone.runs_free:
-            raise NotThere(f"Android did not hear the last answer of {phone.name}")
+def first_minute(*who):
+    """Everybody gets an account, or only these."""
+    for phone in who or phones:
+        print("   ", phone.name, phone.open())
+        phone.sign_up()
+        phone.allow()
+        phone.take_off()
+        phone.await_("Nothing has flown in yet")
+    return ", ".join(f"{phone.name} is {phone.key}" for phone in who or phones)
+
+
+def every_language(phone, in_company=False):
+    """The app changes its language at once, and in the end it speaks English again."""
+    phone.tap("Settings")
+    phone.scroll_to(LANGUAGES["grc"][0])
+    for tag, (language, settings, reach) in LANGUAGES.items():
+        phone.tap(language)
+        phone.await_(settings)
+        if in_company:
+            phone.await_notification(reach, 20)
+        # A curtain falls in between.
+        time.sleep(4)
+        phone.picture(f"speaks-{tag}")
 
 
 def no_crash():
