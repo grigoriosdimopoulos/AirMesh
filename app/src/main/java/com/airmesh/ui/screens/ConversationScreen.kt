@@ -2,6 +2,8 @@ package com.airmesh.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -146,12 +148,15 @@ fun ConversationScreen(chatId: Long, state: ConversationState, input: String, ac
             if (state.loaded && state.bubbles.isEmpty()) EmptyConversation(state, Modifier.align(Alignment.Center))
         }
         AnimatedContent(
-            locked,
+            state.loaded to locked,
+            contentKey = { it.second },
             transitionSpec = {
-                (slideInVertically(spring(0.8f, 260f)) { it } + fadeIn()) togetherWith (slideOutVertically { it } + fadeOut())
+                // It has always been locked. This phone only had to look first.
+                if (!initialState.first) EnterTransition.None togetherWith ExitTransition.None
+                else (slideInVertically(spring(0.8f, 260f)) { it } + fadeIn()) togetherWith (slideOutVertically { it } + fadeOut())
             },
             label = "input",
-        ) { if (it) LockedBar { unlocking = true } else InputBar(input, actions) }
+        ) { (_, locked) -> if (locked) LockedBar { unlocking = true } else InputBar(input, actions) }
     }
     state.bubbles.firstOrNull { it.id == selected }?.let { bubble ->
         JourneySheet(

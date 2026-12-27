@@ -48,6 +48,7 @@ class UpdateTest : AppTest() {
         tap("See you at the harbour")
         awaitText(string(R.string.chat_locked_text))
         assertTrue(shows("On my way"))
+        pass(900)
         compose.shoot("story/update-locked", 0.4f)
 
         press(string(R.string.chat_locked_button))

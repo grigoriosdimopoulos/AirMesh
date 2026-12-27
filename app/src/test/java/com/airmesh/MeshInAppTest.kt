@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -164,6 +165,7 @@ class MeshInAppTest : AppTest() {
         until("the answer arrived") { ariadne.inbox.size == 1 }
 
         // The key came along with the message, so nobody has compared it yet.
+        until("the list is gone, where that name is as well") { compose.onAllNodesWithText("Ariadne").fetchSemanticsNodes().size == 1 }
         press("Ariadne")
         awaitText(string(R.string.key_unconfirmed))
         pass(900)

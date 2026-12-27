@@ -219,7 +219,8 @@ class StrictAndroidTest {
         }
         radioThread = ReflectionHelpers.getField(radio, "thread")
         return CoroutineScope(Dispatchers.Default).launch {
-            radio.run(NodeId(42), "Nikos", nobody, peers)
+            // The larger id goes first, so this phone does not wait for the call of the other one.
+            radio.run(NodeId(0xFFFF_FFFF_FFFF), "Nikos", nobody, peers)
         }
     }
 
