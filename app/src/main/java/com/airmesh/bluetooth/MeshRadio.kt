@@ -41,7 +41,22 @@ import javax.inject.Singleton
 import kotlin.math.roundToInt
 
 /** A phone whose advertisement was received within the last moments. */
-data class Sighting(val node: NodeId, val name: String?, val rssi: Int)
+data class Sighting(
+    val node: NodeId,
+    val name: String?,
+    val rssi: Int,
+    /** Has a version of the app that this one cannot talk to. */
+    val outdated: Boolean = false,
+) {
+    internal companion object {
+        fun of(result: ScanResult): Sighting? {
+            val record = result.scanRecord ?: return null
+            val beacon = Beacon.parse(record.bytes) ?: return null
+            val outdated = record.serviceUuids.orEmpty().any { it.uuid == GattProfile.OLD_SERVICE }
+            return Sighting(beacon.node, beacon.name, result.rssi, outdated)
+        }
+    }
+}
 
 data class RadioStatus(val visible: Boolean = false, val searching: Boolean = false)
 
@@ -70,6 +85,11 @@ class MeshRadio @Inject constructor(
     private val _sightings = MutableStateFlow<List<Sighting>>(emptyList())
     val sightings: StateFlow<List<Sighting>> = _sightings.asStateFlow()
 
+    private val _doubled = MutableStateFlow(false)
+
+    /** Another phone nearby is logged in with the same account. */
+    val doubled: StateFlow<Boolean> = _doubled.asStateFlow()
+
     /** While the app is on screen, phones are looked for with full power. */
     val appVisible = MutableStateFlow(false)
 
@@ -78,7 +98,7 @@ class MeshRadio @Inject constructor(
      * itself afterwards. [peers] tells which phones already have a connection.
      */
     suspend fun run(
-        node: NodeId, name: StateFlow<String>, events: LinkEvents, peers: StateFlow<List<MeshPeer>>,
+        node: NodeId, name: String, events: LinkEvents, peers: StateFlow<List<MeshPeer>>,
     ) = oneAtATime.withLock {
         withContext(dispatcher) {
             combine(environment.obstacle, environment.interruptions) { obstacle, _ -> obstacle }.collectLatest { obstacle ->
@@ -105,6 +125,27 @@ class MeshRadio @Inject constructor(
         }
     }
 
+    /** Who is nearby, for somebody who has no account yet. Nobody when the radio cannot run. */
+    suspend fun listen(forMs: Long): Collection<Sighting> = oneAtATime.withLock {
+        withContext(dispatcher) {
+            val found = HashMap<NodeId, Sighting>()
+            val adapter = environment.adapter
+            if (adapter != null && environment.obstacle.value == null) try {
+                val scanner = Scanner(adapter, handler) { result ->
+                    Sighting.of(result)?.let { found[it.node] = it.copy(name = it.name ?: found[it.node]?.name) }
+                }
+                withTimeoutOrNull(forMs) {
+                    scanner.run(MutableStateFlow(ScanSettings.SCAN_MODE_LOW_LATENCY), MutableStateFlow(false)) {}
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Could not listen", e)
+            }
+            found.values.toList()
+        }
+    }
+
     /** From Bluetooth coming on to it going off again. */
     private inner class Session(
         private val me: NodeId,
@@ -124,18 +165,15 @@ class MeshRadio @Inject constructor(
         private val newcomer = Channel<Unit>(Channel.CONFLATED)
         private var wakeUntil = 0L
         private var keepScanModeUntil = 0L
+        private var doubledAt = 0L
 
         /** Returns when Android refused to offer our service, so that the caller can try again. */
-        suspend fun run(name: StateFlow<String>) = try {
+        suspend fun run(name: String) = try {
             if (host.open()) {
                 Log.i(TAG, "Radio is on, node $me")
                 chooseScanMode()
                 coroutineScope {
-                    launch {
-                        name.collectLatest { current ->
-                            Advertiser(adapter).run(me, current) { on -> _status.update { it.copy(visible = on) } }
-                        }
-                    }
+                    launch { Advertiser(adapter).run(me, name) { on -> _status.update { it.copy(visible = on) } } }
                     launch {
                         Scanner(adapter, handler, ::onSeen)
                             .run(scanMode, scanPaused) { on -> _status.update { it.copy(searching = on) } }
@@ -158,6 +196,7 @@ class MeshRadio @Inject constructor(
                 }
                 scope.cancel()
                 _sightings.value = emptyList()
+                _doubled.value = false
                 _status.value = RadioStatus()
             }
         }
@@ -165,28 +204,34 @@ class MeshRadio @Inject constructor(
         // Finding phones ---------------------------------------------------------------------
 
         private fun onSeen(result: ScanResult) {
-            val record = result.scanRecord ?: return
-            val sighting = Beacon.parse(record.bytes) ?: return
-            if (sighting.node == me) return
+            val sighting = Sighting.of(result) ?: return
             val now = SystemClock.elapsedRealtime()
+            if (sighting.node == me) {
+                // A phone does not hear itself.
+                if (!_doubled.value) Log.w(TAG, "Somebody else is logged in as ${sighting.name}, too")
+                doubledAt = now
+                _doubled.value = true
+                return
+            }
             val known = seen[sighting.node]
             if (known == null) {
                 seen[sighting.node] = Seen(
                     node = sighting.node,
                     device = result.device,
                     name = sighting.name,
-                    rssi = result.rssi.toFloat(),
+                    outdated = sighting.outdated,
+                    rssi = sighting.rssi.toFloat(),
                     at = now,
                     presentAt = now,
                     dialAt = now + turn(sighting.node),
                 )
-                Log.d(TAG, "Found ${sighting.name} (${sighting.node}) at ${result.rssi} dBm")
+                Log.d(TAG, "Found ${sighting.name} (${sighting.node}) at ${sighting.rssi} dBm")
                 newcomer.trySend(Unit)
                 publish()
             } else {
                 known.device = result.device
                 known.name = sighting.name ?: known.name
-                known.rssi += (result.rssi - known.rssi) * RSSI_SMOOTHING
+                known.rssi += (sighting.rssi - known.rssi) * RSSI_SMOOTHING
                 known.at = now
                 if (now - known.leftAt > LEAVING_MS) {
                     // Somebody is back, and both phones notice it now. That is like the first time.
@@ -214,12 +259,13 @@ class MeshRadio @Inject constructor(
                 delay(PUBLISH_MS)
                 val now = SystemClock.elapsedRealtime()
                 seen.values.removeIf { now - it.at > FORGET_MS && it.node !in dialled }
+                if (now - doubledAt > FORGET_MS) _doubled.value = false
                 publish()
             }
         }
 
         private fun publish() {
-            _sightings.value = seen.values.map { Sighting(it.node, it.name, it.rssi.roundToInt()) }
+            _sightings.value = seen.values.map { Sighting(it.node, it.name, it.rssi.roundToInt(), it.outdated) }
                 .sortedBy { it.node }
         }
 
@@ -264,7 +310,7 @@ class MeshRadio @Inject constructor(
             }
             if (dialled.size + host.linkCount >= MAX_LINKS || host.expectsCaller) return null
             return seen.values
-                .filter { it.node !in connected && it.node !in dialled && now >= it.dialAt && it.isPresent(now) }
+                .filter { it.node !in connected && it.node !in dialled && !it.outdated && now >= it.dialAt && it.isPresent(now) }
                 .maxByOrNull { it.rssi }
         }
 
@@ -348,6 +394,7 @@ class MeshRadio @Inject constructor(
         /** Changes whenever the other phone picks a new Bluetooth address. */
         var device: BluetoothDevice,
         var name: String?,
+        val outdated: Boolean,
         var rssi: Float,
         var at: Long,
         /**

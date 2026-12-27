@@ -7,12 +7,10 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -20,6 +18,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,7 +43,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,29 +82,36 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.airmesh.R
 import com.airmesh.bluetooth.Obstacle
-import com.airmesh.ui.hermes.Coin
-import com.airmesh.ui.hermes.DeliveryMark
-import com.airmesh.ui.hermes.GoldDust
-import com.airmesh.ui.hermes.GoldField
-import com.airmesh.ui.hermes.Halo
-import com.airmesh.ui.hermes.Icons
-import com.airmesh.ui.hermes.LocalCalm
-import com.airmesh.ui.hermes.LocalTouch
-import com.airmesh.ui.hermes.MeanderLine
-import com.airmesh.ui.hermes.QuietButton
-import com.airmesh.ui.hermes.RoundButton
-import com.airmesh.ui.hermes.SendButton
-import com.airmesh.ui.hermes.WaitingFeather
-import com.airmesh.ui.hermes.WritingFeather
-import com.airmesh.ui.hermes.goldFrame
-import com.airmesh.ui.hermes.sparks
-import com.airmesh.ui.hermes.stretch
-import com.airmesh.ui.hermes.sweepBrush
-import com.airmesh.ui.hermes.winged
+import com.airmesh.language.Dates
+import com.airmesh.ui.kit.Coin
+import com.airmesh.ui.kit.DeliveryMark
+import com.airmesh.ui.kit.GoldButton
+import com.airmesh.ui.kit.GoldField
+import com.airmesh.ui.kit.Halo
+import com.airmesh.ui.kit.Icons
+import com.airmesh.ui.kit.LocalCalm
+import com.airmesh.ui.kit.LocalTouch
+import com.airmesh.ui.kit.MeanderLine
+import com.airmesh.ui.kit.Ripples
+import com.airmesh.ui.kit.RoundButton
+import com.airmesh.ui.kit.SendButton
+import com.airmesh.ui.kit.WaitingFeather
+import com.airmesh.ui.kit.WritingFeather
+import com.airmesh.ui.kit.glass
+import com.airmesh.ui.kit.goldFrame
+import com.airmesh.ui.kit.nightSky
+import com.airmesh.ui.kit.runningLight
+import com.airmesh.ui.kit.sparks
+import com.airmesh.ui.kit.stretch
+import com.airmesh.ui.kit.sweepBrush
+import com.airmesh.ui.kit.winged
+import com.airmesh.ui.kit.yields
 import com.airmesh.ui.model.Bubble
 import com.airmesh.ui.model.ConversationState
+import com.airmesh.ui.model.KeyCheck
+import com.airmesh.ui.model.KeyTarget
 import com.airmesh.ui.model.Presence
-import com.airmesh.ui.rememberClock
+import com.airmesh.ui.rememberDates
 import com.airmesh.ui.theme.Palette
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
@@ -117,7 +122,11 @@ class ConversationActions(
     val onSend: () -> Unit,
     val onDeleteMessage: (String) -> Unit,
     val onDeleteChat: () -> Unit,
-    val onSamePerson: () -> Unit,
+    /** Whether a text is the public key of the other one. */
+    val onCheck: suspend (String) -> KeyCheck,
+    val onUnlock: (key: String) -> Unit,
+    /** The user has compared the key with the one its owner has. */
+    val onConfirmKey: () -> Unit,
     val onFix: (Obstacle) -> Unit,
 )
 
@@ -125,17 +134,24 @@ class ConversationActions(
 fun ConversationScreen(chatId: Long, state: ConversationState, input: String, actions: ConversationActions) {
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(Palette.Night).statusBarsPadding()) {
+    var unlocking by rememberSaveable { mutableStateOf(false) }
+    // Without a key nothing can be sealed for the other one.
+    val locked = state.loaded && state.key == null
+    Column(Modifier.fillMaxSize().nightSky(0.55f).statusBarsPadding()) {
         Header(chatId, state, actions.onBack) { showInfo = true }
         MeanderLine(lively = state.presence == Presence.Linked)
         ObstacleBanner(state.obstacle, actions.onFix, Modifier.padding(horizontal = 12.dp))
-        TwinBanner(state, actions.onSamePerson)
         Box(Modifier.weight(1f)) {
-            GoldDust(Modifier.fillMaxSize(), grains = 14)
             Messages(state) { selected = it }
             if (state.loaded && state.bubbles.isEmpty()) EmptyConversation(state, Modifier.align(Alignment.Center))
         }
-        InputBar(input, actions)
+        AnimatedContent(
+            locked,
+            transitionSpec = {
+                (slideInVertically(spring(0.8f, 260f)) { it } + fadeIn()) togetherWith (slideOutVertically { it } + fadeOut())
+            },
+            label = "input",
+        ) { if (it) LockedBar { unlocking = true } else InputBar(input, actions) }
     }
     state.bubbles.firstOrNull { it.id == selected }?.let { bubble ->
         JourneySheet(
@@ -144,7 +160,14 @@ fun ConversationScreen(chatId: Long, state: ConversationState, input: String, ac
             onDismiss = { selected = null },
         )
     }
-    if (showInfo) ChatInfoSheet(state, actions.onDeleteChat) { showInfo = false }
+    if (showInfo) ChatInfoSheet(state, { unlocking = true }, actions.onConfirmKey, actions.onDeleteChat) { showInfo = false }
+    if (unlocking) {
+        KeySheet(
+            KeyTarget.Chat(state.name), actions.onCheck,
+            onOpen = { key, _ -> actions.onUnlock(key) },
+            onDismiss = { unlocking = false },
+        )
+    }
 }
 
 @Composable
@@ -153,19 +176,24 @@ private fun Header(chatId: Long, state: ConversationState, onBack: () -> Unit, o
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val interaction = remember { MutableInteractionSource() }
         RoundButton(Icons.Back, stringResource(R.string.back), onBack)
         Row(
             Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(26.dp))
+                .yields(interaction, 0.02f)
                 .clickable(
+                    interaction, indication = null,
                     onClickLabel = stringResource(R.string.chat_info, state.name), role = Role.Button, onClick = onInfo,
                 )
                 .padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Coin(state.name, Modifier.travels("coin-$chatId"), size = 46.dp, halo = haloOf(state.presence))
+            val delivered = if (state.loaded) state.bubbles.count { it.outgoing && it.step >= 2 } else null
+            Ripples(delivered) {
+                Coin(state.name, Modifier.travels("coin-$chatId"), size = 46.dp, halo = haloOf(state.presence))
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     state.name,
@@ -196,40 +224,19 @@ private fun Header(chatId: Long, state: ConversationState, onBack: () -> Unit, o
             }
         }
         if (state.loaded) {
-            Icon(
-                if (state.seal != null) Icons.Lock else Icons.LockOpen,
-                null,
-                Modifier.size(20.dp),
-                tint = if (state.seal != null) Palette.Gold else Palette.Dust,
+            // A key that came with a message could be that of somebody who only uses the name.
+            RoundButton(
+                if (state.key == null) Icons.Lock else if (state.confirmed) Icons.Shield else Icons.Info,
+                stringResource(
+                    when {
+                        state.key == null -> R.string.chat_locked_button
+                        state.confirmed -> R.string.key_confirmed
+                        else -> R.string.key_unconfirmed_short
+                    },
+                ),
+                onInfo,
+                tint = if (state.confirmed) Palette.Gold else Palette.Dust,
             )
-        }
-    }
-}
-
-@Composable
-private fun TwinBanner(state: ConversationState, onSamePerson: () -> Unit) {
-    AnimatedVisibility(
-        state.twin,
-        enter = expandVertically(spring(0.8f, 300f)) + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
-    ) {
-        val shape = RoundedCornerShape(20.dp)
-        Column(
-            Modifier
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .fillMaxWidth()
-                .background(Palette.Onyx, shape)
-                .goldFrame(shape)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(stringResource(R.string.twin_title, state.name), style = MaterialTheme.typography.titleSmall)
-            Text(
-                stringResource(R.string.twin_text),
-                style = MaterialTheme.typography.bodySmall,
-                color = Palette.Sand,
-            )
-            QuietButton(stringResource(R.string.twin_button), onSamePerson, Modifier.padding(top = 4.dp), Icons.Users)
         }
     }
 }
@@ -245,7 +252,7 @@ private sealed interface Entry {
     }
 
     data class DayLine(val at: Long) : Entry {
-        override val key get() = "day ${dayOf(at)}"
+        override val key get() = "day ${Dates.dayOf(at)}"
     }
 
     data object UnreadLine : Entry {
@@ -258,14 +265,14 @@ private fun entriesOf(bubbles: List<Bubble>, firstUnread: String?): List<Entry> 
     bubbles.forEachIndexed { index, bubble ->
         val before = bubbles.getOrNull(index - 1)
         val after = bubbles.getOrNull(index + 1)
-        if (before == null || dayOf(before.at) != dayOf(bubble.at)) add(Entry.DayLine(bubble.at))
+        if (before == null || Dates.dayOf(before.at) != Dates.dayOf(bubble.at)) add(Entry.DayLine(bubble.at))
         if (bubble.id == firstUnread) add(Entry.UnreadLine)
         add(Entry.Message(bubble, !isGroup(before, bubble) || bubble.id == firstUnread, !isGroup(bubble, after)))
     }
 }.asReversed()
 
 private fun isGroup(a: Bubble?, b: Bubble?): Boolean =
-    a != null && b != null && a.outgoing == b.outgoing && b.at - a.at < 5 * 60_000 && dayOf(a.at) == dayOf(b.at)
+    a != null && b != null && a.outgoing == b.outgoing && b.at - a.at < 5 * 60_000 && Dates.dayOf(a.at) == Dates.dayOf(b.at)
 
 @Composable
 private fun Messages(state: ConversationState, onSelect: (String) -> Unit) {
@@ -353,7 +360,7 @@ private fun Divider(text: String, modifier: Modifier, bright: Boolean = false) {
 private fun MessageRow(entry: Entry.Message, flies: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val bubble = entry.bubble
     val calm = LocalCalm.current
-    val clock = rememberClock()
+    val dates = rememberDates()
     val touch = LocalTouch.current
     val flight = remember { Animatable(if (flies) 0f else 1f) }
     LaunchedEffect(Unit) {
@@ -372,7 +379,7 @@ private fun MessageRow(entry: Entry.Message, flies: Boolean, onClick: () -> Unit
     ) {
         if (bubble.outgoing) {
             Column(landed.widthIn(min = 44.dp).padding(bottom = 3.dp), horizontalAlignment = Alignment.End) {
-                if (entry.last) Time(clock(bubble.at))
+                if (entry.last) Time(dates.time(bubble.at))
                 DeliveryMark(bubble.step, stepText(bubble.step), height = 13.dp)
             }
         }
@@ -402,7 +409,7 @@ private fun MessageRow(entry: Entry.Message, flies: Boolean, onClick: () -> Unit
         )
         if (!bubble.outgoing) {
             // Keeps the bubbles from growing over the whole width.
-            Box(landed.widthIn(min = 44.dp).padding(bottom = 3.dp)) { if (entry.last) Time(clock(bubble.at)) }
+            Box(landed.widthIn(min = 44.dp).padding(bottom = 3.dp)) { if (entry.last) Time(dates.time(bubble.at)) }
         }
     }
 }
@@ -526,6 +533,30 @@ private fun EmptyConversation(state: ConversationState, modifier: Modifier) {
             color = Palette.Sand,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+/** Takes the place of the input until the public key of the other one is there. */
+@Composable
+private fun LockedBar(onUnlock: () -> Unit) = Row(
+    Modifier
+        .fillMaxWidth()
+        .background(Brush.verticalGradient(listOf(Palette.Obsidian.copy(alpha = 0.4f), Palette.Obsidian)))
+        .navigationBarsPadding()
+        .padding(12.dp),
+    horizontalArrangement = Arrangement.Center,
+) {
+    val shape = RoundedCornerShape(26.dp)
+    Column(
+        Modifier.widthIn(max = 520.dp).fillMaxWidth().runningLight(shape, true).glass(shape, 0.5f).padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            stringResource(R.string.chat_locked_text),
+            style = MaterialTheme.typography.bodyMedium, color = Palette.Sand, textAlign = TextAlign.Center,
+        )
+        GoldButton(stringResource(R.string.chat_locked_button), onUnlock, Modifier.fillMaxWidth(), icon = Icons.Key)
     }
 }
 

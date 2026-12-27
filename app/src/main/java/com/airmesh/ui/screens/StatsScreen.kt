@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,18 +54,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.airmesh.R
-import com.airmesh.ui.hermes.Coin
-import com.airmesh.ui.hermes.Glide
-import com.airmesh.ui.hermes.LocalCalm
-import com.airmesh.ui.hermes.LocalTouch
-import com.airmesh.ui.hermes.Medal
-import com.airmesh.ui.hermes.Panel
-import com.airmesh.ui.hermes.RollingNumber
-import com.airmesh.ui.hermes.gilded
+import com.airmesh.ui.kit.Coin
+import com.airmesh.ui.kit.Glide
+import com.airmesh.ui.kit.LocalCalm
+import com.airmesh.ui.kit.LocalTouch
+import com.airmesh.ui.kit.Medal
+import com.airmesh.ui.kit.Panel
+import com.airmesh.ui.kit.RollingNumber
+import com.airmesh.ui.kit.gilded
+import com.airmesh.ui.kit.glass
 import com.airmesh.ui.model.Day
 import com.airmesh.ui.model.Person
 import com.airmesh.ui.model.Rank
 import com.airmesh.ui.model.StatsState
+import com.airmesh.ui.rememberDates
 import com.airmesh.ui.theme.Palette
 
 @Composable
@@ -169,8 +172,9 @@ private val ChartHeight = 140.dp
 private fun Week(days: List<Day>) {
     var selected by rememberSaveable { mutableStateOf<Int?>(null) }
     val shown = selected?.let(days::getOrNull)
+    val dates = rememberDates()
     Panel(Modifier.padding(horizontal = 16.dp)) {
-        Text(shown?.title ?: stringResource(R.string.stats_week), style = MaterialTheme.typography.titleMedium)
+        Text(shown?.let { dates.long(it.date) } ?: stringResource(R.string.stats_week), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(10.dp))
         // The legend also tells the exact numbers, of the chosen day or of all seven.
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -243,6 +247,7 @@ private fun DayColumn(day: Day, index: Int, top: Int, bright: Boolean, modifier:
     val grown = remember { Animatable(if (calm) 1f else 0f) }
     LaunchedEffect(Unit) { grown.animateTo(1f, tween(900, 250 + index * 70, Glide)) }
     val strength by animateFloatAsState(if (bright) 1f else 0.35f, label = "strength")
+    val dates = rememberDates()
     val words = AllSeries.map { "${it.value(day)} ${stringResource(it.label)}" }
     Column(
         modifier
@@ -251,7 +256,7 @@ private fun DayColumn(day: Day, index: Int, top: Int, bright: Boolean, modifier:
                 touch.tick()
                 onClick()
             }
-            .semantics(mergeDescendants = true) { contentDescription = "${day.title}: ${words.joinToString()}" },
+            .semantics(mergeDescendants = true) { contentDescription = "${dates.long(day.date)}: ${words.joinToString()}" },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Canvas(Modifier.fillMaxWidth().height(ChartHeight)) {
@@ -274,7 +279,7 @@ private fun DayColumn(day: Day, index: Int, top: Int, bright: Boolean, modifier:
             }
         }
         Text(
-            day.label,
+            dates.weekday(day.date),
             Modifier.padding(top = 6.dp),
             style = MaterialTheme.typography.labelSmall,
             color = if (bright) Palette.Sand else Palette.Dust,
@@ -286,7 +291,11 @@ private fun DayColumn(day: Day, index: Int, top: Int, bright: Boolean, modifier:
 @Composable
 private fun PersonRow(person: Person, modifier: Modifier) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp),
+        modifier
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .fillMaxWidth()
+            .glass(RoundedCornerShape(24.dp))
+            .padding(horizontal = 13.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

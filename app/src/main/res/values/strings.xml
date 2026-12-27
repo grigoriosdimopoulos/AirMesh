@@ -4,6 +4,7 @@
     <string name="you">You</string>
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
+    <string name="ok">Got it</string>
 
     <!-- Tabs -->
     <string name="tab_chats">Chats</string>
@@ -11,12 +12,40 @@
     <string name="tab_stats">Journeys</string>
     <string name="tab_settings">Settings</string>
 
-    <!-- Introduction -->
+    <!-- The way in -->
     <string name="intro_tagline">Messages with wings.\nNo internet, no towers.</string>
-    <string name="intro_name_title">What do people call you?</string>
-    <string name="intro_name_text">Others find you by this name. It is struck into your coin.</string>
     <string name="intro_name_hint">Your name</string>
-    <string name="intro_name_button">Strike the coin</string>
+    <string name="entry_new">I am new here</string>
+    <string name="entry_known">I already have a name</string>
+    <string name="entry_residents">On this phone</string>
+    <string name="entry_upgrade_title">Welcome back, %1$s</string>
+    <string name="entry_upgrade_text">From now on a password protects your name, so that nobody else can use it. Choose one. Your chats stay where they are.</string>
+    <string name="entry_upgrade_button">Choose a password</string>
+    <string name="entry_new_title">Your name and password</string>
+    <string name="entry_new_text">Together they become your private key. Somebody else may pick the same name, but never your key.</string>
+    <string name="entry_password_hint">Password</string>
+    <string name="entry_repeat_hint">Password once more</string>
+    <string name="entry_repeat_differs">The two passwords are not the same.</string>
+    <string name="password_show">Show password</string>
+    <string name="password_hide">Hide password</string>
+    <string name="entry_new_button">Forge my key</string>
+    <string name="entry_new_note">Keep the password safe. There is no server, so nobody can reset it for you.</string>
+    <string name="entry_taken_here">There is already an account called %1$s on this phone. Log in or pick another name.</string>
+    <string name="entry_taken_nearby">Somebody near you is already called %1$s. Pick another name, or log in if it is yours.</string>
+    <string name="entry_wrong_password">This is not the password of %1$s.</string>
+    <string name="entry_known_title">Welcome back</string>
+    <string name="entry_known_text">Your password is your private key. With it you have the same name and the same public key on every phone.</string>
+    <string name="entry_known_button">Log in</string>
+    <string name="strength_short">At least %1$d characters</string>
+    <string name="strength_weak">Easy to guess. Try a few words that only you would put together.</string>
+    <string name="strength_fair">Good enough</string>
+    <string name="strength_strong">Strong</string>
+    <string name="strength_excellent">Worthy of Olympus</string>
+    <string name="forge_title">Forging your key</string>
+    <string name="forge_text_new">Your name and your password melt into a private key that only you can make again.</string>
+    <string name="forge_text_known">Your password is turning into your private key again.</string>
+
+    <!-- Permissions -->
     <string name="intro_wings_title">Spread your wings</string>
     <string name="intro_wings_text">AirMesh talks to phones nearby over Bluetooth. Android wants your permission first.</string>
     <string name="intro_wings_nearby">Find phones nearby</string>
@@ -31,9 +60,47 @@
     <string name="intro_wings_denied">Android no longer asks for this. Please allow it in the settings of the app.</string>
     <string name="open_settings">Open settings</string>
 
+    <!-- Keys -->
+    <string name="key_label">Public key</string>
+    <string name="key_mine">My public key</string>
+    <string name="key_mine_short">My key</string>
+    <string name="key_mine_text">Whoever wants to write to you has to enter it, like a password. Give it only to people you want to hear from.</string>
+    <string name="key_back_mine">What is sent to this key opens only with my password.</string>
+    <string name="key_back_other">What is sent to this key opens only with the password of its owner.</string>
+    <string name="key_new_title">This is your public key</string>
+    <string name="key_new_text">Whoever wants to write to you has to enter it, like a password. You will always find it in the settings.</string>
+    <string name="key_new_button">Take off</string>
+    <string name="key_check_title">Is this your public key?</string>
+    <string name="key_check_text">This phone does not know you yet. If these are not the digits you have given to your friends, the name or the password was mistyped.</string>
+    <string name="key_check_yes">Yes, it is mine</string>
+    <string name="key_check_no">No, try again</string>
+    <string name="key_share">Share</string>
+    <string name="key_share_text">Write to me on AirMesh, even without internet! My name there is %1$s and my public key is %2$s</string>
+    <string name="key_title_anybody">Who do you want to write to?</string>
+    <string name="key_title_person">Public key of %1$s</string>
+    <string name="key_text_anybody">Enter the public key of that person. It is the password for writing to them.</string>
+    <string name="key_text_person">You cannot write without it. Ask for it: everybody finds their own in the settings.</string>
+    <string name="key_text_chat">This chat is from the time before passwords. Enter the new public key to go on.</string>
+    <string name="key_field">Public key, 20 digits</string>
+    <string name="key_paste">Paste</string>
+    <string name="key_mistyped">One of the digits is wrong.</string>
+    <string name="key_own">This is your own key.</string>
+    <string name="key_foreign">This key belongs to somebody else.</string>
+    <string name="key_foreign_known">This key belongs to %1$s.</string>
+    <string name="key_right">Open! You can write to %1$s now.</string>
+    <string name="key_right_unknown">Open! Nobody with this key has been near yet.</string>
+    <string name="key_name_hint">Name of this person</string>
+    <string name="key_open_chat">Start chat</string>
+    <string name="key_confirmed">You got this key from its owner, so nobody else can be behind the name.</string>
+    <string name="key_unconfirmed">This key came with the first message. Compare it with the one this person sees in their settings. If it is the same, it really is them.</string>
+    <string name="key_unconfirmed_short">Key not compared yet</string>
+    <string name="key_confirm">It is the same</string>
+    <string name="chat_locked_text">To write here you need the public key of this person.</string>
+    <string name="chat_locked_button">Enter the public key</string>
+
     <!-- Presence -->
     <string name="presence_linked">Right next to you</string>
-    <string name="presence_via">Reachable through %1$s</string>
+    <string name="presence_via">In reach through %1$s</string>
     <string name="presence_away">Last seen %1$s</string>
     <string name="presence_unknown">Not met yet</string>
     <string name="presence_typing">is writing…</string>
@@ -47,9 +114,11 @@
         <item quantity="other">%1$d phones in reach</item>
     </plurals>
     <string name="chats_empty_title">Nothing has flown in yet</string>
-    <string name="chats_empty_text">Open the radar and write to somebody around you. Or write to a name: the message waits until that person comes near.</string>
-    <string name="chats_empty_button">Open the radar</string>
+    <string name="chats_empty_text">Enter the public key of a friend and write, even if they are far away. The message waits until it finds a way.</string>
+    <string name="chats_empty_button">Enter a public key</string>
+    <string name="chats_empty_radar">Who is around?</string>
     <string name="chats_new">New chat</string>
+    <string name="write_to">Write to %1$s</string>
     <plurals name="chats_unread">
         <item quantity="one">%1$d unread message</item>
         <item quantity="other">%1$d unread messages</item>
@@ -61,6 +130,10 @@
     <string name="yesterday">Yesterday</string>
     <string name="today">Today</string>
     <string name="now">now</string>
+    <string name="warning_doubled">Your account is open on another phone too</string>
+    <string name="warning_doubled_text">Every message arrives on only one of the two. Log out on the other one.</string>
+    <string name="warning_namesake">Somebody else nearby is called %1$s</string>
+    <string name="warning_namesake_text">Your public keys tell you apart.</string>
 
     <!-- Conversation -->
     <string name="write_hint">Message…</string>
@@ -69,14 +142,8 @@
     <string name="conversation_empty_near">You are close to each other. Your message arrives in a moment.</string>
     <string name="conversation_empty_far">Not in reach right now. Your message flies from phone to phone until it finds its way.</string>
     <string name="unread_line">New messages</string>
-    <string name="twin_title">Another phone is called %1$s</string>
-    <string name="twin_text">If this is the same person with a new phone, you can go on with this chat there.</string>
-    <string name="twin_button">Same person</string>
     <string name="chat_info">Details of the chat with %1$s</string>
     <string name="to_newest">To the newest message</string>
-    <string name="seal_title">Seal of this chat</string>
-    <string name="seal_text">Your messages can only be opened by the phone of %1$s. Compare this number on both phones: if it is the same, nobody is in between.</string>
-    <string name="seal_unknown">As soon as you have met, your messages are encrypted for this one phone. Until then they are only signed.</string>
 
     <!-- Journey of a message -->
     <string name="journey_title">The journey</string>
@@ -91,8 +158,6 @@
         <item quantity="other">Carried by %1$d phones</item>
     </plurals>
     <string name="journey_sealed">End-to-end encrypted. The phones in between see nothing.</string>
-    <string name="journey_open">Signed but not encrypted, because %1$s had never been in reach.</string>
-    <string name="journey_open_in">Signed but not encrypted, because it was written before your phones had met.</string>
     <string name="copy">Copy</string>
     <string name="copied">Copied</string>
     <string name="delete">Delete</string>
@@ -107,10 +172,11 @@
     <string name="radar_paused">The radar rests</string>
     <string name="radar_empty">Nobody yet. Both phones need AirMesh open and Bluetooth switched on.</string>
     <string name="radar_connecting">Connecting…</string>
-    <string name="radar_by_name">Write to a name</string>
-    <string name="radar_by_name_text">For somebody who is not here. The message waits and leaves with the first phone that comes by.</string>
-    <string name="radar_name_hint">Name</string>
-    <string name="radar_open">Start chat</string>
+    <string name="radar_outdated">Needs the new version of AirMesh</string>
+    <string name="radar_locked">Public key needed</string>
+    <string name="radar_key">Write with a public key</string>
+    <string name="radar_key_text">Also to somebody who is not here. The message leaves with the first phone that comes by.</string>
+    <string name="radar_key_button">Enter a public key</string>
 
     <!-- Obstacles -->
     <string name="obstacle_bluetooth">Bluetooth is off</string>
@@ -144,18 +210,17 @@
         <item>Courier</item>
         <item>Herald</item>
         <item>Winged</item>
-        <item>Hermes</item>
+        <item>Messenger of the gods</item>
     </string-array>
     <plurals name="rank_next">
-        <item quantity="one">%1$d more message to %2$s</item>
-        <item quantity="other">%1$d more messages to %2$s</item>
+        <item quantity="one">%1$d more message to: %2$s</item>
+        <item quantity="other">%1$d more messages to: %2$s</item>
     </plurals>
     <string name="rank_top">Nobody flies higher</string>
 
     <!-- Settings -->
     <string name="settings_spin">Spin it with your finger</string>
-    <string name="settings_rename">Change name</string>
-    <string name="settings_save">Save</string>
+    <string name="settings_language">Language</string>
     <string name="settings_feel">Look and feel</string>
     <string name="settings_vibration">Vibration</string>
     <string name="settings_vibration_text">A flutter when a message takes off or lands</string>
@@ -181,9 +246,14 @@
     <string name="health_notifications">Notifications</string>
     <string name="health_notifications_ok">You will hear about new messages</string>
     <string name="health_notifications_off">Switched off. You will not notice new messages.</string>
-    <string name="settings_seal">Sealed messages</string>
-    <string name="settings_seal_text">Every message to somebody you have met is encrypted for that phone alone. Phones that carry it only see who it is for. Tap the name in a chat to compare its seal.</string>
-    <string name="settings_about">AirMesh %1$s · No internet, no account, no server</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_account_text">The name and the password cannot be changed, because together they are your key.</string>
+    <string name="log_out">Log out</string>
+    <string name="log_out_question">Log out?</string>
+    <string name="log_out_text">No message arrives until you log in again. Only your password brings you back.</string>
+    <string name="log_out_forget">Delete the chats too</string>
+    <string name="log_out_forget_text">Otherwise they wait for you on this phone.</string>
+    <string name="settings_about">AirMesh %1$s · No internet, no server</string>
 
     <!-- Notifications -->
     <string name="channel_messages">Messages</string>
@@ -201,4 +271,6 @@
     <string name="status_location_off">Location is off, nobody can be found</string>
     <string name="status_permission">A permission is missing</string>
     <string name="status_unsupported">This phone has no Bluetooth LE</string>
+    <string name="status_password">Your name now has a password</string>
+    <string name="status_password_text">Open AirMesh and choose one. Until then no messages arrive.</string>
 </resources>

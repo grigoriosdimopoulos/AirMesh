@@ -16,18 +16,12 @@ enum class ReceiptKind(internal val code: Int) {
 /** The part of a [Packet] that never changes on its way through the mesh. */
 sealed interface Body {
 
-    /**
-     * A chat message. [content] is AES-GCM ciphertext when [sealed]; otherwise it is the text
-     * itself, protected against tampering by [signature] but readable by whoever carries it.
-     */
+    /** A chat message. [content] is encrypted, see [Identity.seal]. */
     class Message(
         val messageId: UUID,
-        val toName: String,
-        val toNode: NodeId?,
+        val toNode: NodeId,
         val senderKey: ByteArray,
-        val sealed: Boolean,
         val content: ByteArray,
-        val signature: ByteArray,
     ) : Body
 
     /**
@@ -44,11 +38,8 @@ sealed interface Body {
         val signature: ByteArray,
     ) : Body
 
-    /** "I am here, this is my name and my key", signed with that key. */
-    class Announce(
-        val publicKey: ByteArray,
-        val signature: ByteArray,
-    ) : Body
+    /** "I am here, this is my name and my card", signed with the key on it. */
+    class Announce(val card: Card, val signature: ByteArray) : Body
 }
 
 /**
@@ -90,18 +81,15 @@ class Packet(
         when (body) {
             is Body.Message -> out
                 .uuid(body.messageId)
-                .text(body.toName)
-                .node(body.toNode ?: NO_NODE)
+                .node(body.toNode)
                 .blob(body.senderKey)
-                .u8(if (body.sealed) 1 else 0)
                 .blob(body.content)
-                .blob(body.signature)
             is Body.Receipt -> {
                 out.u8(body.kind.code).u8(body.messageIds.size)
                 body.messageIds.forEach(out::uuid)
                 out.node(body.toNode).blob(body.recipientKey).names(body.path).blob(body.signature)
             }
-            is Body.Announce -> out.blob(body.publicKey).blob(body.signature)
+            is Body.Announce -> out.blob(body.card.toBytes()).blob(body.signature)
         }
         return out.toByteArray()
     }
@@ -124,13 +112,13 @@ class Packet(
         /** Longest text in UTF-8 bytes. Fits any 4000 character message in Greek or Latin. */
         const val MAX_TEXT_BYTES = 16_000
 
-        private const val VERSION = 1
+        /** Phones with another version do not even connect, see [Beacon]. */
+        private const val VERSION = 2
         private const val MESSAGE = 1
         private const val RECEIPT = 2
         private const val ANNOUNCE = 3
         private const val MAX_KEY = 128
         private const val MAX_SIGNATURE = 128
-        private val NO_NODE = NodeId(0)
 
         fun decode(bytes: ByteArray): Packet {
             val input = ByteReader(bytes)
@@ -147,12 +135,9 @@ class Packet(
             val body = when (type) {
                 MESSAGE -> Body.Message(
                     messageId = input.uuid(),
-                    toName = input.text(UserName.MAX_BYTES),
-                    toNode = input.node().takeIf { it != NO_NODE },
+                    toNode = input.node(),
                     senderKey = input.blob(MAX_KEY),
-                    sealed = input.u8() == 1,
                     content = input.blob(MAX_TEXT_BYTES + 64),
-                    signature = input.blob(MAX_SIGNATURE),
                 )
                 RECEIPT -> Body.Receipt(
                     kind = ReceiptKind.of(input.u8()),
@@ -162,7 +147,10 @@ class Packet(
                     path = input.names(),
                     signature = input.blob(MAX_SIGNATURE),
                 )
-                ANNOUNCE -> Body.Announce(input.blob(MAX_KEY), input.blob(MAX_SIGNATURE))
+                ANNOUNCE -> Body.Announce(
+                    card = Card.fromBytes(input.blob(MAX_KEY)) ?: throw MalformedException("card of a wrong size"),
+                    signature = input.blob(MAX_SIGNATURE),
+                )
                 else -> throw MalformedException("packet type $type")
             }
             return Packet(id, origin, originName, createdAt, body, ttl, ageMs, route)

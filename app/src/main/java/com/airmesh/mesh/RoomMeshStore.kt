@@ -6,11 +6,8 @@ import com.airmesh.data.PacketEntity
 import com.airmesh.data.SeenEntity
 import com.airmesh.data.SettledEntity
 import java.util.UUID
-import javax.inject.Inject
-import javax.inject.Singleton
 
-@Singleton
-class RoomMeshStore @Inject constructor(private val packets: PacketDao) : MeshStore {
+class RoomMeshStore(private val packets: PacketDao) : MeshStore {
 
     override suspend fun hold(held: MeshStore.Held) = packets.hold(
         PacketEntity(

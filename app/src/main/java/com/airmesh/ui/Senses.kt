@@ -16,7 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.airmesh.ui.hermes.Touch
+import com.airmesh.ui.kit.Touch
 import kotlin.math.abs
 
 /** How the phone is held, for the reflections on the gold. Rests in the middle while not [enabled]. */

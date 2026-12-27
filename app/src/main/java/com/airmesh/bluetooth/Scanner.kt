@@ -108,9 +108,8 @@ internal class Scanner(
         if (refused && attempts > 1) handler.postDelayed({ stop(scanner, callback, attempts - 1) }, STOP_RETRY_MS)
     }
 
-    private val filters = listOf(
-        ScanFilter.Builder().setServiceUuid(ParcelUuid(GattProfile.SERVICE)).build(),
-    )
+    private val filters = listOf(GattProfile.SERVICE, GattProfile.OLD_SERVICE)
+        .map { ScanFilter.Builder().setServiceUuid(ParcelUuid(it)).build() }
 
     private fun settings(mode: Int) = ScanSettings.Builder()
         .setScanMode(mode)

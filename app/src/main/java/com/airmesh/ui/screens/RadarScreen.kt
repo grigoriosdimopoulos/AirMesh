@@ -5,14 +5,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -20,67 +19,65 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.airmesh.R
 import com.airmesh.bluetooth.Obstacle
-import com.airmesh.ui.hermes.Coin
-import com.airmesh.ui.hermes.GoldButton
-import com.airmesh.ui.hermes.GoldField
-import com.airmesh.ui.hermes.Halo
-import com.airmesh.ui.hermes.Icons
-import com.airmesh.ui.hermes.Panel
-import com.airmesh.ui.hermes.Radar
-import com.airmesh.ui.hermes.RadarPeer
-import com.airmesh.ui.hermes.RadarPulse
+import com.airmesh.ui.kit.Coin
+import com.airmesh.ui.kit.GoldButton
+import com.airmesh.ui.kit.Halo
+import com.airmesh.ui.kit.Icons
+import com.airmesh.ui.kit.Panel
+import com.airmesh.ui.kit.QuietButton
+import com.airmesh.ui.kit.Radar
+import com.airmesh.ui.kit.RadarPeer
+import com.airmesh.ui.kit.RadarPulse
+import com.airmesh.ui.kit.glass
+import com.airmesh.ui.kit.yields
 import com.airmesh.ui.model.Neighbour
 import com.airmesh.ui.model.RadarState
 import com.airmesh.ui.theme.Palette
 import kotlinx.coroutines.flow.Flow
 
+class RadarActions(
+    val onOpen: (Neighbour) -> Unit = {},
+    /** To somebody whose public key the user has. */
+    val onWrite: () -> Unit = {},
+    val onOwnKey: () -> Unit = {},
+    val onFix: (Obstacle) -> Unit = {},
+)
+
 /** Everybody around, and the way to start a chat with them or with somebody who is not here yet. */
 @Composable
-fun RadarScreen(
-    state: RadarState,
-    pulses: Flow<RadarPulse>,
-    beats: Flow<Unit>,
-    padding: PaddingValues,
-    onOpen: (Neighbour) -> Unit,
-    onOpenName: (String) -> Unit,
-    onFix: (Obstacle) -> Unit,
-) {
+fun RadarScreen(state: RadarState, pulses: Flow<RadarPulse>, beats: Flow<Unit>, padding: PaddingValues, actions: RadarActions) {
+    fun open(neighbour: Neighbour) {
+        if (!neighbour.outdated) actions.onOpen(neighbour)
+    }
     LazyColumn(
-        Modifier.fillMaxSize().statusBarsPadding().imePadding(),
+        Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = padding,
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item("title") { Title(state) }
-        item("obstacle") { ObstacleBanner(state.obstacle, onFix, Modifier.padding(horizontal = 16.dp)) }
+        item("obstacle") { ObstacleBanner(state.obstacle, actions.onFix, Modifier.padding(horizontal = 16.dp)) }
         item("radar") {
             Radar(
                 peers = remember(state.neighbours) { state.neighbours.map { it.toRadarPeer() } },
                 searching = state.searching,
                 pulses = pulses,
-                onPeer = { peer -> state.neighbours.firstOrNull { it.id == peer.id }?.let(onOpen) },
+                onPeer = { peer -> state.neighbours.firstOrNull { it.id == peer.id }?.let(::open) },
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp).widthIn(max = 460.dp).fillMaxWidth(),
             ) { LivingEmblem(beats, Modifier.fillMaxSize()) }
         }
@@ -93,8 +90,8 @@ fun RadarScreen(
                 textAlign = TextAlign.Center,
             )
         }
-        items(state.neighbours, key = { it.id }) { NeighbourRow(it, { onOpen(it) }, Modifier.animateItem()) }
-        item("name") { WriteToName(onOpenName, Modifier.animateItem().padding(16.dp)) }
+        items(state.neighbours, key = { it.id }) { NeighbourRow(it, { open(it) }, Modifier.animateItem()) }
+        item("key") { WriteWithKey(actions, Modifier.animateItem().padding(horizontal = 14.dp, vertical = 8.dp)) }
     }
 }
 
@@ -121,70 +118,69 @@ private fun Title(state: RadarState) {
 private fun Neighbour.toRadarPeer() = RadarPeer(
     id = id,
     name = name,
-    halo = if (connecting) Halo.NONE else haloOf(presence),
+    halo = if (isReachable) haloOf(presence) else Halo.NONE,
     distance = distance,
     via = viaId,
+    locked = !open && !outdated,
 )
 
 @Composable
 private fun NeighbourRow(neighbour: Neighbour, onClick: () -> Unit, modifier: Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val reachable = neighbour.isReachable
     Row(
         modifier
+            .padding(horizontal = 14.dp)
+            .widthIn(max = 560.dp)
+            .yields(interaction)
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .glass(RoundedCornerShape(24.dp))
+            .clickable(interaction, indication = null, enabled = !neighbour.outdated, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Coin(neighbour.name, size = 46.dp, halo = if (neighbour.connecting) Halo.NONE else haloOf(neighbour.presence))
+        Coin(
+            neighbour.name, Modifier.graphicsLayer { alpha = if (reachable) 1f else 0.6f },
+            size = 46.dp, halo = if (reachable) haloOf(neighbour.presence) else Halo.NONE,
+        )
         Column(Modifier.weight(1f)) {
             Text(
                 neighbour.name,
                 style = MaterialTheme.typography.titleLarge,
+                color = if (neighbour.outdated) Palette.Sand else Palette.Ivory,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                if (neighbour.connecting) stringResource(R.string.radar_connecting) else presenceText(neighbour.presence),
+                when {
+                    neighbour.outdated -> stringResource(R.string.radar_outdated)
+                    neighbour.connecting -> stringResource(R.string.radar_connecting)
+                    else -> presenceText(neighbour.presence)
+                },
                 style = MaterialTheme.typography.bodySmall,
-                color = Palette.Sand,
-                maxLines = 1,
+                color = if (neighbour.outdated) Palette.Terracotta else Palette.Sand,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Icon(Icons.Feather, null, Modifier.size(20.dp), tint = Palette.Gold)
+        when {
+            neighbour.outdated -> Icon(Icons.Alert, null, Modifier.size(20.dp), tint = Palette.Terracotta)
+            neighbour.open -> Icon(Icons.Feather, null, Modifier.size(20.dp), tint = Palette.Gold)
+            else -> Icon(Icons.Lock, stringResource(R.string.radar_locked), Modifier.size(19.dp), tint = Palette.Gold)
+        }
     }
 }
 
 @Composable
-private fun WriteToName(onOpenName: (String) -> Unit, modifier: Modifier) {
-    var name by rememberSaveable { mutableStateOf("") }
-    val focus = LocalFocusManager.current
-    fun open() {
-        if (name.isBlank()) return
-        focus.clearFocus()
-        onOpenName(name)
-        name = ""
-    }
-    Panel(modifier.widthIn(max = 520.dp).staysAboveKeyboard()) {
-        Text(stringResource(R.string.radar_by_name), style = MaterialTheme.typography.titleLarge)
-        Text(
-            stringResource(R.string.radar_by_name_text),
-            Modifier.padding(top = 4.dp, bottom = 14.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = Palette.Sand,
-        )
-        GoldField(
-            name,
-            { name = it.take(48) },
-            stringResource(R.string.radar_name_hint),
-            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Go),
-            actions = KeyboardActions { open() },
-        )
-        Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) {
-            GoldButton(stringResource(R.string.radar_open), ::open, Modifier.fillMaxWidth(), enabled = name.isNotBlank())
+private fun WriteWithKey(actions: RadarActions, modifier: Modifier) = Panel(modifier.widthIn(max = 560.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        IconCoin(Icons.Key)
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.radar_key), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.radar_key_text), style = MaterialTheme.typography.bodySmall, color = Palette.Sand)
         }
     }
+    GoldButton(stringResource(R.string.radar_key_button), actions.onWrite, Modifier.fillMaxWidth().padding(top = 16.dp))
+    QuietButton(stringResource(R.string.key_mine), actions.onOwnKey, Modifier.fillMaxWidth().padding(top = 10.dp), Icons.Share)
 }

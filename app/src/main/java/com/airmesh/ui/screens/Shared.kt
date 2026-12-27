@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -57,14 +58,16 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.airmesh.R
 import com.airmesh.bluetooth.Obstacle
-import com.airmesh.ui.hermes.Caduceus
-import com.airmesh.ui.hermes.CaduceusPose
-import com.airmesh.ui.hermes.Glide
-import com.airmesh.ui.hermes.GoldButton
-import com.airmesh.ui.hermes.Icons
-import com.airmesh.ui.hermes.QuietButton
-import com.airmesh.ui.hermes.goldFrame
-import com.airmesh.ui.hermes.rememberSeconds
+import com.airmesh.ui.SpeakingOn
+import com.airmesh.ui.kit.Caduceus
+import com.airmesh.ui.kit.CaduceusPose
+import com.airmesh.ui.kit.Glide
+import com.airmesh.ui.kit.GoldButton
+import com.airmesh.ui.kit.Icons
+import com.airmesh.ui.kit.QuietButton
+import com.airmesh.ui.kit.glass
+import com.airmesh.ui.kit.goldFrame
+import com.airmesh.ui.kit.rememberSeconds
 import com.airmesh.ui.theme.Palette
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -153,45 +156,58 @@ fun LivingEmblem(beats: Flow<Unit>, modifier: Modifier = Modifier) {
 
 /** Tells what keeps the mesh from working and offers to fix it. */
 @Composable
-fun ObstacleBanner(obstacle: Obstacle?, onFix: (Obstacle) -> Unit, modifier: Modifier = Modifier) {
-    // Keeps the text while the banner folds away.
-    var last by remember { mutableStateOf(obstacle) }
-    if (obstacle != null) last = obstacle
+fun ObstacleBanner(obstacle: Obstacle?, onFix: (Obstacle) -> Unit, modifier: Modifier = Modifier) =
+    Unfolding(obstacle, modifier) { shown ->
+        val texts = textsOf(shown)
+        val icon = when (shown) {
+            Obstacle.BLUETOOTH_OFF -> Icons.BluetoothOff
+            Obstacle.LOCATION_OFF -> Icons.LocationOff
+            else -> Icons.Alert
+        }
+        Banner(
+            icon, stringResource(texts.title), stringResource(texts.text), alarming = true,
+            button = texts.button?.let { stringResource(it) }, onClick = { onFix(shown) },
+        )
+    }
+
+/** Shows [content] as long as there is something to show, which it also remembers while it folds away. */
+@Composable
+fun <T : Any> Unfolding(value: T?, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
+    var last by remember { mutableStateOf(value) }
+    if (value != null) last = value
     AnimatedVisibility(
-        obstacle != null, modifier,
+        value != null, modifier,
         enter = expandVertically(spring(0.8f, 300f)) + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
+    ) { last?.let { content(it) } }
+}
+
+@Composable
+fun Banner(
+    icon: ImageVector, title: String, text: String, alarming: Boolean = false, button: String? = null, onClick: () -> Unit = {},
+) {
+    val shape = RoundedCornerShape(22.dp)
+    val tone = if (alarming) Palette.Terracotta else Palette.Gold
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .glass(shape)
+            .background(tone.copy(alpha = if (alarming) 0.14f else 0.07f))
+            .padding(start = 16.dp, top = 12.dp, end = 10.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val shown = last ?: return@AnimatedVisibility
-        val texts = textsOf(shown)
-        val shape = RoundedCornerShape(20.dp)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .clip(shape)
-                .background(Palette.Terracotta.copy(alpha = 0.14f))
-                .goldFrame(shape, 0.8f)
-                .padding(start = 16.dp, top = 12.dp, end = 10.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val icon = when (shown) {
-                Obstacle.BLUETOOTH_OFF -> Icons.BluetoothOff
-                Obstacle.LOCATION_OFF -> Icons.LocationOff
-                else -> Icons.Alert
-            }
-            // On small screens and with large letters the button gets a line of its own.
-            val roomy = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale > 340
-            val button = @Composable { if (texts.button != null) QuietButton(stringResource(texts.button), { onFix(shown) }) }
-            Icon(icon, null, Modifier.size(24.dp), tint = Palette.Terracotta)
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(texts.title), style = MaterialTheme.typography.titleSmall, color = Palette.Ivory)
-                Text(stringResource(texts.text), style = MaterialTheme.typography.bodySmall, color = Palette.Sand)
-                if (!roomy) Box(Modifier.padding(top = 8.dp)) { button() }
-            }
-            if (roomy) button()
+        // On small screens and with large letters the button gets a line of its own.
+        val roomy = LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale > 340
+        val action = @Composable { if (button != null) QuietButton(button, onClick) }
+        Icon(icon, null, Modifier.size(24.dp), tint = tone)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Palette.Ivory)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = Palette.Sand)
+            if (!roomy) Box(Modifier.padding(top = 8.dp)) { action() }
         }
+        if (roomy) action()
     }
 }
 
@@ -203,21 +219,35 @@ fun GoldDialog(
 ) {
     // Left to itself, Android tries out several widths whenever something in the dialog changes.
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        val shape = RoundedCornerShape(28.dp)
-        val width = (LocalConfiguration.current.screenWidthDp.dp - 56.dp).coerceAtMost(400.dp)
-        Column(
-            Modifier.width(width).clip(shape).background(Palette.Onyx).goldFrame(shape).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, color = Palette.Ivory)
-            content()
-            Row(
-                Modifier.fillMaxWidth().padding(top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+        SpeakingOn {
+            val shape = RoundedCornerShape(30.dp)
+            val width = (LocalConfiguration.current.screenWidthDp.dp - 56.dp).coerceAtMost(400.dp)
+            val shown = remember { Animatable(0f) }
+            LaunchedEffect(Unit) { shown.animateTo(1f, spring(0.62f, 380f)) }
+            Column(
+                Modifier
+                    .width(width)
+                    .graphicsLayer {
+                        alpha = (shown.value * 1.6f).coerceIn(0f, 1f)
+                        scaleX = 0.86f + 0.14f * shown.value
+                        scaleY = scaleX
+                    }
+                    .clip(shape)
+                    .background(Palette.Onyx)
+                    .goldFrame(shape, 1.3f)
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                QuietButton(stringResource(R.string.cancel), onDismiss)
-                GoldButton(confirm, onConfirm, enabled = enabled)
+                Text(title, style = MaterialTheme.typography.headlineSmall, color = Palette.Ivory)
+                content()
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                ) {
+                    QuietButton(stringResource(R.string.cancel), onDismiss)
+                    GoldButton(confirm, onConfirm, enabled = enabled)
+                }
             }
         }
     }

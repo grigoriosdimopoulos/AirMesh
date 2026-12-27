@@ -14,8 +14,9 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.airmesh.bluetooth.MeshRadio
 import com.airmesh.bluetooth.RadioEnvironment
-import com.airmesh.data.SettingsStore
-import com.airmesh.mesh.Messenger
+import com.airmesh.language.Speech
+import com.airmesh.mesh.Login
+import com.airmesh.mesh.Sessions
 import com.airmesh.notification.StatusNotice
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -23,26 +24,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Keeps the radio running while the app is not on screen. */
+/** Keeps the radio running while the app is not on screen, for as long as somebody is logged in. */
 @AndroidEntryPoint
 class MeshService : Service() {
 
     @Inject lateinit var radio: MeshRadio
-    @Inject lateinit var messenger: Messenger
-    @Inject lateinit var settings: SettingsStore
+    @Inject lateinit var sessions: Sessions
     @Inject lateinit var environment: RadioEnvironment
     @Inject lateinit var notice: StatusNotice
+    @Inject lateinit var speech: Speech
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var work: Job? = null
+    private var lastStart = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -51,6 +53,7 @@ class MeshService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        lastStart = startId
         // Permissions may have been granted since the last time.
         environment.refresh()
         if (work == null) work = scope.launch { run() }
@@ -62,15 +65,23 @@ class MeshService : Service() {
         super.onDestroy()
     }
 
-    private suspend fun run() {
-        val name = settings.settings.map { it.name }.filterNotNull().stateIn(scope)
-        val node = settings.identity().node
-        scope.launch {
-            combine(messenger.peers, environment.obstacle) { peers, obstacle -> peers.size to obstacle }
-                .distinctUntilChanged()
-                .collect { (peers, obstacle) -> notice.update(peers, obstacle) }
+    private suspend fun run() = sessions.login.collectLatest { login ->
+        when (login) {
+            Login.Unknown -> Unit
+            Login.Nobody -> {
+                getSystemService(AlarmManager::class.java).cancel(revival(this))
+                // Goes on when somebody has just logged in and started it again.
+                stopSelf(lastStart)
+            }
+            is Login.Session -> coroutineScope {
+                launch {
+                    combine(login.messenger.peers.map { it.size }, environment.obstacle, speech.chosen, ::Triple)
+                        .distinctUntilChanged()
+                        .collect { (peers, obstacle) -> notice.update(peers, obstacle) }
+                }
+                radio.run(login.identity.node, login.account.name, login.messenger.links, login.messenger.peers)
+            }
         }
-        radio.run(node, name, messenger.links, messenger.peers)
     }
 
     private fun enterForeground(): Boolean = try {
@@ -81,7 +92,7 @@ class MeshService : Service() {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
             else -> ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
         }
-        val notification = notice.build(messenger.peers.value.size, environment.obstacle.value)
+        val notification = notice.build(sessions.current?.messenger?.peers?.value?.size ?: 0, environment.obstacle.value)
         ServiceCompat.startForeground(this, StatusNotice.ID, notification, type)
         true
     } catch (e: IllegalStateException) {
@@ -109,17 +120,18 @@ class MeshService : Service() {
         }
 
         /** Some manufacturers end services after a while, whatever Android promises. */
-        private fun reviveRegularly(context: Context) {
-            val intent = Intent(context, StartReceiver::class.java).setAction(StartReceiver.ACTION_REVIVE)
-            val pending = PendingIntent.getBroadcast(
-                context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            context.getSystemService(AlarmManager::class.java).setInexactRepeating(
-                AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                SystemClock.elapsedRealtime() + REVIVE_EVERY_MS,
-                REVIVE_EVERY_MS,
-                pending,
-            )
-        }
+        private fun reviveRegularly(context: Context) = context.getSystemService(AlarmManager::class.java).setInexactRepeating(
+            AlarmManager.ELAPSED_REALTIME_WAKEUP,
+            SystemClock.elapsedRealtime() + REVIVE_EVERY_MS,
+            REVIVE_EVERY_MS,
+            revival(context),
+        )
+
+        private fun revival(context: Context): PendingIntent = PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, StartReceiver::class.java).setAction(StartReceiver.ACTION_REVIVE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 }

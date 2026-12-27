@@ -1,6 +1,7 @@
 package com.airmesh.ui.screens
 
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,18 +54,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.airmesh.R
-import com.airmesh.ui.hermes.Coin
-import com.airmesh.ui.hermes.Icons
-import com.airmesh.ui.hermes.Metal
-import com.airmesh.ui.hermes.QuietButton
-import com.airmesh.ui.hermes.TURN
-import com.airmesh.ui.hermes.drawWing
-import com.airmesh.ui.hermes.easeInOut
-import com.airmesh.ui.hermes.goldFrame
-import com.airmesh.ui.hermes.goldTone
-import com.airmesh.ui.hermes.mix
-import com.airmesh.ui.hermes.rememberSeconds
-import com.airmesh.ui.hermes.stretch
+import com.airmesh.ui.SpeakingOn
+import com.airmesh.ui.kit.Coin
+import com.airmesh.ui.kit.GoldButton
+import com.airmesh.ui.kit.Icons
+import com.airmesh.ui.kit.KeyCard
+import com.airmesh.ui.kit.Metal
+import com.airmesh.ui.kit.Panel
+import com.airmesh.ui.kit.QuietButton
+import com.airmesh.ui.kit.TURN
+import com.airmesh.ui.kit.drawWing
+import com.airmesh.ui.kit.easeInOut
+import com.airmesh.ui.kit.goldTone
+import com.airmesh.ui.kit.mix
+import com.airmesh.ui.kit.rememberSeconds
+import com.airmesh.ui.kit.stretch
 import com.airmesh.ui.model.Bubble
 import com.airmesh.ui.model.ConversationState
 import com.airmesh.ui.theme.Palette
@@ -73,7 +78,7 @@ import kotlin.math.sin
 /** A panel that slides in from below. [content] gets a function that closes it with its animation. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HermesSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit) {
+fun GoldSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     ModalBottomSheet(
@@ -88,17 +93,20 @@ private fun HermesSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.
         },
     ) {
         DarkBars()
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(start = 22.dp, end = 22.dp, bottom = 24.dp),
-        ) {
-            content { then ->
-                scope.launch { sheet.hide() }.invokeOnCompletion {
-                    onDismiss()
-                    then()
+        SpeakingOn {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(start = 22.dp, end = 22.dp, bottom = 24.dp),
+            ) {
+                content { then ->
+                    scope.launch { sheet.hide() }.invokeOnCompletion {
+                        onDismiss()
+                        then()
+                    }
                 }
             }
         }
@@ -128,7 +136,7 @@ fun JourneySheet(bubble: Bubble, name: String, onDelete: () -> Unit, onDismiss: 
     val you = stringResource(R.string.you)
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
-    HermesSheet(onDismiss) { close ->
+    GoldSheet(onDismiss) { close ->
         Text(stringResource(R.string.journey_title), style = MaterialTheme.typography.headlineSmall)
         Route(
             stops = if (bubble.outgoing) listOf(you) + bubble.path + name else listOf(name) + bubble.path + you,
@@ -144,14 +152,7 @@ fun JourneySheet(bubble: Bubble, name: String, onDelete: () -> Unit, onDismiss: 
         }
         bubble.deliveredAt?.let { Fact(Icons.Check, stringResource(R.string.journey_delivered), fullTime(it)) }
         if (bubble.outgoing) bubble.readAt?.let { Fact(Icons.Eye, stringResource(R.string.journey_read), fullTime(it)) }
-        Fact(
-            if (bubble.sealed) Icons.Lock else Icons.LockOpen,
-            when {
-                bubble.sealed -> stringResource(R.string.journey_sealed)
-                bubble.outgoing -> stringResource(R.string.journey_open, name)
-                else -> stringResource(R.string.journey_open_in)
-            },
-        )
+        Fact(Icons.Lock, stringResource(R.string.journey_sealed))
         Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             QuietButton(
                 stringResource(if (copied) R.string.copied else R.string.copy),
@@ -246,14 +247,13 @@ private fun DrawScope.drawRoute(y: Float, first: Float, stride: Float, stops: In
     drawWing(head, 19.dp.toPx(), 1f, time * 22f, 1.7f, mirrored = true, alpha = fade)
 }
 
-/** Who this is, how to reach them and whether nobody listens in. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Who this is, how to reach them and which public key they have. */
 @Composable
-fun ChatInfoSheet(state: ConversationState, onDeleteChat: () -> Unit, onDismiss: () -> Unit) {
+fun ChatInfoSheet(state: ConversationState, onUnlock: () -> Unit, onConfirm: () -> Unit, onDeleteChat: () -> Unit, onDismiss: () -> Unit) {
     var asking by remember { mutableStateOf(false) }
-    HermesSheet(onDismiss) { close ->
+    GoldSheet(onDismiss) { close ->
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Coin(state.name, size = 112.dp, halo = haloOf(state.presence))
+            Coin(state.name, size = 104.dp, halo = haloOf(state.presence))
             Text(
                 state.name,
                 Modifier.padding(top = 12.dp),
@@ -261,41 +261,26 @@ fun ChatInfoSheet(state: ConversationState, onDeleteChat: () -> Unit, onDismiss:
                 textAlign = TextAlign.Center,
             )
             Text(presenceText(state.presence), style = MaterialTheme.typography.bodyMedium, color = Palette.Sand)
-        }
-        Column(
-            Modifier
-                .padding(vertical = 22.dp)
-                .fillMaxWidth()
-                .background(Palette.Onyx, RoundedCornerShape(22.dp))
-                .goldFrame(RoundedCornerShape(22.dp))
-                .padding(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(if (state.seal != null) Icons.Shield else Icons.LockOpen, null, Modifier.size(20.dp), tint = Palette.Gold)
-                Text(stringResource(R.string.seal_title), style = MaterialTheme.typography.titleMedium)
-            }
-            if (state.seal != null) {
-                // Two lines of three groups are easy to read to each other.
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    maxItemsInEachRow = 3,
-                ) {
-                    for (group in state.seal.split(' ')) {
-                        Text(group, style = MaterialTheme.typography.headlineSmall, color = Palette.GoldLight)
+            if (state.key != null) {
+                KeyCard(
+                    state.name, state.key, stringResource(R.string.key_label), stringResource(R.string.key_back_other),
+                    Modifier.padding(top = 20.dp, bottom = 16.dp),
+                )
+                KeyOrigin(state, onConfirm)
+            } else {
+                Panel(Modifier.padding(vertical = 22.dp)) {
+                    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                        Icon(Icons.Lock, null, Modifier.size(24.dp), tint = Palette.Gold)
+                        Text(
+                            stringResource(R.string.chat_locked_text),
+                            style = MaterialTheme.typography.bodyMedium, color = Palette.Sand, textAlign = TextAlign.Center,
+                        )
+                        GoldButton(stringResource(R.string.chat_locked_button), { close(onUnlock) }, icon = Icons.Key)
                     }
                 }
             }
-            Text(
-                if (state.seal != null) stringResource(R.string.seal_text, state.name) else stringResource(R.string.seal_unknown),
-                style = MaterialTheme.typography.bodySmall,
-                color = Palette.Sand,
-                textAlign = TextAlign.Center,
-            )
         }
-        QuietButton(stringResource(R.string.chat_delete), { asking = true }, Modifier.fillMaxWidth(), Icons.Trash)
+        QuietButton(stringResource(R.string.chat_delete), { asking = true }, Modifier.fillMaxWidth().padding(top = 18.dp), Icons.Trash)
         if (asking) {
             ConfirmDialog(
                 title = stringResource(R.string.chat_delete_question, state.name),
@@ -305,5 +290,23 @@ fun ChatInfoSheet(state: ConversationState, onDeleteChat: () -> Unit, onDismiss:
                 onDismiss = { asking = false },
             )
         }
+    }
+}
+
+/** Whether the user has this key from its owner. If not, somebody else could have written under that name. */
+@Composable
+private fun KeyOrigin(state: ConversationState, onConfirm: () -> Unit) = AnimatedContent(state.confirmed, label = "origin") { confirmed ->
+    Column(
+        Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(if (confirmed) Icons.Shield else Icons.Info, null, Modifier.size(20.dp), tint = Palette.Gold)
+            Text(
+                stringResource(if (confirmed) R.string.key_confirmed else R.string.key_unconfirmed),
+                Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.bodySmall, color = Palette.Sand,
+            )
+        }
+        if (!confirmed) QuietButton(stringResource(R.string.key_confirm), onConfirm, icon = Icons.Check)
     }
 }

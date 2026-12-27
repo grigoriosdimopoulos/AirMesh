@@ -5,6 +5,9 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.TypeConverter
+import com.airmesh.mesh.Address
+import com.airmesh.mesh.Card
 
 /** A phone this one has heard of, directly or through others. */
 @Entity(tableName = "phones", indices = [Index("nameKey")])
@@ -13,7 +16,7 @@ class PhoneEntity(
     val name: String,
     /** Name without case and accents, for looking people up. */
     val nameKey: String,
-    @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val publicKey: ByteArray,
+    val card: Card,
     val firstHeard: Long,
     val lastHeard: Long,
     /** Messages written to it. */
@@ -25,15 +28,25 @@ class PhoneEntity(
 )
 
 /**
- * A conversation. [node] stays null until a phone with that name has been heard, which is
- * how one can write to somebody who is not around yet.
+ * A conversation with the owner of a public key.
+ *
+ * The [address] and the [node] stay null until that phone has been heard, which is how one can write to
+ * somebody who is not around yet. Chats from the time before public keys do not even have a [code].
  */
-@Entity(tableName = "chats", indices = [Index("nameKey"), Index("node", unique = true)])
+@Entity(
+    tableName = "chats",
+    indices = [Index("nameKey"), Index("code", unique = true), Index("node", unique = true)],
+)
 data class ChatEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val nameKey: String,
-    val node: String?,
+    /** The value of a [com.airmesh.mesh.PublicCode]. */
+    val code: Long? = null,
+    val address: Address? = null,
+    val node: String? = null,
+    /** The user has the key from its owner. Otherwise it came with the first message. */
+    val confirmed: Boolean = false,
     val createdAt: Long,
     val draft: String = "",
 )
@@ -68,9 +81,6 @@ data class MessageEntity(
     val at: Long,
     /** A [MessageState] code. Incoming messages are always delivered, [readAt] tells the rest. */
     val state: Int,
-    val sealed: Boolean,
-    /** The phone an outgoing message was encrypted for. */
-    val toNode: String? = null,
     /** Names of the phones that carried it, one per line. */
     val path: String = "",
     val deliveredAt: Long? = null,
@@ -112,3 +122,18 @@ data class DayEntity(
     val received: Int = 0,
     val carried: Int = 0,
 )
+
+/** Keys are stored the way they travel. */
+class KeyConverters {
+    @TypeConverter
+    fun fromAddress(address: Address?): ByteArray? = address?.toBytes()
+
+    @TypeConverter
+    fun toAddress(bytes: ByteArray?): Address? = bytes?.let(Address::fromBytes)
+
+    @TypeConverter
+    fun fromCard(card: Card): ByteArray = card.toBytes()
+
+    @TypeConverter
+    fun toCard(bytes: ByteArray): Card = requireNotNull(Card.fromBytes(bytes)) { "card of ${bytes.size} bytes" }
+}

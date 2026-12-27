@@ -5,13 +5,16 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
+import com.airmesh.mesh.Card
 import kotlinx.coroutines.flow.Flow
 
 /** One line of the chat list. */
 data class ChatSummary(
     val id: Long,
     val name: String,
+    val code: Long?,
     val node: String?,
     val draft: String,
     val lastText: String?,
@@ -34,7 +37,7 @@ data class PhoneStats(
 interface ChatDao {
     @Query(
         """
-        SELECT c.id, c.name, c.node, c.draft,
+        SELECT c.id, c.name, c.code, c.node, c.draft,
             m.text AS lastText,
             COALESCE(CASE WHEN m.outgoing THEN m.at ELSE m.deliveredAt END, c.createdAt) AS lastAt,
             COALESCE(m.outgoing, 0) AS lastOutgoing,
@@ -57,14 +60,22 @@ interface ChatDao {
     @Query("SELECT * FROM chats WHERE node = :node")
     suspend fun byNode(node: String): ChatEntity?
 
-    @Query("SELECT * FROM chats WHERE nameKey = :nameKey ORDER BY node IS NULL, id DESC")
-    suspend fun byName(nameKey: String): List<ChatEntity>
+    @Query("SELECT * FROM chats WHERE code = :code")
+    suspend fun byCode(code: Long): ChatEntity?
+
+    /** Chats with people whose key is known, but who have not been heard yet. */
+    @Query("SELECT * FROM chats WHERE code IS NOT NULL AND address IS NULL")
+    suspend fun waiting(): List<ChatEntity>
+
+    /** The latest chat with somebody of that name from the time before public keys. */
+    @Query("SELECT * FROM chats WHERE code IS NULL AND nameKey = :nameKey ORDER BY id DESC LIMIT 1")
+    suspend fun withoutKey(nameKey: String): ChatEntity?
 
     @Insert
     suspend fun insert(chat: ChatEntity): Long
 
-    @Query("UPDATE chats SET node = :node, name = :name, nameKey = :nameKey WHERE id = :id")
-    suspend fun bind(id: Long, node: String, name: String, nameKey: String)
+    @Update
+    suspend fun update(chat: ChatEntity)
 
     @Query("UPDATE chats SET draft = :draft WHERE id = :id")
     suspend fun setDraft(id: Long, draft: String)
@@ -90,9 +101,6 @@ interface MessageDao {
 
     @Query("SELECT * FROM messages WHERE outgoing = 1 AND state < 2 AND chatId = :chatId ORDER BY at")
     suspend fun undelivered(chatId: Long): List<MessageEntity>
-
-    @Query("UPDATE messages SET toNode = :toNode, sealed = :sealed WHERE id = :id")
-    suspend fun setRecipient(id: String, toNode: String?, sealed: Boolean)
 
     @Query("UPDATE messages SET state = MAX(state, 1) WHERE id = :id AND outgoing = 1")
     suspend fun markTravelling(id: String)
@@ -140,8 +148,8 @@ interface PhoneDao {
     @Query("SELECT * FROM phones WHERE node = :node")
     fun watch(node: String): Flow<PhoneEntity?>
 
-    @Query("SELECT * FROM phones WHERE nameKey = :nameKey ORDER BY lastHeard DESC LIMIT 1")
-    suspend fun byName(nameKey: String): PhoneEntity?
+    @Query("SELECT * FROM phones ORDER BY lastHeard DESC")
+    suspend fun all(): List<PhoneEntity>
 
     @Query("SELECT node, name, lastHeard, sent, received, carried FROM phones ORDER BY lastHeard DESC")
     fun stats(): Flow<List<PhoneStats>>
@@ -151,6 +159,9 @@ interface PhoneDao {
 
     @Query("UPDATE phones SET name = :name, nameKey = :nameKey, lastHeard = MAX(lastHeard, :heardAt) WHERE node = :node")
     suspend fun update(node: String, name: String, nameKey: String, heardAt: Long)
+
+    @Query("UPDATE phones SET lastHeard = MAX(lastHeard, :heardAt) WHERE node = :node")
+    suspend fun touch(node: String, heardAt: Long)
 
     @Query("UPDATE phones SET sent = sent + 1 WHERE node = :node")
     suspend fun countSent(node: String)
@@ -162,8 +173,8 @@ interface PhoneDao {
     suspend fun countCarried(node: String)
 
     @Transaction
-    suspend fun heard(node: String, name: String, nameKey: String, publicKey: ByteArray, at: Long) {
-        insert(PhoneEntity(node, name, nameKey, publicKey, firstHeard = at, lastHeard = at))
+    suspend fun heard(node: String, name: String, nameKey: String, card: Card, at: Long) {
+        insert(PhoneEntity(node, name, nameKey, card, firstHeard = at, lastHeard = at))
         update(node, name, nameKey, at)
     }
 }

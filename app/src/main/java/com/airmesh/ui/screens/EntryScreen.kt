@@ -1,0 +1,587 @@
+package com.airmesh.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.airmesh.R
+import com.airmesh.data.Accounts
+import com.airmesh.language.Language
+import com.airmesh.mesh.Password
+import com.airmesh.mesh.Strength
+import com.airmesh.ui.kit.Chip
+import com.airmesh.ui.kit.Coin
+import com.airmesh.ui.kit.Forge
+import com.airmesh.ui.kit.Glide
+import com.airmesh.ui.kit.GoldButton
+import com.airmesh.ui.kit.GoldField
+import com.airmesh.ui.kit.Icons
+import com.airmesh.ui.kit.KEY_GROUPS
+import com.airmesh.ui.kit.KeyCard
+import com.airmesh.ui.kit.Landing
+import com.airmesh.ui.kit.LaurelMeter
+import com.airmesh.ui.kit.LocalCalm
+import com.airmesh.ui.kit.LocalTouch
+import com.airmesh.ui.kit.MeanderLine
+import com.airmesh.ui.kit.Metal
+import com.airmesh.ui.kit.QuietButton
+import com.airmesh.ui.kit.RoundButton
+import com.airmesh.ui.kit.SecretField
+import com.airmesh.ui.kit.SkyFollows
+import com.airmesh.ui.kit.WordMark
+import com.airmesh.ui.kit.drawBurst
+import com.airmesh.ui.kit.gilded
+import com.airmesh.ui.kit.initialOf
+import com.airmesh.ui.kit.sparks
+import com.airmesh.ui.kit.yields
+import com.airmesh.ui.model.Forging
+import com.airmesh.ui.model.OwnCard
+import com.airmesh.ui.model.Refusal
+import com.airmesh.ui.theme.AncientBody
+import com.airmesh.ui.theme.Palette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emptyFlow
+import kotlin.math.sin
+
+/** Names on the air are short. Room for a few more characters than needed, so that emoji work too. */
+fun limitName(text: String): String = text.take(24).replace('\n', ' ')
+
+class EntryState(
+    val accounts: Accounts = Accounts(),
+    val language: Language = Language.ENGLISH,
+    val password: String = "",
+    val repeated: String = "",
+    val forging: Forging = Forging.Idle,
+    /** False when Android has allowed everything already. */
+    val needsPermissions: Boolean = false,
+    val needsLocation: Boolean = false,
+    /** Android does not even ask any more. */
+    val denied: Boolean = false,
+)
+
+class EntryActions(
+    val onLanguage: (Language) -> Unit = {},
+    val onPassword: (String) -> Unit = {},
+    val onRepeated: (String) -> Unit = {},
+    val onCreate: (name: String) -> Unit = {},
+    val onLogIn: (name: String) -> Unit = {},
+    /** The key is the right one. Lets the user in. */
+    val onAccept: () -> Unit = {},
+    /** Forgets the result of the last try. */
+    val onReset: () -> Unit = {},
+    val onAllow: () -> Unit = {},
+    val onOpenSettings: () -> Unit = {},
+)
+
+enum class EntryStep { START, NEW, KNOWN, WINGS, FORGE }
+
+/**
+ * The way into the app: a new account or one that exists already, then the permissions, and then the
+ * password becomes the private key while everybody can watch.
+ */
+@Composable
+fun EntryScreen(landing: Landing, arrival: Arrival, state: EntryState, actions: EntryActions, first: EntryStep = EntryStep.START) {
+    var step by rememberSaveable { mutableStateOf(first) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var isNew by rememberSaveable { mutableStateOf(first == EntryStep.NEW) }
+    val form = if (isNew) EntryStep.NEW else EntryStep.KNOWN
+
+    fun back() {
+        actions.onReset()
+        if (step == EntryStep.NEW || step == EntryStep.KNOWN) {
+            actions.onPassword("")
+            actions.onRepeated("")
+            step = EntryStep.START
+        } else {
+            step = form
+        }
+    }
+    fun begin(new: Boolean, withName: String = "") {
+        isNew = new
+        name = withName
+        step = if (new) EntryStep.NEW else EntryStep.KNOWN
+    }
+    LaunchedEffect(step, state.forging) {
+        // Something was not right with the name or the password, or Android ended the app and only the name is left.
+        if (step == EntryStep.FORGE && state.forging is Forging.Refused) step = form
+        if ((step == EntryStep.WINGS || step == EntryStep.FORGE) && state.forging == Forging.Idle && state.password.isEmpty()) step = form
+    }
+    BackHandler(step != EntryStep.START) { back() }
+    val way by animateFloatAsState(step.ordinal * 0.6f, tween(900, easing = Glide), label = "way")
+    SkyFollows { way }
+
+    AnimatedContent(
+        step,
+        Modifier.fillMaxSize(),
+        transitionSpec = {
+            val way = if (targetState > initialState) 1 else -1
+            (slideInHorizontally(tween(560, easing = Glide)) { way * it / 2 } + fadeIn(tween(340, 90))) togetherWith
+                (slideOutHorizontally(tween(460, easing = Glide)) { -way * it / 2 } + fadeOut(tween(200))) using SizeTransform(clip = false)
+        },
+        label = "step",
+    ) { shown ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .imePadding()
+                // Inside of it, because coins fly out over the edge of the screen.
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (shown != EntryStep.START) TopLine(shown, ::back)
+            when (shown) {
+                EntryStep.START -> Start(landing, arrival, state, actions, ::begin)
+                EntryStep.NEW -> NewForm(name, { name = limitName(it) }, state, actions) { step = EntryStep.WINGS }
+                EntryStep.KNOWN -> KnownForm(name, { name = limitName(it) }, state, actions) { step = EntryStep.WINGS }
+                EntryStep.WINGS -> WingsStep(name, state, actions) { step = EntryStep.FORGE }
+                EntryStep.FORGE -> ForgeStep(name, isNew, state, actions, ::back)
+            }
+        }
+    }
+}
+
+/** The name of the app in small, and the way back. */
+@Composable
+private fun TopLine(step: EntryStep, onBack: () -> Unit) = Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
+    if (step != EntryStep.FORGE) {
+        RoundButton(Icons.Back, stringResource(R.string.back), onBack, Modifier.align(Alignment.CenterStart))
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LivingEmblem(remember { emptyFlow() }, Modifier.changesStage("emblem").size(38.dp))
+        WordMark(Modifier.changesStage("name"), textHeight = 17.dp)
+    }
+}
+
+// The first page ----------------------------------------------------------------------------------
+
+@Composable
+private fun Start(
+    landing: Landing, arrival: Arrival, state: EntryState, actions: EntryActions, onBegin: (new: Boolean, name: String) -> Unit,
+) {
+    val old = state.accounts.nameWithoutPassword
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        val shown = Modifier.graphicsLayer { alpha = if (arrival == Arrival.LANDED) 1f else 0f }
+        Spacer(Modifier.height(18.dp))
+        LivingEmblem(
+            remember { emptyFlow() }, with(landing) { shown.emblemPlace() }.changesStage("emblem").size(148.dp),
+        )
+        WordMark(with(landing) { shown.namePlace() }.changesStage("name"), textHeight = 34.dp)
+        MeanderLine(Modifier.padding(horizontal = 40.dp, vertical = 16.dp))
+        Entering(0, arrival) {
+            Text(
+                stringResource(R.string.intro_tagline),
+                style = MaterialTheme.typography.bodyLarge, color = Palette.Sand, textAlign = TextAlign.Center,
+            )
+        }
+        Entering(1, arrival) { LanguageChips(state.language, actions.onLanguage, Modifier.padding(top = 20.dp)) }
+        if (old != null) {
+            Entering(2, arrival) { Upgrade(old) }
+            Entering(3, arrival) {
+                GoldButton(stringResource(R.string.entry_upgrade_button), { onBegin(true, old) }, Modifier.widthIn(max = 420.dp).fillMaxWidth())
+            }
+            return@Column
+        }
+        if (state.accounts.known.isNotEmpty()) {
+            Entering(2, arrival) { Residents(state.accounts.known.map { it.name }) { onBegin(false, it) } }
+        }
+        Spacer(Modifier.height(28.dp))
+        Entering(3, arrival) {
+            GoldButton(
+                stringResource(R.string.entry_new), { onBegin(true, "") }, Modifier.widthIn(max = 420.dp).fillMaxWidth(), icon = Icons.Sparkles,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Entering(4, arrival) {
+            QuietButton(
+                stringResource(R.string.entry_known), { onBegin(false, "") },
+                Modifier.widthIn(max = 420.dp).fillMaxWidth().height(54.dp), Icons.Key,
+            )
+        }
+    }
+}
+
+/** Lets the parts of a page come up one after the other. */
+@Composable
+private fun Entering(index: Int, arrival: Arrival = Arrival.LANDED, content: @Composable () -> Unit) {
+    val entrance = rememberEntrance(index, arrival, seenBefore = LocalCalm.current)
+    Box(
+        Modifier.fillMaxWidth().graphicsLayer {
+            alpha = entrance.value
+            translationY = (1 - entrance.value) * 34.dp.toPx()
+        },
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+fun LanguageChips(chosen: Language, onChoose: (Language) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        for (language in Language.entries) {
+            // Every language in its own words, so that everybody finds theirs.
+            val style = MaterialTheme.typography.labelLarge
+            Chip(
+                language.ownName, language == chosen, { onChoose(language) },
+                style = if (language == Language.ANCIENT) style.copy(fontFamily = AncientBody) else style,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Upgrade(name: String) = Column(
+    Modifier.padding(top = 24.dp, bottom = 22.dp).widthIn(max = 460.dp),
+    Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+) {
+    Coin(name, size = 84.dp, metal = Metal.GOLD)
+    Text(stringResource(R.string.entry_upgrade_title, name), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+    Text(
+        stringResource(R.string.entry_upgrade_text),
+        style = MaterialTheme.typography.bodyMedium, color = Palette.Sand, textAlign = TextAlign.Center,
+    )
+}
+
+/** Those who have been here before only need their password. */
+@Composable
+private fun Residents(names: List<String>, onChoose: (String) -> Unit) = Column(
+    Modifier.padding(top = 26.dp), horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    Text(stringResource(R.string.entry_residents), style = MaterialTheme.typography.titleMedium, color = Palette.Sand)
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 12.dp), Arrangement.spacedBy(6.dp)) {
+        for (name in names) {
+            val interaction = remember { MutableInteractionSource() }
+            Column(
+                Modifier
+                    .width(92.dp)
+                    .yields(interaction, 0.08f)
+                    .clickable(interaction, indication = null, role = Role.Button) { onChoose(name) }
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Coin(name, size = 66.dp, metal = Metal.GOLD)
+                Text(
+                    name, Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+// Name and password -------------------------------------------------------------------------------
+
+@Composable
+private fun NewForm(name: String, onName: (String) -> Unit, state: EntryState, actions: EntryActions, onDone: () -> Unit) {
+    val focus = LocalFocusManager.current
+    val strength = remember(state.password, name) { Password.strength(state.password, name) }
+    val same = state.password.trim() == state.repeated.trim()
+    val refusal = (state.forging as? Forging.Refused)?.reason
+    val ready = name.isNotBlank() && strength.isEnough && same && refusal == null
+    fun done() {
+        if (!ready) return
+        focus.clearFocus()
+        onDone()
+    }
+    fun edit(change: () -> Unit) {
+        // The answer to the last try does not fit any more.
+        if (refusal != null) actions.onReset()
+        change()
+    }
+    Form(name, stringResource(R.string.entry_new_title), stringResource(R.string.entry_new_text)) {
+        GoldField(
+            name, { edit { onName(it) } }, stringResource(R.string.intro_name_hint),
+            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+            actions = KeyboardActions { focus.moveFocus(FocusDirection.Down) },
+            red = refusal != null,
+        )
+        Complaint(refusal?.let { textOf(it, name) })
+        SecretField(
+            state.password, { edit { actions.onPassword(it) } }, stringResource(R.string.entry_password_hint),
+            stringResource(R.string.password_show), stringResource(R.string.password_hide),
+            actions = KeyboardActions { focus.moveFocus(FocusDirection.Down) },
+        )
+        AnimatedVisibility(state.password.isNotEmpty(), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            StrengthLine(strength)
+        }
+        SecretField(
+            state.repeated, { edit { actions.onRepeated(it) } }, stringResource(R.string.entry_repeat_hint),
+            stringResource(R.string.password_show), stringResource(R.string.password_hide),
+            // While it is being typed it cannot be the same yet.
+            red = !same && !state.password.trim().startsWith(state.repeated.trim()),
+            action = ImeAction.Done, actions = KeyboardActions { done() },
+        )
+        Complaint(stringResource(R.string.entry_repeat_differs).takeIf { !same && !state.password.trim().startsWith(state.repeated.trim()) })
+        GoldButton(stringResource(R.string.entry_new_button), ::done, Modifier.fillMaxWidth(), enabled = ready, icon = Icons.Key)
+        Text(
+            stringResource(R.string.entry_new_note),
+            Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.bodySmall, color = Palette.Dust, textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun KnownForm(name: String, onName: (String) -> Unit, state: EntryState, actions: EntryActions, onDone: () -> Unit) {
+    val focus = LocalFocusManager.current
+    val refusal = (state.forging as? Forging.Refused)?.reason
+    val ready = name.isNotBlank() && state.password.isNotBlank() && refusal == null
+    fun done() {
+        if (!ready) return
+        focus.clearFocus()
+        onDone()
+    }
+    Form(name, stringResource(R.string.entry_known_title), stringResource(R.string.entry_known_text)) {
+        GoldField(
+            name,
+            {
+                if (refusal != null) actions.onReset()
+                onName(it)
+            },
+            stringResource(R.string.intro_name_hint),
+            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+            actions = KeyboardActions { focus.moveFocus(FocusDirection.Down) },
+        )
+        SecretField(
+            state.password,
+            {
+                if (refusal != null) actions.onReset()
+                actions.onPassword(it)
+            },
+            stringResource(R.string.entry_password_hint), stringResource(R.string.password_show), stringResource(R.string.password_hide),
+            red = refusal != null, action = ImeAction.Go, actions = KeyboardActions { done() },
+        )
+        Complaint(refusal?.let { textOf(it, name) })
+        GoldButton(stringResource(R.string.entry_known_button), ::done, Modifier.fillMaxWidth(), enabled = ready, icon = Icons.Key)
+    }
+}
+
+@Composable
+private fun Form(name: String, title: String, text: String, fields: @Composable () -> Unit) {
+    Spacer(Modifier.height(10.dp))
+    StruckCoin(name)
+    Entering(0) { Text(title, Modifier.padding(top = 14.dp), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center) }
+    Entering(1) {
+        Text(
+            text, Modifier.padding(top = 6.dp, bottom = 18.dp).widthIn(max = 460.dp),
+            style = MaterialTheme.typography.bodyMedium, color = Palette.Sand, textAlign = TextAlign.Center,
+        )
+    }
+    Entering(2) {
+        Column(Modifier.widthIn(max = 420.dp).staysAboveKeyboard(), verticalArrangement = Arrangement.spacedBy(12.dp)) { fields() }
+    }
+}
+
+/** What is wrong, below the field where it can be put right. */
+@Composable
+private fun Complaint(text: String?) = Unfolding(text) {
+    Text(it, Modifier.fillMaxWidth().padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall, color = Palette.Terracotta)
+}
+
+@Composable
+private fun textOf(refusal: Refusal, name: String): String = when (refusal) {
+    Refusal.TAKEN_HERE -> stringResource(R.string.entry_taken_here, name.trim())
+    Refusal.TAKEN_NEARBY -> stringResource(R.string.entry_taken_nearby, name.trim())
+    Refusal.WRONG_PASSWORD -> stringResource(R.string.entry_wrong_password, name.trim())
+}
+
+@Composable
+private fun StrengthLine(strength: Strength) = Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+    LaurelMeter((strength.ordinal + 1) / Strength.entries.size.toFloat(), !strength.isEnough, Modifier.fillMaxWidth().height(26.dp))
+    Text(
+        when (strength) {
+            Strength.SHORT -> stringResource(R.string.strength_short, Password.MIN_LENGTH)
+            Strength.WEAK -> stringResource(R.string.strength_weak)
+            Strength.FAIR -> stringResource(R.string.strength_fair)
+            Strength.STRONG -> stringResource(R.string.strength_strong)
+            Strength.EXCELLENT -> stringResource(R.string.strength_excellent)
+        },
+        Modifier.fillMaxWidth(),
+        style = MaterialTheme.typography.bodySmall,
+        color = if (strength.isEnough) Palette.GoldLight else Palette.Terracotta,
+        textAlign = TextAlign.Center,
+    )
+}
+
+/** The coin takes a hit whenever the first letter changes. */
+@Composable
+private fun StruckCoin(name: String) {
+    val touch = LocalTouch.current
+    val letter = initialOf(name)
+    val hit = remember { Animatable(1f) }
+    val dust = remember { sparks(34, seed = 3) }
+    LaunchedEffect(letter) {
+        if (letter.isEmpty()) return@LaunchedEffect
+        touch.thump()
+        hit.snapTo(0f)
+        hit.animateTo(1f, tween(700, easing = LinearEasing))
+    }
+    Box(contentAlignment = Alignment.Center) {
+        Coin(
+            letter,
+            Modifier.graphicsLayer {
+                val press = if (hit.value < 1f) sin((hit.value * 3.2f).coerceAtMost(1f) * 3.14f) else 0f
+                scaleX = 1 - 0.13f * press
+                scaleY = scaleX
+                rotationZ = -7f * press
+            },
+            size = 104.dp,
+            metal = Metal.GOLD,
+        )
+        Canvas(Modifier.size(104.dp)) { drawBurst(dust, center, size.minDimension * 0.95f, hit.value) }
+    }
+}
+
+// The forge ---------------------------------------------------------------------------------------
+
+/** As long as it takes to see the coin being struck. */
+private const val STRIKE_MS = 1_500L
+
+@Composable
+private fun ForgeStep(name: String, isNew: Boolean, state: EntryState, actions: EntryActions, onBack: () -> Unit) {
+    val forging = state.forging
+    LaunchedEffect(Unit) {
+        if (forging != Forging.Idle || state.password.isEmpty()) return@LaunchedEffect
+        // The page comes in first, the work takes all the power the phone has.
+        delay(420)
+        if (isNew) actions.onCreate(name) else actions.onLogIn(name)
+    }
+    val done = forging as? Forging.Done
+    var struck by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(done != null) {
+        if (done == null) {
+            struck = false
+            return@LaunchedEffect
+        }
+        if (!struck) delay(STRIKE_MS)
+        // Whoever has been here before knows their key.
+        if (!done.isNew && done.certain) actions.onAccept() else struck = true
+    }
+    AnimatedContent(
+        done.takeIf { struck },
+        transitionSpec = {
+            (slideInHorizontally(tween(620, easing = Glide)) { it / 2 } + fadeIn(tween(420, 120))) togetherWith
+                (slideOutHorizontally(tween(420, easing = Glide)) { -it / 2 } + fadeOut(tween(240))) using SizeTransform(clip = false)
+        },
+        contentKey = { it != null },
+        label = "forge",
+    ) { result ->
+        if (result == null) Workshop(name, isNew, forging) else Result(result, actions.onAccept, onBack)
+    }
+}
+
+@Composable
+private fun Workshop(name: String, isNew: Boolean, forging: Forging) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Spacer(Modifier.height(26.dp))
+    Forge(
+        progress = (forging as? Forging.Running)?.progress ?: if (forging is Forging.Done) 1f else 0f,
+        done = forging is Forging.Done,
+        letter = initialOf(name),
+        modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().height(330.dp),
+    )
+    Spacer(Modifier.height(22.dp))
+    Text(stringResource(R.string.forge_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+    Text(
+        stringResource(if (isNew) R.string.forge_text_new else R.string.forge_text_known),
+        Modifier.padding(top = 8.dp).widthIn(max = 460.dp),
+        style = MaterialTheme.typography.bodyMedium, color = Palette.Sand, textAlign = TextAlign.Center,
+    )
+}
+
+/** The finished key. Its digits are struck into the card one group after the other. */
+@Composable
+private fun Result(result: Forging.Done, onAccept: () -> Unit, onBack: () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    val calm = LocalCalm.current
+    val touch = LocalTouch.current
+    var seen by rememberSaveable { mutableStateOf(calm) }
+    val struck = remember { Animatable(if (seen) KEY_GROUPS.toFloat() else 0f) }
+    LaunchedEffect(Unit) {
+        if (seen) return@LaunchedEffect
+        delay(520)
+        for (group in 1..KEY_GROUPS) {
+            touch.thump()
+            struck.animateTo(group.toFloat(), tween(430, easing = LinearEasing))
+        }
+        seen = true
+    }
+    val card: OwnCard = result.card
+    Spacer(Modifier.height(10.dp))
+    Text(card.name, Modifier.gilded(), style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+    Text(
+        stringResource(if (result.certain) R.string.key_new_title else R.string.key_check_title),
+        Modifier.padding(top = 2.dp, bottom = 18.dp),
+        style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
+    )
+    KeyCard(card.name, card.key, stringResource(R.string.key_label), stringResource(R.string.key_back_mine), struck = { struck.value })
+    Entering(5) {
+        Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+            Text(
+                stringResource(if (result.certain) R.string.key_new_text else R.string.key_check_text),
+                Modifier.padding(top = 20.dp),
+                style = MaterialTheme.typography.bodyMedium, color = Palette.Sand, textAlign = TextAlign.Center,
+            )
+            if (result.certain) KeyButtons(card)
+            GoldButton(
+                stringResource(if (result.certain) R.string.key_new_button else R.string.key_check_yes), onAccept, Modifier.fillMaxWidth(),
+            )
+            if (!result.certain) QuietButton(stringResource(R.string.key_check_no), onBack, Modifier.fillMaxWidth())
+        }
+    }
+}

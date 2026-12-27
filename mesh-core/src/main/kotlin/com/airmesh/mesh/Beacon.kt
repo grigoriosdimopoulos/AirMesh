@@ -7,6 +7,9 @@ package com.airmesh.mesh
  * to advertise at all when either is one byte too long. The primary packet therefore carries
  * only the service UUID and the [NodeId]; the user name travels in the scan response, cut at
  * a character boundary. The full name follows once two phones connect.
+ *
+ * The service UUID also tells which protocol a phone speaks: it changes together with the packets, so
+ * that phones that would not understand each other do not connect in vain.
  */
 object Beacon {
     const val MAX_PACKET = 31
@@ -33,6 +36,11 @@ object Beacon {
         return if (bytes.size == NodeId.SIZE) bytes.copyOf(NodeId.SIZE + 1) else bytes
     }
 
+    /** What others get to read of a [name]. */
+    fun heardAs(name: String): String? = readName(nameData(name))
+
+    private fun readName(data: ByteArray): String? = UserName.clean(String(data, Charsets.UTF_8))
+
     /**
      * Reads the raw scan record. Android's own parser keeps a single manufacturer entry per
      * company id and would drop either the node id or the name.
@@ -54,7 +62,7 @@ object Beacon {
             if (type == MANUFACTURER_DATA && end - value >= COMPANY && companyAt(record, value) == COMPANY_ID) {
                 val data = record.copyOfRange(value + COMPANY, end)
                 if (data.size == NodeId.SIZE) node = NodeId.fromBytes(data)
-                else name = UserName.clean(String(data, Charsets.UTF_8))
+                else name = readName(data)
             }
             pos = end
         }

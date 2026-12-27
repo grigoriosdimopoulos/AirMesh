@@ -5,49 +5,40 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.airmesh.R
 import com.airmesh.bluetooth.Obstacle
+import com.airmesh.language.Dates
 import com.airmesh.ui.LocalNow
 import com.airmesh.ui.model.Presence
-import com.airmesh.ui.rememberClock
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.time.format.TextStyle
-import java.util.Locale
-
-fun dayOf(at: Long): LocalDate = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
+import com.airmesh.ui.rememberDates
 
 @Composable
-private fun daysAgo(at: Long): Long = dayOf(LocalNow.current).toEpochDay() - dayOf(at).toEpochDay()
+private fun daysAgo(at: Long): Long = Dates.dayOf(LocalNow.current).toEpochDay() - Dates.dayOf(at).toEpochDay()
 
 /** As short as possible: the time today, the weekday within a week, otherwise the date. */
 @Composable
 fun shortTime(at: Long): String {
-    val clock = rememberClock()
-    val day = dayOf(at)
+    val dates = rememberDates()
     val age = daysAgo(at)
     return when {
         LocalNow.current - at in -60_000 until 60_000 -> stringResource(R.string.now)
-        age <= 0 -> clock(at)
+        age <= 0 -> dates.time(at)
         age == 1L -> stringResource(R.string.yesterday)
-        age < 7 -> day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-        else -> day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT))
+        age < 7 -> dates.weekday(Dates.dayOf(at))
+        else -> dates.short(Dates.dayOf(at))
     }
 }
 
 /** Day and time, for details. */
 @Composable
 fun fullTime(at: Long): String {
-    val clock = rememberClock()
-    return if (daysAgo(at) <= 0) clock(at) else "${dayTitle(at)}, ${clock(at)}"
+    val time = rememberDates().time(at)
+    return if (daysAgo(at) <= 0) time else "${dayTitle(at)}, $time"
 }
 
 @Composable
 fun dayTitle(at: Long): String = when (daysAgo(at)) {
     0L -> stringResource(R.string.today)
     1L -> stringResource(R.string.yesterday)
-    else -> dayOf(at).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))
+    else -> rememberDates().long(Dates.dayOf(at))
 }
 
 @Composable
@@ -65,7 +56,7 @@ private fun namesText(names: List<String>): String =
     if (names.size <= 2) names.joinToString(", ")
     else stringResource(R.string.and_others, names.first(), names.size - 1)
 
-/** What a [com.airmesh.ui.hermes.DeliveryMark] says to those who cannot see it. */
+/** What a [com.airmesh.ui.kit.DeliveryMark] says to those who cannot see it. */
 @Composable
 fun stepText(step: Int): String = stringResource(
     when (step) {

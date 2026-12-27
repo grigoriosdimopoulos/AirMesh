@@ -21,17 +21,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -40,35 +44,63 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.airmesh.bluetooth.RadioEnvironment
 import com.airmesh.data.UserSettings
-import com.airmesh.ui.hermes.Glide
-import com.airmesh.ui.hermes.Intro
-import com.airmesh.ui.hermes.Landing
-import com.airmesh.ui.hermes.LocalCalm
-import com.airmesh.ui.hermes.LocalTilt
-import com.airmesh.ui.hermes.LocalTouch
-import com.airmesh.ui.hermes.Touch
+import com.airmesh.language.Language
+import com.airmesh.language.language
+import com.airmesh.mesh.Login
+import com.airmesh.mesh.MeshEvent
+import com.airmesh.notification.ChatLink
+import com.airmesh.ui.kit.Glide
+import com.airmesh.ui.kit.Intro
+import com.airmesh.ui.kit.Landing
+import com.airmesh.ui.kit.LocalCalm
+import com.airmesh.ui.kit.LocalSky
+import com.airmesh.ui.kit.LocalTilt
+import com.airmesh.ui.kit.LocalTouch
+import com.airmesh.ui.kit.Touch
+import com.airmesh.ui.kit.nightSky
+import com.airmesh.ui.kit.rememberSky
 import com.airmesh.ui.model.AppViewModel
 import com.airmesh.ui.model.ConversationViewModel
+import com.airmesh.ui.model.EntryViewModel
 import com.airmesh.ui.screens.Arrival
 import com.airmesh.ui.screens.ConversationActions
 import com.airmesh.ui.screens.ConversationScreen
+import com.airmesh.ui.screens.EntryActions
+import com.airmesh.ui.screens.EntryScreen
+import com.airmesh.ui.screens.EntryState
 import com.airmesh.ui.screens.LocalScreenScope
 import com.airmesh.ui.screens.LocalSharedScope
 import com.airmesh.ui.screens.LocalStageScope
 import com.airmesh.ui.screens.MainScreen
-import com.airmesh.ui.screens.WelcomeScreen
-import com.airmesh.ui.theme.HermesTheme
+import com.airmesh.ui.theme.AirMeshTheme
 import com.airmesh.ui.theme.Palette
 
 /** [chatToOpen] is the chat of a notification that was tapped, reported once through [onChatOpened]. */
 @Composable
-fun AirMeshRoot(chatToOpen: Long?, onChatOpened: () -> Unit, app: AppViewModel = hiltViewModel()) {
+fun AirMeshRoot(chatToOpen: ChatLink?, onChatOpened: () -> Unit, app: AppViewModel) {
     val settings by app.settings.collectAsStateWithLifecycle()
-    HermesTheme {
-        Box(Modifier.fillMaxSize().background(Palette.Night)) {
-            settings?.let { Senses(it) { Stage(it, app, chatToOpen, onChatOpened) } }
+    val login by app.login.collectAsStateWithLifecycle()
+    val wanted by app.language.collectAsStateWithLifecycle()
+    // Lags behind until the curtain is closed.
+    var spoken by remember { mutableStateOf(wanted) }
+    Speaking(spoken) {
+        AirMeshTheme {
+            Box(Modifier.fillMaxSize().background(Palette.Night)) {
+                val current = settings
+                if (current != null && login != Login.Unknown) Senses(current) {
+                    Stage(login as? Login.Session, app, chatToOpen, onChatOpened)
+                    LanguageVeil(wanted, spoken) { spoken = wanted }
+                }
+            }
         }
     }
+}
+
+/** What the user has picked, or what the app speaks because of the phone. */
+@Composable
+fun chosenLanguage(app: AppViewModel): Language {
+    val wanted by app.language.collectAsStateWithLifecycle()
+    return wanted ?: LocalConfiguration.current.language
 }
 
 @Composable
@@ -86,25 +118,29 @@ private fun Senses(settings: UserSettings, content: @Composable () -> Unit) {
         LocalTilt provides rememberTilt(!calm),
         LocalTouch provides touch,
         LocalNow provides now,
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(LocalSky provides rememberSky(), content = content)
+    }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun Stage(settings: UserSettings, app: AppViewModel, chatToOpen: Long?, onChatOpened: () -> Unit) {
+private fun Stage(session: Login.Session?, app: AppViewModel, chatToOpen: ChatLink?, onChatOpened: () -> Unit) {
     val landing = remember { Landing() }
-    val isNew = rememberSaveable { settings.name == null }
+    val isNew = rememberSaveable { session == null }
     // Whoever taps a notification wants to read the message right away.
     var arrival by rememberSaveable { mutableStateOf(if (chatToOpen == null) Arrival.WAITING else Arrival.LANDED) }
-    val touch = LocalTouch.current
-    LaunchedEffect(app, touch) { app.landings.collect { touch.flutter() } }
-
-    SharedTransitionLayout(Modifier.fillMaxSize()) {
+    SharedTransitionLayout(Modifier.fillMaxSize().nightSky()) {
         CompositionLocalProvider(LocalSharedScope provides this) {
-            AnimatedContent(settings.name != null, transitionSpec = { Rise }, label = "stage") { introduced ->
+            AnimatedContent(
+                session,
+                transitionSpec = { if (targetState != null) Rise else Sink },
+                contentKey = { it?.account?.code?.digits },
+                label = "stage",
+            ) { shown ->
                 CompositionLocalProvider(LocalStageScope provides this) {
-                    if (introduced) Screens(app, landing, arrival, chatToOpen, onChatOpened) else Welcome(app, landing, arrival)
+                    if (shown == null) Entry(app, landing, arrival)
+                    else key(shown) { Inside(shown, app, landing, arrival, chatToOpen, onChatOpened) }
                 }
             }
         }
@@ -124,20 +160,58 @@ private val Rise: ContentTransform
     get() = (slideInVertically(tween(820, easing = Glide)) { -it / 4 } + fadeIn(tween(420, 200))) togetherWith
         (slideOutVertically(tween(620, easing = Glide)) { it / 3 } + fadeOut(tween(240)))
 
+/** And back down to the ground. */
+private val Sink: ContentTransform
+    get() = (slideInVertically(tween(820, easing = Glide)) { it / 4 } + fadeIn(tween(420, 200))) togetherWith
+        (slideOutVertically(tween(620, easing = Glide)) { -it / 3 } + fadeOut(tween(240)))
+
 @Composable
-private fun Welcome(app: AppViewModel, landing: Landing, arrival: Arrival) {
+private fun Entry(app: AppViewModel, landing: Landing, arrival: Arrival, model: EntryViewModel = hiltViewModel()) {
+    val accounts by model.accounts.collectAsStateWithLifecycle()
+    val forging by model.forging.collectAsStateWithLifecycle()
     val allowed by app.allowed.collectAsStateWithLifecycle()
     val repairs = rememberRepairs(app::refresh)
-    WelcomeScreen(
+    val known = accounts ?: return
+    EntryScreen(
         landing = landing,
         arrival = arrival,
-        needsPermissions = !allowed,
-        needsLocation = RadioEnvironment.needsLocation,
-        denied = repairs.denied,
-        onAllow = repairs.askEverything,
-        onOpenSettings = repairs.openAppSettings,
-        onDone = app::introduce,
+        state = EntryState(
+            accounts = known,
+            language = chosenLanguage(app),
+            password = model.password,
+            repeated = model.repeated,
+            forging = forging,
+            needsPermissions = !allowed,
+            needsLocation = RadioEnvironment.needsLocation,
+            denied = repairs.denied,
+        ),
+        actions = EntryActions(
+            onLanguage = app::speak,
+            onPassword = { model.password = it },
+            onRepeated = { model.repeated = it },
+            onCreate = model::create,
+            onLogIn = model::logIn,
+            onAccept = model::accept,
+            onReset = model::reset,
+            onAllow = repairs.askEverything,
+            onOpenSettings = repairs.openAppSettings,
+        ),
     )
+}
+
+/** All that belongs to one account. */
+@Composable
+private fun Inside(
+    session: Login.Session, app: AppViewModel, landing: Landing, arrival: Arrival, chatToOpen: ChatLink?, onChatOpened: () -> Unit,
+) {
+    val touch = LocalTouch.current
+    LaunchedEffect(touch) {
+        session.messenger.events.collect { if (it is MeshEvent.Received && it.seen) touch.flutter() }
+    }
+    DisposableEffect(Unit) { onDispose { app.release(session) } }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides remember { app.ownerFor(session) }) {
+        Screens(session, app, landing, arrival, chatToOpen, onChatOpened)
+    }
 }
 
 private const val MAIN = "main"
@@ -151,17 +225,20 @@ private fun NavHostController.openChat(id: Long, name: String = "") = navigate("
 }
 
 @Composable
-private fun Screens(app: AppViewModel, landing: Landing, arrival: Arrival, chatToOpen: Long?, onChatOpened: () -> Unit) {
+private fun Screens(
+    session: Login.Session, app: AppViewModel, landing: Landing, arrival: Arrival, chatToOpen: ChatLink?, onChatOpened: () -> Unit,
+) {
     val navigation = rememberNavController()
     LaunchedEffect(chatToOpen) {
         if (chatToOpen == null) return@LaunchedEffect
-        navigation.openChat(chatToOpen)
+        // Whoever uses the phone now has no business in the chats of somebody else.
+        session.chatOf(chatToOpen)?.let { navigation.openChat(it) }
         onChatOpened()
     }
     NavHost(navigation, startDestination = MAIN, Modifier.fillMaxSize()) {
         composable(MAIN, exitTransition = { StepBack }, popEnterTransition = { ComeForward }) {
             CompositionLocalProvider(LocalScreenScope provides this) {
-                MainScreen(app, landing, arrival, onOpenChat = { id, name -> navigation.openChat(id, name) })
+                MainScreen(session, app, landing, arrival, onOpenChat = { id, name -> navigation.openChat(id, name) })
             }
         }
         composable(
@@ -174,7 +251,7 @@ private fun Screens(app: AppViewModel, landing: Landing, arrival: Arrival, chatT
             popExitTransition = { SlideOut },
         ) {
             CompositionLocalProvider(LocalScreenScope provides this) {
-                Conversation(onBack = { navigation.popBackStack(MAIN, inclusive = false) })
+                Conversation(session, onBack = { navigation.popBackStack(MAIN, inclusive = false) })
             }
         }
     }
@@ -188,7 +265,8 @@ private val SlideIn = slideInHorizontally(tween(MOVE_MS, easing = Glide)) { it }
 private val SlideOut = slideOutHorizontally(tween(MOVE_MS, easing = Glide)) { it } + fadeOut(tween(MOVE_MS))
 
 @Composable
-private fun Conversation(onBack: () -> Unit, model: ConversationViewModel = hiltViewModel()) {
+private fun Conversation(session: Login.Session, onBack: () -> Unit) {
+    val model = hiltViewModel<ConversationViewModel, ConversationViewModel.Factory> { it.create(session) }
     val state by model.state.collectAsStateWithLifecycle()
     val repairs = rememberRepairs {}
     LifecycleResumeEffect(model) {
@@ -207,7 +285,9 @@ private fun Conversation(onBack: () -> Unit, model: ConversationViewModel = hilt
             onSend = model::send,
             onDeleteMessage = model::delete,
             onDeleteChat = model::deleteChat,
-            onSamePerson = model::samePerson,
+            onCheck = model::check,
+            onUnlock = model::unlock,
+            onConfirmKey = model::confirmKey,
             onFix = { repairs.fix(it) },
         )
     }

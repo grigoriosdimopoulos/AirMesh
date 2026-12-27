@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,8 +33,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,20 +42,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.airmesh.R
-import com.airmesh.ui.hermes.Icons
-import com.airmesh.ui.hermes.TURN
-import com.airmesh.ui.hermes.drawWing
-import com.airmesh.ui.hermes.goldFrame
+import com.airmesh.ui.kit.TURN
+import com.airmesh.ui.kit.TabIcon
+import com.airmesh.ui.kit.TabSign
+import com.airmesh.ui.kit.drawWing
+import com.airmesh.ui.kit.glass
 import com.airmesh.ui.theme.Palette
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sin
 
-enum class Tab(val label: Int, val icon: ImageVector) {
-    CHATS(R.string.tab_chats, Icons.Chat),
-    RADAR(R.string.tab_radar, Icons.Radar),
-    STATS(R.string.tab_stats, Icons.Chart),
-    SETTINGS(R.string.tab_settings, Icons.Settings),
+enum class Tab(val label: Int, val sign: TabSign) {
+    CHATS(R.string.tab_chats, TabSign.CHATS),
+    RADAR(R.string.tab_radar, TabSign.RADAR),
+    STATS(R.string.tab_stats, TabSign.STATS),
+    SETTINGS(R.string.tab_settings, TabSign.SETTINGS),
 }
 
 /**
@@ -78,9 +76,10 @@ fun BottomBar(position: () -> Float, current: Tab, unread: Int, onTab: (Tab) -> 
         Row(
             Modifier
                 .widthIn(max = 520.dp)
-                .height(66.dp)
-                .background(Palette.Onyx, CircleShape)
-                .goldFrame(CircleShape)
+                .height(68.dp)
+                // Wings are wider than the bar is high.
+                .drawBehind { drawFeathers(position()) }
+                .glass(CircleShape)
                 .drawBehind { drawSeal(position()) }
                 .padding(horizontal = 6.dp)
                 .selectableGroup(),
@@ -97,22 +96,33 @@ fun BottomBar(position: () -> Float, current: Tab, unread: Int, onTab: (Tab) -> 
     }
 }
 
-private fun DrawScope.drawSeal(position: Float) {
+/** Where the seal is, and from 0 on a tab to 1 halfway to the next one how far it has taken off. */
+private fun DrawScope.sealAt(position: Float): Pair<Offset, Float> {
     val side = 6.dp.toPx()
     val width = (size.width - 2 * side) / Tab.entries.size
-    val middle = Offset(side + width * (position + 0.5f), size.height / 2)
     val between = position - floor(position)
-    // 0 on a tab, 1 halfway to the next one.
-    val flight = sin(between * TURN / 2)
-    val seal = Size(width - 6.dp.toPx() - 16.dp.toPx() * flight, size.height - 12.dp.toPx() - 8.dp.toPx() * flight)
-    if (flight > 0.02f) {
-        val span = 34.dp.toPx()
-        val root = Offset(seal.width * 0.42f, 0f)
-        drawWing(middle + root, span, flight, position * 26f, 1.4f)
-        drawWing(middle - root, span, flight, position * 26f, 1.4f, mirrored = true)
-    }
+    return Offset(side + width * (position + 0.5f), size.height / 2) to sin(between * TURN / 2)
+}
+
+private fun DrawScope.drawFeathers(position: Float) {
+    val (middle, flight) = sealAt(position)
+    if (flight < 0.02f) return
+    val span = 44.dp.toPx()
+    val root = Offset(16.dp.toPx(), -10.dp.toPx())
+    drawWing(middle + root, span, flight, position * 26f, 1.4f)
+    drawWing(middle + Offset(-root.x, root.y), span, flight, position * 26f, 1.4f, mirrored = true)
+}
+
+private fun DrawScope.drawSeal(position: Float) {
+    val (middle, flight) = sealAt(position)
+    val width = (size.width - 12.dp.toPx()) / Tab.entries.size
+    // Stretches like a drop while it is on its way.
+    val seal = Size(width - 6.dp.toPx() + 10.dp.toPx() * flight, size.height - 12.dp.toPx() - 14.dp.toPx() * flight)
     val corner = CornerRadius(seal.height / 2)
     val at = middle - Offset(seal.width / 2, seal.height / 2)
+    drawCircle(
+        Brush.radialGradient(listOf(Palette.Gold.copy(alpha = 0.32f), Color.Transparent), middle, width * 0.75f), width * 0.75f, middle,
+    )
     drawRoundRect(
         Brush.verticalGradient(
             listOf(Palette.GoldShade.copy(alpha = 0.95f), Palette.Smoke), startY = at.y, endY = at.y + seal.height,
@@ -143,17 +153,7 @@ private fun TabItem(
         verticalArrangement = Arrangement.Center,
     ) {
         Box {
-            // Two layers instead of a changing tint, so that swiping only has to redraw.
-            Icon(tab.icon, null, Modifier.size(22.dp), tint = Palette.Dust)
-            Icon(
-                tab.icon, null,
-                Modifier.size(22.dp).graphicsLayer {
-                    alpha = nearness()
-                    scaleX = 0.9f + 0.18f * nearness()
-                    scaleY = scaleX
-                },
-                tint = Palette.GoldLight,
-            )
+            TabIcon(tab.sign, selected, nearness, Modifier.size(24.dp))
             if (unread > 0) {
                 Box(
                     Modifier

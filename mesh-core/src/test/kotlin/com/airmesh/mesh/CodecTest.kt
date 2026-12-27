@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -15,8 +16,7 @@ class CodecTest {
     private val fromAlice = PacketFactory(alice)
     private val fromBob = PacketFactory(bob)
 
-    private val sealed = fromAlice.message("Αλίκη", outgoing("Γεια σου! 🪽", bob.publicKey))
-    private val open = fromAlice.message("Αλίκη", outgoing("ανοιχτό", null))
+    private val message = fromAlice.message("Αλίκη", outgoing("Γεια σου! 🪽"))
     private val receipt = fromBob.receipt(
         "Bob", ReceiptKind.DELIVERED, List(3) { UUID.randomUUID() }, alice.node, listOf("Κώστας", "Eva"), 77,
     )
@@ -24,7 +24,7 @@ class CodecTest {
 
     @Test
     fun `packets survive encoding`() {
-        listOf(sealed, open, receipt, announce).forEach { packet ->
+        listOf(message, receipt, announce).forEach { packet ->
             val moved = packet.aged(1_234).hop("Κώστας").hop("Eva")
             val copy = Packet.decode(moved.encode())
             assertContentEquals(moved.encode(), copy.encode())
@@ -40,36 +40,54 @@ class CodecTest {
         assertTrue(PacketFactory.isGenuine(a, a.body as Body.Announce))
         val r = Packet.decode(receipt.hop("X").encode())
         assertTrue(PacketFactory.isGenuine(r, r.body as Body.Receipt))
-        val m = Packet.decode(sealed.hop("X").aged(9).encode())
-        assertEquals("Γεια σου! 🪽", fromBob.read(m, m.body as Body.Message))
-        val o = Packet.decode(open.hop("X").encode())
-        assertEquals("ανοιχτό", fromBob.read(o, o.body as Body.Message))
+        val m = Packet.decode(message.hop("X").aged(9).encode())
+        assertEquals("Γεια σου! 🪽", fromBob.read(m, m.body as Body.Message)?.text)
     }
 
     @Test
     fun `text and sender cannot be altered on the way`() {
-        for (packet in listOf(sealed, open)) {
-            val body = packet.body as Body.Message
-            val altered = Body.Message(
-                body.messageId, body.toName, body.toNode, body.senderKey, body.sealed,
-                body.content.clone().also { it[0] = (it[0] + 1).toByte() }, body.signature,
-            )
-            assertNull(fromBob.read(Packet(packet.id, packet.origin, packet.originName, packet.createdAt, altered), altered))
-            assertNull(fromBob.read(Packet(packet.id, packet.origin, "Eve", packet.createdAt, body), body))
-        }
+        val body = message.body as Body.Message
+        val altered = Body.Message(
+            body.messageId, body.toNode, body.senderKey, body.content.clone().also { it[0] = (it[0] + 1).toByte() },
+        )
+        assertNull(fromBob.read(Packet(message.id, message.origin, message.originName, message.createdAt, altered), altered))
+        assertNull(fromBob.read(Packet(message.id, message.origin, "Eve", message.createdAt, body), body))
     }
 
     @Test
-    fun `a carrier cannot read a sealed message`() {
-        val body = sealed.body as Body.Message
-        val carrier = PacketFactory(Identity.generate())
-        assertNull(carrier.read(sealed, body))
-        assertTrue("Γεια" !in String(sealed.encode(), Charsets.UTF_8))
+    fun `a carrier cannot read a message or learn how to write to anybody`() {
+        val body = message.body as Body.Message
+        assertNull(PacketFactory(Identity.generate()).read(message, body))
+        val bytes = String(message.encode(), Charsets.ISO_8859_1)
+        assertTrue(String("Γεια".toByteArray(), Charsets.ISO_8859_1) !in bytes)
+        for (identity in listOf(alice, bob)) assertTrue(String(identity.address.entry, Charsets.ISO_8859_1) !in bytes)
+    }
+
+    @Test
+    fun `whoever gets a message can answer it`() {
+        val letter = fromBob.read(message, message.body as Body.Message)
+        assertEquals(alice.address, letter?.from)
+        assertEquals(alice.address.code, letter?.from?.code)
+    }
+
+    @Test
+    fun `nobody can pretend to have the address of somebody else`() {
+        val eve = Identity.generate()
+        val outgoing = outgoing("I am Alice")
+        val real = PacketFactory(eve).message("Alice", outgoing)
+        val body = real.body as Body.Message
+        val context = Packet.fields("airmesh message v2", outgoing.id, "Alice", outgoing.writtenAt)
+        // Eve knows the entry of Alice and claims that it is hers.
+        val content = eve.seal(bob.address, outgoing.id, context, alice.address.entry + "I am Alice".toByteArray())
+        val claim = Body.Message(body.messageId, body.toNode, body.senderKey, content)
+        val letter = fromBob.read(Packet(real.id, real.origin, "Alice", real.createdAt, claim), claim)
+        assertEquals("I am Alice", letter?.text)
+        assertNotEquals(alice.address.code, letter?.from?.code)
     }
 
     @Test
     fun `retrying a message or a receipt keeps the packet id`() {
-        val message = outgoing("x", bob.publicKey)
+        val message = outgoing("x")
         assertEquals(fromAlice.message("Αλίκη", message).id, fromAlice.message("Αλίκη", message).id)
         val ids = listOf(message.id)
         assertEquals(
@@ -82,7 +100,7 @@ class CodecTest {
     fun `frames are found whatever the chunk size`() {
         val frames = listOf(
             Frame.Hello(Long.MIN_VALUE + 5, announce), Frame.Offer(List(300) { UUID.randomUUID() }), Frame.Want(emptyList()),
-            Frame.Data(sealed), Frame.Typing(true), Frame.Lost(listOf(alice.node, bob.node)), Frame.Bye,
+            Frame.Data(message), Frame.Typing(true), Frame.Lost(listOf(alice.node, bob.node)), Frame.Bye,
         )
         val stream = frames.map { it.encode() }.reduce(ByteArray::plus)
         for (size in listOf(1, 7, 20, 182, 512, stream.size)) {
@@ -95,7 +113,7 @@ class CodecTest {
 
     @Test
     fun `a lost or flipped byte is noticed`() {
-        val bytes = Frame.Data(sealed).encode()
+        val bytes = Frame.Data(message).encode()
         assertFailsWith<MalformedException> {
             FrameDecoder().feed(bytes.clone().also { it[40] = (it[40] + 1).toByte() })
         }
@@ -114,7 +132,7 @@ class CodecTest {
     @Test
     fun `garbage never does more than raise MalformedException`() {
         val random = Random(1)
-        val samples = listOf(sealed, open, receipt, announce).map { it.encode() }
+        val samples = listOf(message, receipt, announce).map { it.encode() }
         repeat(20_000) { round ->
             val bytes = samples[round % samples.size].clone()
             repeat(1 + random.nextInt(4)) { bytes[random.nextInt(bytes.size)] = random.nextInt().toByte() }
@@ -130,5 +148,5 @@ class CodecTest {
         }
     }
 
-    private fun outgoing(text: String, key: ByteArray?) = OutgoingMessage(UUID.randomUUID(), "Bob", key, text, 1_000)
+    private fun outgoing(text: String) = OutgoingMessage(UUID.randomUUID(), bob.address, text, 1_000)
 }

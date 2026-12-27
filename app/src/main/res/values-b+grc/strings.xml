@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Attic, as far as it goes. What the Greeks did not have yet: the phone is a writing tablet (δέλτος), the
+  password a watchword (σύνθημα) and the radar a lookout (σκοπιά). Android has no plural rules for ancient
+  Greek, so numbers follow a colon.
+-->
+<resources>
+    <string name="you">Σύ</string>
+    <string name="back">Ὀπίσω</string>
+    <string name="cancel">Ἄφες</string>
+    <string name="ok">Εἶεν</string>
+
+    <!-- Tabs -->
+    <string name="tab_chats">Διάλογοι</string>
+    <string name="tab_radar">Σκοπιά</string>
+    <string name="tab_stats">Πορεῖαι</string>
+    <string name="tab_settings">Διάταξις</string>
+
+    <!-- The way in -->
+    <string name="intro_tagline">Ἔπεα πτερόεντα.\nἌνευ διαδικτύου, ἄνευ πύργων.</string>
+    <string name="intro_name_hint">Τὸ σὸν ὄνομα</string>
+    <string name="entry_new">Νῦν πρῶτον ἥκω</string>
+    <string name="entry_known">Ἤδη ἔχω ὄνομα</string>
+    <string name="entry_residents">Ἐν τῇδε τῇ δέλτῳ</string>
+    <string name="entry_upgrade_title">Χαῖρε πάλιν, %1$s</string>
+    <string name="entry_upgrade_text">Ἀπὸ τοῦ νῦν σύνθημα φυλάττει τὸ ὄνομά σου, ἵνα μηδεὶς ἄλλος χρῆται αὐτῷ. Ἑλοῦ σύνθημα. Οἱ διάλογοί σου μένουσιν.</string>
+    <string name="entry_upgrade_button">Ἑλοῦ σύνθημα</string>
+    <string name="entry_new_title">Ὄνομα καὶ σύνθημα</string>
+    <string name="entry_new_text">Ἐξ ἀμφοῖν γίγνεται ἡ ἰδία σου κλείς. Ἄλλος τις δύναται τὸ αὐτὸ ὄνομα ἑλέσθαι, τὴν δὲ σὴν κλεῖν οὐδέποτε.</string>
+    <string name="entry_password_hint">Σύνθημα</string>
+    <string name="entry_repeat_hint">Τὸ σύνθημα αὖθις</string>
+    <string name="entry_repeat_differs">Τὰ δύο συνθήματα οὐ ταὐτά ἐστιν.</string>
+    <string name="password_show">Δεῖξον τὸ σύνθημα</string>
+    <string name="password_hide">Κρύψον τὸ σύνθημα</string>
+    <string name="entry_new_button">Χάλκευσον τὴν κλεῖν</string>
+    <string name="entry_new_note">Φύλαττε τὸ σύνθημα καλῶς. Ἐὰν ἐπιλάθῃ αὐτοῦ, οὐδεὶς δύναται ἀποδοῦναί σοι.</string>
+    <string name="entry_taken_here">Τὸ ὄνομα %1$s ἤδη ἐστὶν ἐν τῇδε τῇ δέλτῳ. Εἴσελθε ἢ ἄλλο ὄνομα ἑλοῦ.</string>
+    <string name="entry_taken_nearby">Πλησίον τις ἤδη καλεῖται %1$s. Ἄλλο ὄνομα ἑλοῦ, ἢ εἴσελθε, εἰ σόν ἐστιν.</string>
+    <string name="entry_wrong_password">Οὐ τοῦτο τὸ σύνθημα τοῦ ὀνόματος %1$s.</string>
+    <string name="entry_known_title">Χαῖρε πάλιν</string>
+    <string name="entry_known_text">Τὸ σύνθημά σού ἐστιν ἡ ἰδία κλείς. Δι’ αὐτοῦ ἔχεις τὸ αὐτὸ ὄνομα καὶ τὴν αὐτὴν δημοσίαν κλεῖν ἐν πάσῃ δέλτῳ.</string>
+    <string name="entry_known_button">Εἴσελθε</string>
+    <string name="strength_short">Δεῖ γραμμάτων τοὐλάχιστον %1$d</string>
+    <string name="strength_weak">Ῥᾳδίως εὑρίσκεται. Σύνθες ῥήματά τινα, ἃ οὐδεὶς ἄλλος ἂν συνέθηκεν.</string>
+    <string name="strength_fair">Ἀρκεῖ</string>
+    <string name="strength_strong">Ἰσχυρόν</string>
+    <string name="strength_excellent">Ὀλύμπου ἄξιον</string>
+    <string name="forge_title">Χαλκεύεται ἡ κλείς σου</string>
+    <string name="forge_text_new">Τὸ ὄνομα καὶ τὸ σύνθημα τήκεται, καὶ γίγνεται ἰδία κλείς, ἣν οὐδεὶς ἄλλος δύναται ποιῆσαι.</string>
+    <string name="forge_text_known">Τὸ σύνθημά σου γίγνεται αὖθις ἰδία κλείς.</string>
+
+    <!-- Permissions -->
+    <string name="intro_wings_title">Ἀναπέτασον τὰς πτέρυγας</string>
+    <string name="intro_wings_text">Τὸ AirMesh διαλέγεται ταῖς πλησίον δέλτοις διὰ τοῦ Bluetooth. Τὸ δὲ Android πρῶτον αἰτεῖ τὴν σὴν ἄδειαν.</string>
+    <string name="intro_wings_nearby">Ζητεῖν τὰς πλησίον δέλτους</string>
+    <string name="intro_wings_nearby_text">Μόνον ἵνα συνάπτωνται. Ὅπου εἶ, οὐδέποτε ζητοῦμεν.</string>
+    <string name="intro_wings_location">Τόπος</string>
+    <string name="intro_wings_location_text">Μέχρι τοῦ Android 11 ἡ ζήτησις ταύτης τῆς ἀδείας δεῖται. Τὸ AirMesh οὐδέποτε μανθάνει ὅπου εἶ.</string>
+    <string name="intro_wings_notify">Ἀγγέλλειν τὰς ἐπιστολάς</string>
+    <string name="intro_wings_notify_text">Ἵνα μὴ λανθάνωσί σε κεκλεισμένου τοῦ AirMesh.</string>
+    <string name="intro_wings_battery">Ἐγρηγορέναι ἐν τῷ κόλπῳ</string>
+    <string name="intro_wings_battery_text">Ἵνα αἱ ἐπιστολαὶ ἀφικνῶνται καὶ ἐσβεσμένης τῆς ὄψεως.</string>
+    <string name="intro_wings_button">Ἐπίτρεψον καὶ πέτου</string>
+    <string name="intro_wings_denied">Τὸ Android οὐκέτι ἐρωτᾷ περὶ τούτου. Δὸς τὴν ἄδειαν ἐν τῇ διατάξει αὐτοῦ.</string>
+    <string name="open_settings">Ἄνοιξον τὴν διάταξιν</string>
+
+    <!-- Keys -->
+    <string name="key_label">Δημοσία κλείς</string>
+    <string name="key_mine">Ἡ δημοσία μου κλείς</string>
+    <string name="key_mine_short">Ἡ κλείς μου</string>
+    <string name="key_mine_text">Ὅστις ἂν βούληταί σοι γράφειν, δεῖ αὐτὸν ταύτην εἰδέναι ὥσπερ σύνθημα. Δίδου αὐτὴν μόνον οἷς ἂν βούλῃ.</string>
+    <string name="key_back_mine">Ὅ τι ἂν πέμπηται πρὸς ταύτην τὴν κλεῖν, μόνον τὸ ἐμὸν σύνθημα ἀνοίγει.</string>
+    <string name="key_back_other">Ὅ τι ἂν πέμπηται πρὸς ταύτην τὴν κλεῖν, μόνον τὸ τοῦ κυρίου σύνθημα ἀνοίγει.</string>
+    <string name="key_new_title">Ἥδε ἐστὶν ἡ δημοσία σου κλείς</string>
+    <string name="key_new_text">Ὅστις ἂν βούληταί σοι γράφειν, δεῖ αὐτὸν ταύτην εἰδέναι ὥσπερ σύνθημα. Ἀεὶ εὑρήσεις αὐτὴν ἐν τῇ διατάξει.</string>
+    <string name="key_new_button">Ἀναπέτου</string>
+    <string name="key_check_title">Ἆρα σή ἐστιν ἥδε ἡ κλείς;</string>
+    <string name="key_check_text">Ἥδε ἡ δέλτος οὔπω σε γιγνώσκει. Εἰ μὴ οὗτοί εἰσιν οἱ ἀριθμοί, οὓς τοῖς φίλοις δέδωκας, τὸ ὄνομα ἢ τὸ σύνθημα κακῶς ἐγράφη.</string>
+    <string name="key_check_yes">Ναί, ἐμή ἐστιν</string>
+    <string name="key_check_no">Οὔ, αὖθις</string>
+    <string name="key_share">Μετάδος</string>
+    <string name="key_share_text">Γράφε μοι ἐν τῷ AirMesh, καὶ ἄνευ διαδικτύου! Τὸ ὄνομά μου ἐκεῖ %1$s, ἡ δὲ δημοσία κλείς %2$s</string>
+    <string name="key_title_anybody">Πρὸς τίνα γράψεις;</string>
+    <string name="key_title_person">Δημοσία κλείς: %1$s</string>
+    <string name="key_text_anybody">Γράψον τὴν ἐκείνου δημοσίαν κλεῖν· ἄνευ γὰρ αὐτῆς οὐκ ἔξεστι γράφειν.</string>
+    <string name="key_text_person">Ἄνευ αὐτῆς οὐκ ἔξεστι γράφειν. Αἴτησον αὐτήν· ἕκαστος τὴν ἑαυτοῦ εὑρίσκει ἐν τῇ διατάξει.</string>
+    <string name="key_text_chat">Οὗτος ὁ διάλογος πρεσβύτερός ἐστι τῶν συνθημάτων. Γράψον τὴν νέαν δημοσίαν κλεῖν, ἵνα προχωρῇ.</string>
+    <string name="key_field">Δημοσία κλείς, ἀριθμοὶ εἴκοσι</string>
+    <string name="key_paste">Ἐπικόλλησον</string>
+    <string name="key_mistyped">Ἀριθμός τις ἡμάρτηται.</string>
+    <string name="key_own">Αὕτη ἡ σὴ κλείς ἐστιν.</string>
+    <string name="key_foreign">Ἥδε ἡ κλεὶς ἄλλου τινός ἐστιν.</string>
+    <string name="key_foreign_known">Ἥδε ἡ κλεὶς ἄλλου ἐστίν: %1$s</string>
+    <string name="key_right">Ἀνέῳγεν! Νῦν ἔξεστι γράφειν: %1$s</string>
+    <string name="key_right_unknown">Ἀνέῳγεν! Ἀλλ’ οὔπω παρῆλθεν ὁ ταύτην ἔχων.</string>
+    <string name="key_name_hint">Τὸ ἐκείνου ὄνομα</string>
+    <string name="key_open_chat">Ἄρχου τοῦ διαλόγου</string>
+    <string name="key_confirmed">Παρὰ τοῦ κυρίου ταύτην τὴν κλεῖν ἔλαβες· οὐδεὶς οὖν ἄλλος κρύπτεται ὑπὸ τῷ ὀνόματι.</string>
+    <string name="key_unconfirmed">Ἥδε ἡ κλεὶς ἦλθε μετὰ τῆς πρώτης ἐπιστολῆς. Παράβαλε αὐτὴν τῇ ἐν τῇ ἐκείνου διατάξει. Ἐὰν ἡ αὐτὴ ᾖ, ἀληθῶς ἐκεῖνός ἐστιν.</string>
+    <string name="key_unconfirmed_short">Ἡ κλεὶς οὔπω παρεβλήθη</string>
+    <string name="key_confirm">Ἡ αὐτή ἐστιν</string>
+    <string name="chat_locked_text">Ἵνα ἐνθάδε γράφῃς, δεῖ τῆς τοῦ ἑταίρου δημοσίας κλειδός.</string>
+    <string name="chat_locked_button">Γράψον τὴν δημοσίαν κλεῖν</string>
+
+    <!-- Presence -->
+    <string name="presence_linked">Πλησίον πάρεστιν</string>
+    <string name="presence_via">Πλησίον διὰ μέσου: %1$s</string>
+    <string name="presence_away">Ὤφθη %1$s</string>
+    <string name="presence_unknown">Οὔπω ἀπηντήσατε ἀλλήλοις</string>
+    <string name="presence_typing">γράφει…</string>
+    <string name="and_others">%1$s καὶ ἄλλοι %2$d</string>
+
+    <!-- Chats -->
+    <string name="chats_nearby_none">Ζητῶ ἑταίρους</string>
+    <string name="chats_nearby_off">Οὐ ζητῶ</string>
+    <plurals name="chats_nearby">
+        <item quantity="other">Πλησίον: %1$d</item>
+    </plurals>
+    <string name="chats_empty_title">Οὔπω ἔπος εἰσέπτατο</string>
+    <string name="chats_empty_text">Γράψον τὴν δημοσίαν κλεῖν φίλου τινὸς καὶ ἐπίστειλον αὐτῷ, κἂν πόρρω ᾖ. Ἡ ἐπιστολὴ μένει, ἕως ἂν ὁδὸν εὕρῃ.</string>
+    <string name="chats_empty_button">Γράψον δημοσίαν κλεῖν</string>
+    <string name="chats_empty_radar">Τίς πάρεστιν;</string>
+    <string name="chats_new">Νέος διάλογος</string>
+    <string name="write_to">Γράψον: %1$s</string>
+    <plurals name="chats_unread">
+        <item quantity="other">Οὔπω ἀνεγνωσμέναι ἐπιστολαί: %1$d</item>
+    </plurals>
+    <string name="chats_draft">Ἀτελές:</string>
+    <string name="chat_delete">Ἐξάλειψον τὸν διάλογον</string>
+    <string name="chat_delete_question">%1$s: ἐξαλείψω τὸν διάλογον;</string>
+    <string name="chat_delete_text">Πᾶσαι αἱ ἐπιστολαὶ αὐτοῦ ἀφανίζονται ἐκ τῆσδε τῆς δέλτου. Αἱ δὲ οὔπω ἀφιγμέναι οὐκέτι πέμπονται.</string>
+    <string name="yesterday">Χθές</string>
+    <string name="today">Τήμερον</string>
+    <string name="now">νῦν</string>
+    <string name="warning_doubled">Τὸ ὄνομά σου καὶ ἐν ἄλλῃ δέλτῳ ἀνέῳγεν</string>
+    <string name="warning_doubled_text">Ἑκάστη ἐπιστολὴ εἰς μίαν μόνην ἀφικνεῖται. Ἔξελθε ἐκ τῆς ἑτέρας.</string>
+    <string name="warning_namesake">Καὶ ἄλλος πλησίον καλεῖται %1$s</string>
+    <string name="warning_namesake_text">Αἱ δημόσιαι κλεῖδες διακρίνουσιν ὑμᾶς.</string>
+
+    <!-- Conversation -->
+    <string name="write_hint">Ἐπιστολή…</string>
+    <string name="send">Πέμψον</string>
+    <string name="conversation_empty">Πρόσειπε: %1$s</string>
+    <string name="conversation_empty_near">Πλησίον ἐστέ. Ἡ ἐπιστολή σου αὐτίκα ἀφίξεται.</string>
+    <string name="conversation_empty_far">Νῦν ἄπεστιν. Ἡ ἐπιστολή σου ἀπὸ δέλτου εἰς δέλτον πέτεται, ἕως ἂν τὴν ὁδὸν εὕρῃ.</string>
+    <string name="unread_line">Νέαι ἐπιστολαί</string>
+    <string name="chat_info">Περὶ τοῦ διαλόγου: %1$s</string>
+    <string name="to_newest">Πρὸς τὴν νεωτάτην ἐπιστολήν</string>
+
+    <!-- Journey of a message -->
+    <string name="journey_title">Ἡ πορεία</string>
+    <string name="journey_written">Ἐγράφη</string>
+    <string name="journey_waiting">Μένει ἐν τῇδε τῇ δέλτῳ, ἕως ἂν προσέλθῃ τις</string>
+    <string name="journey_travelling">Καθ’ ὁδόν, ἄλλαι δέλτοι κομίζουσιν αὐτήν</string>
+    <string name="journey_delivered">Ἀφίκετο</string>
+    <string name="journey_read">Ἀνεγνώσθη</string>
+    <string name="journey_direct">Εὐθὺς ἔπτατο ἀπὸ δέλτου εἰς δέλτον</string>
+    <plurals name="journey_carried">
+        <item quantity="other">Δέλτοι αἳ ἐκόμισαν αὐτήν: %1$d</item>
+    </plurals>
+    <string name="journey_sealed">Ἐσφραγισμένη ἐστίν· αἱ ἐν μέσῳ δέλτοι οὐδὲν ὁρῶσιν.</string>
+    <string name="copy">Ἀντίγραψον</string>
+    <string name="copied">Ἀντεγράφη</string>
+    <string name="delete">Ἐξάλειψον</string>
+    <string name="state_waiting">Μένει</string>
+    <string name="state_travelling">Καθ’ ὁδόν</string>
+    <string name="state_delivered">Ἀφίκετο</string>
+    <string name="state_read">Ἀνεγνώσθη</string>
+
+    <!-- Radar -->
+    <string name="radar_title">Σκοπιά</string>
+    <string name="radar_searching">Ζητῶ κύκλῳ</string>
+    <string name="radar_paused">Ἡ σκοπιὰ ἀναπαύεται</string>
+    <string name="radar_empty">Οὔπω οὐδείς. Ἀμφοτέραις ταῖς δέλτοις δεῖ τοῦ AirMesh καὶ τοῦ Bluetooth ἀνεῳγμένων.</string>
+    <string name="radar_connecting">Συνάπτεται…</string>
+    <string name="radar_outdated">Δεῖται τῆς νέας ἐκδόσεως τοῦ AirMesh</string>
+    <string name="radar_locked">Δεῖ τῆς δημοσίας κλειδός</string>
+    <string name="radar_key">Γράφε διὰ δημοσίας κλειδός</string>
+    <string name="radar_key_text">Καὶ πρὸς τὸν ἀπόντα. Ἡ ἐπιστολὴ ἄπεισι σὺν τῇ πρώτῃ παριούσῃ δέλτῳ.</string>
+    <string name="radar_key_button">Γράψον δημοσίαν κλεῖν</string>
+
+    <!-- Obstacles -->
+    <string name="obstacle_bluetooth">Τὸ Bluetooth κέκλειται</string>
+    <string name="obstacle_bluetooth_text">Ἄνευ αὐτοῦ αἱ ἐπιστολαί σου οὐ πέτονται.</string>
+    <string name="obstacle_bluetooth_button">Ἄνοιξον</string>
+    <string name="obstacle_location">Ὁ τόπος κέκλειται</string>
+    <string name="obstacle_location_text">Μέχρι τοῦ Android 11 ἡ δέλτος οὐδένα εὑρίσκει ἄνευ αὐτοῦ. Τὸ AirMesh οὐδέποτε μανθάνει ὅπου εἶ.</string>
+    <string name="obstacle_location_button">Ἄνοιξον</string>
+    <string name="obstacle_permission">Ἄδειά τις ἐλλείπει</string>
+    <string name="obstacle_permission_text">Οὐκ ἔξεστι τῷ AirMesh ζητεῖν τὰς πλησίον δέλτους.</string>
+    <string name="obstacle_permission_button">Ἐπίτρεψον</string>
+    <string name="obstacle_unsupported">Ἥδε ἡ δέλτος οὐκ ἔχει Bluetooth LE</string>
+    <string name="obstacle_unsupported_text">Ἄνευ αὐτοῦ τὸ AirMesh πρὸς οὐδένα ἀφικνεῖται.</string>
+
+    <!-- Statistics -->
+    <string name="stats_sent">Ἐπέμφθησαν</string>
+    <string name="stats_received">Ἐλήφθησαν</string>
+    <string name="stats_carried">Ἐκομίσθησαν</string>
+    <string name="stats_week">Αἱ ἑπτὰ τελευταῖαι ἡμέραι</string>
+    <string name="stats_week_empty">Ἀπὸ τῆς πρώτης ἐπιστολῆς ἄρχεται ὁ ἀριθμός.</string>
+    <plurals name="stats_on_board">
+        <item quantity="other">Νῦν κομίζεις ἀλλοτρίας ἐπιστολάς: %1$d</item>
+    </plurals>
+    <string name="stats_people">Οἱ ἐν ὁδῷ ἄνθρωποι</string>
+    <string name="stats_people_empty">Ἐνταῦθα φαίνονται πάντες, οἷς ἂν ἐντύχῃς.</string>
+    <string name="stats_person">ἐπέμφθησαν %1$d · ἐλήφθησαν %2$d · ἐκομίσθησαν %3$d</string>
+    <string-array name="ranks">
+        <item>Μαθητής</item>
+        <item>Δρομεύς</item>
+        <item>Ἡμεροδρόμος</item>
+        <item>Κῆρυξ</item>
+        <item>Πτερόεις</item>
+        <item>Διάκτορος</item>
+    </string-array>
+    <plurals name="rank_next">
+        <item quantity="other">Ἔτι %1$d μέχρι τοῦδε: %2$s</item>
+    </plurals>
+    <string name="rank_top">Οὐδεὶς ὑψηλότερον πέτεται</string>
+
+    <!-- Settings -->
+    <string name="settings_spin">Στρέφε αὐτὸ τῷ δακτύλῳ</string>
+    <string name="settings_language">Γλῶττα</string>
+    <string name="settings_feel">Ὄψις καὶ αἴσθησις</string>
+    <string name="settings_vibration">Παλμός</string>
+    <string name="settings_vibration_text">Πτερύγων παλμός, ὅταν ἐπιστολὴ ἀπίῃ ἢ ἀφίκηται</string>
+    <string name="settings_calm">Ἥσυχος κίνησις</string>
+    <string name="settings_calm_text">Ἧττον κινεῖται τὰ ἐν τῇ ὄψει</string>
+    <string name="settings_previews">Κείμενον ἐν ταῖς ἀγγελίαις</string>
+    <string name="settings_previews_text">Δείκνυσι τὰς ἐπιστολὰς καὶ κεκλεισμένου τοῦ AirMesh</string>
+    <string name="settings_health">Ἡ τοῦ δικτύου κατάστασις</string>
+    <string name="health_radio">Πομπός</string>
+    <string name="health_radio_on">Ὁρᾶται ὑπὸ τῶν ἄλλων καὶ ζητεῖ</string>
+    <string name="health_radio_hidden">Ζητεῖ μέν, οὐ δύναται δὲ φανῆναι τοῖς ἄλλοις. Ὅμως συνάπτεται αὐτοῖς.</string>
+    <string name="health_radio_starting">Ἄρχεται…</string>
+    <string name="health_links">Σύνδεσμοι</string>
+    <string name="health_links_none">Νῦν οὐδεὶς πλησίον</string>
+    <plurals name="health_links_some">
+        <item quantity="other">Εὐθὺς συνημμέναι δέλτοι: %1$d</item>
+    </plurals>
+    <string name="health_battery">Ἐργάζεται ἐν τῷ ἀφανεῖ</string>
+    <string name="health_battery_ok">Τὸ Android ἐᾷ τὸ AirMesh ἀεὶ ἐργάζεσθαι</string>
+    <string name="health_battery_limited">Τὸ Android δύναται κοιμίζειν τὸ AirMesh, ὥστε βραδέως ἀφικνεῖσθαι τὰς ἐπιστολάς.</string>
+    <string name="health_battery_button">Ἐπίτρεψον</string>
+    <string name="health_notifications">Ἀγγελίαι</string>
+    <string name="health_notifications_ok">Πεύσῃ περὶ τῶν νέων ἐπιστολῶν</string>
+    <string name="health_notifications_off">Κεκλεισμέναι εἰσίν. Αἱ νέαι ἐπιστολαὶ λήσουσί σε.</string>
+    <string name="settings_account">Τὸ σὸν ὄνομα</string>
+    <string name="settings_account_text">Τὸ ὄνομα καὶ τὸ σύνθημα οὐ μεταβάλλεται· ἀμφότερα γὰρ ὁμοῦ ἡ κλείς σού ἐστιν.</string>
+    <string name="log_out">Ἔξελθε</string>
+    <string name="log_out_question">Ἆρ’ ἐξέρχῃ;</string>
+    <string name="log_out_text">Οὐδεμία ἐπιστολὴ ἀφίξεται, πρὶν ἂν αὖθις εἰσέλθῃς. Μόνον τὸ σύνθημά σου ἀνοίγει τὴν ὁδὸν πάλιν.</string>
+    <string name="log_out_forget">Ἐξάλειψον καὶ τοὺς διαλόγους</string>
+    <string name="log_out_forget_text">Εἰ δὲ μή, μένουσί σε ἐν τῇδε τῇ δέλτῳ.</string>
+    <string name="settings_about">AirMesh %1$s · Ἄνευ διαδικτύου, ἄνευ δεσπότου</string>
+
+    <!-- Notifications -->
+    <string name="channel_messages">Ἐπιστολαί</string>
+    <string name="channel_status">Τὸ δίκτυον ἐν τῷ ἀφανεῖ</string>
+    <string name="channel_status_description">Δηλοῖ ὅτι τὸ AirMesh ἀεὶ ἀκούει</string>
+    <string name="new_message">Νέα ἐπιστολή</string>
+    <string name="reply">Ἀπόκριναι</string>
+    <string name="mark_read">Ἀνέγνων</string>
+    <string name="status_searching">Ἀκούει τῶν πλησίον δέλτων</string>
+    <plurals name="status_peers">
+        <item quantity="other">Δέλτοι πλησίον: %1$d</item>
+    </plurals>
+    <string name="status_bluetooth_off">Τὸ Bluetooth κέκλειται, αἱ ἐπιστολαὶ μένουσιν</string>
+    <string name="status_location_off">Ὁ τόπος κέκλειται, οὐδεὶς εὑρίσκεται</string>
+    <string name="status_permission">Ἄδειά τις ἐλλείπει</string>
+    <string name="status_unsupported">Ἥδε ἡ δέλτος οὐκ ἔχει Bluetooth LE</string>
+    <string name="status_password">Τὸ ὄνομά σου νῦν ἔχει σύνθημα</string>
+    <string name="status_password_text">Ἄνοιξον τὸ AirMesh καὶ ἑλοῦ σύνθημα. Μέχρι τούτου οὐδεμία ἐπιστολὴ ἀφικνεῖται.</string>
+</resources>

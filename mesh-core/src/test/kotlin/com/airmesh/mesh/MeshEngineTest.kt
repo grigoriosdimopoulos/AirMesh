@@ -31,12 +31,11 @@ class MeshEngineTest {
         assertEquals(listOf("Μαρία"), nikos.reachable)
         assertEquals(listOf("Νίκος"), maria.reachable)
 
-        val hello = nikos.write("Μαρία", "Γεια!", sealFor = maria)
-        val answer = maria.write("Νίκος", "Καλώς τον", sealFor = nikos)
+        val hello = nikos.write(maria, "Γεια!")
+        val answer = maria.write(nikos, "Καλώς τον")
         pass(SECOND)
         assertEquals("Γεια!", maria.inbox.single().text)
         assertEquals("Καλώς τον", nikos.inbox.single().text)
-        assertTrue(maria.inbox.single().sealed)
         assertTrue(nikos.has(ReceiptKind.DELIVERED, hello))
         assertTrue(maria.has(ReceiptKind.DELIVERED, answer))
         assertEquals(listOf(hello to "Μαρία"), nikos.handedOver)
@@ -55,7 +54,7 @@ class MeshEngineTest {
         assertEquals(listOf("B", "C", "D", "E"), line[0].reachable)
         assertEquals(4, line[0].engine.peers.value.last().hops)
 
-        val id = line[0].write("E", "over four hops", sealFor = line[4])
+        val id = line[0].write(line[4], "over four hops")
         pass(5 * SECOND)
         assertEquals("over four hops", line[4].inbox.single().text)
         assertEquals(listOf("B", "C", "D"), line[4].inbox.single().path)
@@ -71,7 +70,7 @@ class MeshEngineTest {
         val sender = phone("Sender", clockSkewMs = 5 * HOUR)
         val courier = phone("Courier", clockSkewMs = -3 * HOUR)
         val recipient = phone("Recipient")
-        val id = sender.write("recipient", "see you at eight")
+        val id = sender.write(recipient, "see you at eight")
         pass(HOUR)
         connect(sender, courier)
         pass(5 * SECOND)
@@ -84,7 +83,6 @@ class MeshEngineTest {
 
         val message = recipient.inbox.single()
         assertEquals("see you at eight", message.text)
-        assertFalse(message.sealed)
         assertEquals(listOf("Courier"), message.path)
         val writtenAgo = 1_700_000_000_000 + 3 * HOUR + 10 * SECOND - message.writtenAt
         assertTrue(abs(writtenAgo - 3 * HOUR) < 20 * SECOND, "wrong clocks do not matter, was $writtenAgo ms ago")
@@ -99,7 +97,7 @@ class MeshEngineTest {
     }
 
     @Test
-    fun `keys travel ahead so that strangers can write encrypted`() = world {
+    fun `the public code is enough to write to somebody who was only heard of`() = world {
         val anna = phone("Anna")
         val courier = phone("Courier")
         val zoe = phone("Zoe")
@@ -109,41 +107,65 @@ class MeshEngineTest {
         pass(3 * HOUR)
         connect(courier, anna)
         pass(5 * SECOND)
-        assertEquals(PublicKeyBytes(zoe.identity.publicKey), anna.known["Zoe"]?.key)
+        assertEquals(zoe.identity.card, anna.known["Zoe"]?.card)
         assertEquals(listOf("Courier"), anna.reachable, "Zoe is known but not around")
-    }
 
-    @Test
-    fun `an open message is sealed as soon as the key is known`() = world {
-        val anna = phone("Anna")
-        val zoe = phone("Zoe")
-        val courier = phone("Courier")
-        val id = anna.write("Zoe", "hi")
-        pass(SECOND)
-        anna.rewrite(id, "Zoe", "hi", sealFor = zoe)
-        pass(SECOND)
-        assertTrue((anna.store.messages().single().body as Body.Message).sealed)
-        connect(anna, courier)
-        pass(SECOND)
+        val id = anna.writeTo(zoe.identity.address.code, "hi")
+        pass(5 * SECOND)
+        part(courier, anna)
         connect(courier, zoe)
-        pass(SECOND)
-        assertTrue(zoe.inbox.single().sealed)
+        pass(5 * SECOND)
+        assertEquals("hi", zoe.inbox.single().text)
+        part(courier, zoe)
+        connect(courier, anna)
+        pass(5 * SECOND)
         assertTrue(anna.has(ReceiptKind.DELIVERED, id))
     }
 
     @Test
-    fun `what waited for somebody is sealed before they get to see it`() = world {
+    fun `what was written with a public code goes out as soon as its owner turns up`() = world {
         val anna = phone("Anna")
+        val other = phone("Zoe")
         val zoe = phone("Zoe")
-        val ids = List(3) { anna.write("zoe", "hi $it") }
+        val ids = List(3) { anna.writeTo(zoe.identity.address.code, "hi $it") }
+        connect(anna, other)
         pass(HOUR)
-        assertTrue(anna.store.messages().none { (it.body as Body.Message).sealed })
-        connect(anna, zoe)
-        pass(SECOND)
+        assertTrue(anna.store.messages().isEmpty() && other.inbox.isEmpty(), "somebody of the same name gets nothing")
+        connect(other, zoe)
+        pass(5 * SECOND)
         assertEquals(listOf("hi 0", "hi 1", "hi 2"), zoe.inbox.map { it.text }.sorted())
-        assertTrue(zoe.inbox.all { it.sealed })
         assertEquals(0, zoe.copies)
         assertTrue(ids.all { anna.has(ReceiptKind.DELIVERED, it) })
+        assertEquals(0, other.inbox.size)
+    }
+
+    @Test
+    fun `nobody can write without the public code`() = world {
+        val stranger = phone("Stranger")
+        val anna = phone("Anna")
+        connect(stranger, anna)
+        pass(SECOND)
+        // The key is on the card for everybody to see. What is missing has to be guessed.
+        val guess = Address(assertNotNull(stranger.known["Anna"]).card.key, ByteArray(16))
+        val id = stranger.write(anna, "Hey you", guess)
+        pass(2 * MINUTE)
+        assertTrue(anna.inbox.isEmpty())
+        assertFalse(stranger.has(ReceiptKind.DELIVERED, id))
+    }
+
+    @Test
+    fun `a message can be answered without knowing the public code`() = world {
+        val anna = phone("Anna")
+        val zoe = phone("Zoe")
+        connect(anna, zoe)
+        pass(SECOND)
+        anna.writeTo(zoe.identity.address.code, "hi")
+        pass(SECOND)
+        val message = zoe.inbox.single()
+        assertEquals(anna.identity.address.code, message.from.code)
+        zoe.write(anna, "hi you", message.from)
+        pass(SECOND)
+        assertEquals("hi you", anna.inbox.single().text)
     }
 
     @Test
@@ -153,7 +175,7 @@ class MeshEngineTest {
         connect(a, b, chunk = 20, latencyMs = 5)
         pass(5 * SECOND)
         val text = "Μῆνιν ἄειδε θεὰ ".repeat(250)
-        val id = a.write("B", text, sealFor = b)
+        val id = a.write(b, text)
         pass(30 * SECOND)
         assertEquals(text, b.inbox.single().text)
         assertTrue(a.has(ReceiptKind.DELIVERED, id))
@@ -164,7 +186,7 @@ class MeshEngineTest {
         val a = phone("A")
         val b = phone("B")
         val texts = List(6) { "message $it " + "x".repeat(200) }
-        texts.forEach { a.write("B", it, sealFor = b); pass(SECOND) }
+        texts.forEach { a.write(b, it); pass(SECOND) }
         var attempts = 0
         while (b.inbox.size < texts.size || a.receipts.size < texts.size) {
             connect(a, b, chunk = 100, breakAfter = 900 + 611 * attempts)
@@ -184,7 +206,7 @@ class MeshEngineTest {
         connect(b, a)
         pass(5 * SECOND)
         assertTrue(connected(a, b))
-        val id = a.write("B", "once", sealFor = b)
+        val id = a.write(b, "once")
         pass(5 * SECOND)
         assertEquals(1, b.inbox.size)
         assertEquals(0, b.copies)
@@ -200,7 +222,7 @@ class MeshEngineTest {
         pass(SECOND)
         connect(a, b)
         pass(5 * SECOND)
-        a.write("B", "still there?", sealFor = b)
+        a.write(b, "still there?")
         pass(5 * SECOND)
         assertEquals("still there?", b.inbox.single().text)
     }
@@ -220,7 +242,7 @@ class MeshEngineTest {
             pass(SECOND)
             assertTrue(connected(again, a))
             assertFalse(connected(a, b))
-            val id = a.write("B", "are you back?", sealFor = again)
+            val id = a.write(again, "are you back?")
             pass(SECOND)
             assertEquals("are you back?", again.inbox.single().text)
             assertTrue(a.has(ReceiptKind.DELIVERED, id))
@@ -236,7 +258,7 @@ class MeshEngineTest {
         connect(a, c)
         connect(c, b)
         pass(2 * SECOND)
-        val id = a.write("B", "x".repeat(900), sealFor = b)
+        val id = a.write(b, "x".repeat(900))
         pass(MINUTE)
         assertEquals(1, b.inbox.size)
         assertTrue(a.has(ReceiptKind.DELIVERED, id))
@@ -249,7 +271,7 @@ class MeshEngineTest {
         val others = List(4) { phone("other$it") }
         others.forEach { connect(a, it) }
         pass(SECOND)
-        val id = a.write("B", "hello", sealFor = b)
+        val id = a.write(b, "hello")
         pass(SECOND)
         assertTrue(others.all { it.store.messages().size == 1 })
         connect(others[2], b)
@@ -266,8 +288,8 @@ class MeshEngineTest {
         val line = List(14) { phone("p$it") }
         line.zipWithNext { a, b -> connect(a, b) }
         pass(MINUTE)
-        line[0].write("p10", "ten", sealFor = line[10])
-        line[0].write("p12", "twelve", sealFor = line[12])
+        line[0].write(line[10], "ten")
+        line[0].write(line[12], "twelve")
         pass(MINUTE)
         assertEquals(1, line[10].inbox.size)
         assertEquals(0, line[12].inbox.size)
@@ -283,7 +305,7 @@ class MeshEngineTest {
         connect(a, courier)
         connect(courier, liar)
         pass(SECOND)
-        val id = a.write("B", "secret", sealFor = b)
+        val id = a.write(b, "secret")
         pass(SECOND)
         val forged = PacketFactory(liar.identity)
             .receipt("B", ReceiptKind.DELIVERED, listOf(id), a.identity.node, emptyList(), 0)
@@ -308,7 +330,7 @@ class MeshEngineTest {
         connect(courier, liar)
         connect(a, liar)
         pass(SECOND)
-        val id = a.write("B", "secret", sealFor = b)
+        val id = a.write(b, "secret")
         pass(SECOND)
         val real = PacketFactory(b.identity).receipt("B", ReceiptKind.DELIVERED, listOf(id), a.identity.node, emptyList(), 0)
         val body = real.body as Body.Receipt
@@ -334,7 +356,7 @@ class MeshEngineTest {
         val fakeName = Packet(announce.id, announce.origin, "Hacked", announce.createdAt, announce.body)
         liar.plant(fakeName)
         val message = PacketFactory(liar.identity)
-            .message("B", OutgoingMessage(java.util.UUID.randomUUID(), "A", a.identity.publicKey, "I am B", 5))
+            .message("B", OutgoingMessage(java.util.UUID.randomUUID(), a.identity.address, "I am B", 5))
         liar.plant(Packet(message.id, b.identity.node, "B", message.createdAt, message.body))
         pass(3 * MINUTE)
         assertNull(a.known["Hacked"])
@@ -563,17 +585,22 @@ class MeshEngineTest {
     }
 
     @Test
-    fun `a new name reaches everybody`() = world {
+    fun `everybody learns how a name is spelled now`() = world {
         val a = phone("A")
         val b = phone("B")
-        val c = phone("C")
+        val c = phone("Νικος")
         connect(a, b)
         connect(b, c)
         pass(5 * SECOND)
-        c.engine.rename("Ερμής")
+        // Logs out and in again.
+        c.switchOff()
+        part(b, c)
+        pass(HOUR)
+        val again = phone("Νίκος", store = c.store, identity = c.identity)
+        connect(b, again)
         pass(5 * SECOND)
-        assertEquals(listOf("B", "Ερμής"), a.reachable)
-        assertEquals(c.identity.node, a.known["Ερμής"]?.node)
+        assertEquals(listOf("B", "Νίκος"), a.reachable)
+        assertEquals(c.identity.node, a.known["Νίκος"]?.node)
     }
 
     @Test
@@ -589,7 +616,7 @@ class MeshEngineTest {
         connect(a, courier)
         pass(SECOND)
         partAll()
-        val id = a.write("B", "written before the restart", sealFor = b)
+        val id = a.write(b, "written before the restart")
         pass(SECOND)
         a.switchOff()
         pass(HOUR)
@@ -609,7 +636,7 @@ class MeshEngineTest {
         b.storageBroken = true
         connect(a, b)
         pass(SECOND)
-        val id = a.write("B", "important", sealFor = b)
+        val id = a.write(b, "important")
         pass(5 * SECOND)
         assertFalse(a.has(ReceiptKind.DELIVERED, id))
         assertEquals(1, b.errors.size)
@@ -627,7 +654,7 @@ class MeshEngineTest {
         val courier = phone("Courier")
         connect(a, courier)
         pass(SECOND)
-        a.write("B", "delete me", sealFor = b)
+        a.write(b, "delete me")
         pass(SECOND)
         partAll()
         connect(a, b)
@@ -649,7 +676,7 @@ class MeshEngineTest {
         b.sleep(60 * MINUTE)
         pass(20 * SECOND)
         assertTrue(connected(a, b))
-        val id = a.write("B", "awake?", sealFor = b)
+        val id = a.write(b, "awake?")
         pass(5 * SECOND)
         assertTrue(a.has(ReceiptKind.DELIVERED, id))
     }
@@ -667,33 +694,35 @@ class MeshEngineTest {
         connect(a, b, breakAfter = 2_500)
         pass(SECOND)
         assertTrue(connected(a, b) && a.engine.peers.value.single { it.name == "B" }.linked)
-        a.write("B", "x".repeat(3_000), sealFor = b)
+        a.write(b, "x".repeat(3_000))
         pass(8 * SECOND)
         assertTrue(b.inbox.isEmpty())
         assertEquals(1, courier.store.messages().size)
     }
 
     @Test
-    fun `a phone that brings an old copy is told that it can let go`() = world {
+    fun `an app that ended right after a message was stored confirms it the next time`() = world {
         val a = phone("A")
         val b = phone("B")
         val courier = phone("Courier")
         connect(a, courier)
         pass(SECOND)
-        val id = a.write("B", "hello")
+        a.write(b, "hello")
         pass(SECOND)
         partAll()
         connect(a, b)
-        a.rewrite(id, "B", "hello", sealFor = b)
         pass(5 * SECOND)
         assertEquals(1, b.inbox.size)
         partAll()
+        b.switchOff()
+        b.store.forgetSeen()
         // Long enough for the first receipt to be thrown away.
-        b.sleep(8 * 24 * 60 * MINUTE)
+        val again = phone("B", store = b.store, identity = b.identity)
+        again.sleep(8 * 24 * HOUR)
         pass(10 * SECOND)
-        connect(courier, b)
+        connect(courier, again)
         pass(10 * SECOND)
-        assertEquals(1, b.inbox.size)
+        assertEquals(0, again.inbox.size)
         assertTrue(courier.store.messages().isEmpty())
     }
 
@@ -720,7 +749,7 @@ class MeshEngineTest {
     fun `a cancelled message is not sent`() = world {
         val a = phone("A")
         val b = phone("B")
-        val id = a.write("B", "never mind", sealFor = b)
+        val id = a.write(b, "never mind")
         pass(SECOND)
         a.cancel(id)
         pass(SECOND)
@@ -759,7 +788,7 @@ class MeshEngineTest {
                     if (round % 2 == 0) {
                         val (from, to) = people.shuffled(random)
                         val text = "$round: $from to $to"
-                        from.write(to.name, text, sealFor = to.takeIf { random.nextBoolean() })
+                        if (random.nextBoolean()) from.write(to, text) else from.writeTo(to.identity.address.code, text)
                         expected.getOrPut(to) { mutableListOf() } += text
                     }
                     pass(random.nextLong(200, 90 * SECOND))

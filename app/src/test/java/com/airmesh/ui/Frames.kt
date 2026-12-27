@@ -16,7 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
-import com.airmesh.ui.theme.HermesTheme
+import com.airmesh.ui.theme.AirMeshTheme
 import com.airmesh.ui.theme.Palette
 import java.io.File
 
@@ -28,7 +28,7 @@ private val Folder = File("build/frames")
 fun Stage.show(content: @Composable () -> Unit) {
     mainClock.autoAdvance = false
     setContent {
-        HermesTheme {
+        AirMeshTheme {
             CompositionLocalProvider(LocalNow provides Samples.now) {
                 Box(Modifier.fillMaxSize().background(Palette.Night)) { content() }
             }

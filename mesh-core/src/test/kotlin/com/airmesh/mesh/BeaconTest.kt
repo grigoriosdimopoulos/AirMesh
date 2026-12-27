@@ -30,8 +30,8 @@ class BeaconTest {
 
     @Test
     fun `padding between advertisement and scan response is skipped`() {
-        val record = manufacturer(Beacon.nodeData(node)) + ByteArray(12) + manufacturer(Beacon.nameData("Ερμής"))
-        assertEquals(Beacon.Sighting(node, "Ερμής"), Beacon.parse(record))
+        val record = manufacturer(Beacon.nodeData(node)) + ByteArray(12) + manufacturer(Beacon.nameData("Άννα"))
+        assertEquals(Beacon.Sighting(node, "Άννα"), Beacon.parse(record))
     }
 
     @Test

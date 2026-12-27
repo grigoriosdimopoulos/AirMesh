@@ -18,22 +18,29 @@ import com.airmesh.MainActivity
 import com.airmesh.R
 import com.airmesh.data.ChatEntity
 import com.airmesh.data.MessageEntity
+import com.airmesh.language.Speech
 import com.airmesh.service.AlertActionReceiver
-import com.airmesh.ui.hermes.coinPicture
+import com.airmesh.ui.kit.coinPicture
 import com.airmesh.ui.theme.Palette
-import dagger.hilt.android.qualifiers.ApplicationContext
-import javax.inject.Inject
-import javax.inject.Singleton
 
-/** Notifications about new messages, one per chat. */
-@Singleton
-class MessageAlerts @Inject constructor(@ApplicationContext private val context: Context) {
+/** A chat that is to be opened, and the account it belongs to: every account counts its chats from one. */
+data class ChatLink(val account: String, val chatId: Long) {
+    fun writeTo(intent: Intent): Intent = intent.putExtra(ACCOUNT, account).putExtra(CHAT, chatId)
 
-    private val manager = NotificationManagerCompat.from(context)
+    companion object {
+        private const val ACCOUNT = "account"
+        private const val CHAT = "chat"
 
-    init {
-        Channels.create(context)
+        fun readFrom(intent: Intent): ChatLink? {
+            val account = intent.getStringExtra(ACCOUNT) ?: return null
+            return ChatLink(account, intent.getLongExtra(CHAT, -1)).takeIf { it.chatId >= 0 }
+        }
     }
+}
+
+/** Notifications about new messages for one [account], one per chat. */
+class MessageAlerts(private val context: Context, private val speech: Speech, private val account: String) {
+    private val manager = NotificationManagerCompat.from(context)
 
     /** A [quiet] one only joins the others, without a sound and without covering the screen. */
     // Checked right here, but lint only recognises one particular way of doing so.
@@ -46,15 +53,16 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
             .setIcon(IconCompat.createWithBitmap(coinPicture(context, chat.name, COIN_SIZE)))
             .build()
         introduce(chat, sender)
+        val words = speech.context
         val style = NotificationCompat.MessagingStyle(
-            Person.Builder().setName(context.getString(R.string.you)).build(),
+            Person.Builder().setName(words.getString(R.string.you)).build(),
         )
         unread.takeLast(MAX_LINES).forEach {
-            style.addMessage(if (previews) it.text else context.getString(R.string.new_message), it.at, sender)
+            style.addMessage(if (previews) it.text else words.getString(R.string.new_message), it.at, sender)
         }
         val public = builder(chat, unread.size)
-            .setContentTitle(context.getString(R.string.app_name))
-            .setContentText(context.getString(R.string.new_message))
+            .setContentTitle(words.getString(R.string.app_name))
+            .setContentText(words.getString(R.string.new_message))
             .build()
         val notification = builder(chat, unread.size)
             .setStyle(style)
@@ -87,16 +95,16 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
 
     private fun chatIntent(chatId: Long) = Intent(context, MainActivity::class.java)
         // Part of the identity of a PendingIntent, unlike the extras.
-        .setData(Uri.parse("airmesh:chat/$chatId"))
-        .putExtra(EXTRA_CHAT, chatId)
+        .setData(Uri.parse("airmesh:$account/chat/$chatId"))
         .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        .let(ChatLink(account, chatId)::writeTo)
 
     private fun openChat(chatId: Long): PendingIntent = PendingIntent.getActivity(
         context, 0, chatIntent(chatId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
     private fun replyAction(chatId: Long): NotificationCompat.Action {
-        val label = context.getString(R.string.reply)
+        val label = speech.context.getString(R.string.reply)
         // Android writes the text into the intent, so this one has to be changeable.
         val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
         return NotificationCompat.Action.Builder(R.drawable.ic_notification, label, actionIntent(chatId, "reply", mutable))
@@ -109,7 +117,7 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
 
     private fun readAction(chatId: Long) = NotificationCompat.Action.Builder(
         R.drawable.ic_notification,
-        context.getString(R.string.mark_read),
+        speech.context.getString(R.string.mark_read),
         actionIntent(chatId, "read", PendingIntent.FLAG_IMMUTABLE),
     )
         .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
@@ -118,8 +126,8 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
 
     private fun actionIntent(chatId: Long, action: String, flag: Int): PendingIntent {
         val intent = Intent(context, AlertActionReceiver::class.java)
-            .setData(Uri.parse("airmesh:$action/$chatId"))
-            .putExtra(EXTRA_CHAT, chatId)
+            .setData(Uri.parse("airmesh:$account/$action/$chatId"))
+            .let(ChatLink(account, chatId)::writeTo)
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or flag)
     }
 
@@ -145,10 +153,9 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
         }
     }
 
-    private fun shortcutOf(chatId: Long) = "chat-$chatId"
+    private fun shortcutOf(chatId: Long) = "$account-$chatId"
 
     companion object {
-        const val EXTRA_CHAT = "chat"
         const val KEY_REPLY = "reply"
         private const val TAG = "chat"
         private const val MAX_LINES = 8
@@ -157,5 +164,14 @@ class MessageAlerts @Inject constructor(@ApplicationContext private val context:
         /** Launchers cut the icon into their own shape and show about two thirds of it. */
         private const val ICON_SIZE = 216
         private const val ICON_SHARE = 0.58f
+
+        /** When nobody is logged in, nobody should get to see whose messages have come. */
+        fun forgetAll(context: Context) {
+            val manager = NotificationManagerCompat.from(context)
+            manager.activeNotifications.filter { it.tag == TAG }.forEach { manager.cancel(TAG, it.id) }
+            val shortcuts = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_CACHED)
+            ShortcutManagerCompat.removeLongLivedShortcuts(context, shortcuts.map { it.id })
+            ShortcutManagerCompat.removeAllDynamicShortcuts(context)
+        }
     }
 }

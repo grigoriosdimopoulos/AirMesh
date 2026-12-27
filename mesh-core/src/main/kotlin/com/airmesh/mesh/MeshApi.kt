@@ -17,7 +17,7 @@ interface MeshLink {
 data class MeshPeer(
     val node: NodeId,
     val name: String,
-    val key: PublicKeyBytes,
+    val card: Card,
     /** Connected to this phone directly. */
     val linked: Boolean,
     /** Names of the phones between this one and the peer, nearest to the peer first. */
@@ -27,30 +27,16 @@ data class MeshPeer(
     val hops: Int get() = via.size + 1
 }
 
-/** Public key with value equality, so that it can live in data classes. */
-class PublicKeyBytes(val bytes: ByteArray) {
-    override fun equals(other: Any?) = other is PublicKeyBytes && other.bytes.contentEquals(bytes)
-    override fun hashCode() = bytes.contentHashCode()
-}
-
-class OutgoingMessage(
-    val id: UUID,
-    val toName: String,
-    /** Encrypts the message for the owner of this key. Null when the recipient has never been heard. */
-    val toKey: ByteArray?,
-    val text: String,
-    val writtenAt: Long,
-)
+class OutgoingMessage(val id: UUID, val to: Address, val text: String, val writtenAt: Long)
 
 class IncomingMessage(
     val id: UUID,
-    val fromNode: NodeId,
     val fromName: String,
-    val fromKey: ByteArray,
+    /** Allows to answer. */
+    val from: Address,
     val text: String,
     /** When it was written, translated to the clock of this phone. */
     val writtenAt: Long,
-    val sealed: Boolean,
     /** Names of the phones that carried it here, in order. Empty when it came directly. */
     val path: List<String>,
 )
@@ -59,8 +45,6 @@ class IncomingReceipt(
     val kind: ReceiptKind,
     val messageIds: List<UUID>,
     val fromNode: NodeId,
-    val fromName: String,
-    val fromKey: ByteArray,
     /** Names of the phones that carried the message to its recipient, in order. */
     val path: List<String>,
     val at: Long,
@@ -85,7 +69,7 @@ interface MeshListener {
 
     /**
      * A phone announced itself, for the first time or again. Returns the messages that have been
-     * waiting for its key. They are sealed before anything else is said to that phone.
+     * waiting for its card.
      */
     suspend fun onHeard(peer: MeshPeer): List<OutgoingMessage>
 

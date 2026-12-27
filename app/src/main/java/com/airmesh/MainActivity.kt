@@ -12,7 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.airmesh.bluetooth.MeshRadio
-import com.airmesh.notification.MessageAlerts
+import com.airmesh.notification.ChatLink
 import com.airmesh.ui.AirMeshRoot
 import com.airmesh.ui.model.AppViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -25,13 +25,13 @@ class MainActivity : ComponentActivity() {
     private val app: AppViewModel by viewModels()
 
     /** The chat of the notification that was tapped, until it has been opened. */
-    private var chatToOpen by mutableStateOf<Long?>(null)
+    private var chatToOpen by mutableStateOf<ChatLink?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         // After a rotation the intent is still the old one.
-        if (savedInstanceState == null) readChat(intent)
+        if (savedInstanceState == null) chatToOpen = ChatLink.readFrom(intent)
         setContent { AirMeshRoot(chatToOpen, onChatOpened = { chatToOpen = null }, app) }
     }
 
@@ -48,10 +48,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        readChat(intent)
-    }
-
-    private fun readChat(intent: Intent) {
-        chatToOpen = intent.getLongExtra(MessageAlerts.EXTRA_CHAT, -1).takeIf { it >= 0 }
+        ChatLink.readFrom(intent)?.let { chatToOpen = it }
     }
 }

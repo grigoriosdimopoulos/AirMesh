@@ -3,6 +3,7 @@
     <string name="you">Εσύ</string>
     <string name="back">Πίσω</string>
     <string name="cancel">Άκυρο</string>
+    <string name="ok">Εντάξει</string>
 
     <!-- Tabs -->
     <string name="tab_chats">Συνομιλίες</string>
@@ -10,12 +11,40 @@
     <string name="tab_stats">Ταξίδια</string>
     <string name="tab_settings">Ρυθμίσεις</string>
 
-    <!-- Introduction -->
+    <!-- The way in -->
     <string name="intro_tagline">Μηνύματα με φτερά.\nΧωρίς ίντερνετ, χωρίς κεραίες.</string>
-    <string name="intro_name_title">Πώς σε φωνάζουν;</string>
-    <string name="intro_name_text">Με αυτό το όνομα σε βρίσκουν οι άλλοι. Χαράζεται στο νόμισμά σου.</string>
     <string name="intro_name_hint">Το όνομά σου</string>
-    <string name="intro_name_button">Χάραξε το νόμισμα</string>
+    <string name="entry_new">Πρώτη φορά εδώ</string>
+    <string name="entry_known">Έχω ήδη όνομα</string>
+    <string name="entry_residents">Σε αυτό το κινητό</string>
+    <string name="entry_upgrade_title">Καλώς ήρθες ξανά, %1$s</string>
+    <string name="entry_upgrade_text">Από εδώ και πέρα το όνομά σου προστατεύεται με κωδικό, για να μην το χρησιμοποιεί κανείς άλλος. Διάλεξε έναν. Οι συνομιλίες σου μένουν όπως είναι.</string>
+    <string name="entry_upgrade_button">Διάλεξε κωδικό</string>
+    <string name="entry_new_title">Το όνομα και ο κωδικός σου</string>
+    <string name="entry_new_text">Μαζί γίνονται το ιδιωτικό σου κλειδί. Κάποιος άλλος μπορεί να διαλέξει το ίδιο όνομα, αλλά ποτέ το κλειδί σου.</string>
+    <string name="entry_password_hint">Κωδικός</string>
+    <string name="entry_repeat_hint">Ο κωδικός ξανά</string>
+    <string name="entry_repeat_differs">Οι δύο κωδικοί δεν είναι ίδιοι.</string>
+    <string name="password_show">Εμφάνιση κωδικού</string>
+    <string name="password_hide">Απόκρυψη κωδικού</string>
+    <string name="entry_new_button">Σφυρηλάτησε το κλειδί</string>
+    <string name="entry_new_note">Φύλαξε καλά τον κωδικό. Δεν υπάρχει διακομιστής, οπότε κανείς δεν μπορεί να σου τον αλλάξει αν τον ξεχάσεις.</string>
+    <string name="entry_taken_here">Υπάρχει ήδη λογαριασμός με όνομα %1$s σε αυτό το κινητό. Κάνε σύνδεση ή διάλεξε άλλο όνομα.</string>
+    <string name="entry_taken_nearby">Κάποιος κοντά σου λέγεται ήδη %1$s. Διάλεξε άλλο όνομα ή, αν είναι δικό σου, κάνε σύνδεση.</string>
+    <string name="entry_wrong_password">Δεν είναι αυτός ο κωδικός για το όνομα %1$s.</string>
+    <string name="entry_known_title">Καλώς ήρθες ξανά</string>
+    <string name="entry_known_text">Ο κωδικός σου είναι το ιδιωτικό σου κλειδί. Με αυτόν έχεις το ίδιο όνομα και το ίδιο δημόσιο κλειδί σε κάθε κινητό.</string>
+    <string name="entry_known_button">Σύνδεση</string>
+    <string name="strength_short">Τουλάχιστον %1$d χαρακτήρες</string>
+    <string name="strength_weak">Μαντεύεται εύκολα. Δοκίμασε μερικές λέξεις που μόνο εσύ θα έβαζες μαζί.</string>
+    <string name="strength_fair">Αρκετά καλός</string>
+    <string name="strength_strong">Δυνατός</string>
+    <string name="strength_excellent">Αντάξιος του Ολύμπου</string>
+    <string name="forge_title">Το κλειδί σου σφυρηλατείται</string>
+    <string name="forge_text_new">Το όνομα και ο κωδικός σου λιώνουν και γίνονται ένα ιδιωτικό κλειδί που μόνο εσύ μπορείς να ξαναφτιάξεις.</string>
+    <string name="forge_text_known">Ο κωδικός σου γίνεται ξανά το ιδιωτικό σου κλειδί.</string>
+
+    <!-- Permissions -->
     <string name="intro_wings_title">Άνοιξε τα φτερά σου</string>
     <string name="intro_wings_text">Το AirMesh μιλάει με τα κινητά γύρω σου μέσω Bluetooth. Το Android θέλει πρώτα την άδειά σου.</string>
     <string name="intro_wings_nearby">Εντοπισμός κοντινών κινητών</string>
@@ -30,9 +59,47 @@
     <string name="intro_wings_denied">Το Android δεν ρωτάει πια γι\' αυτό. Δώσε την άδεια από τις ρυθμίσεις της εφαρμογής.</string>
     <string name="open_settings">Άνοιγμα ρυθμίσεων</string>
 
+    <!-- Keys -->
+    <string name="key_label">Δημόσιο κλειδί</string>
+    <string name="key_mine">Το δημόσιο κλειδί μου</string>
+    <string name="key_mine_short">Το κλειδί μου</string>
+    <string name="key_mine_text">Όποιος θέλει να σου γράψει πρέπει να το βάλει, σαν κωδικό. Δώσε το μόνο σε όσους θέλεις να σου γράφουν.</string>
+    <string name="key_back_mine">Ό,τι στέλνεται σε αυτό το κλειδί ανοίγει μόνο με τον κωδικό μου.</string>
+    <string name="key_back_other">Ό,τι στέλνεται σε αυτό το κλειδί ανοίγει μόνο με τον κωδικό του κατόχου του.</string>
+    <string name="key_new_title">Αυτό είναι το δημόσιο κλειδί σου</string>
+    <string name="key_new_text">Όποιος θέλει να σου γράψει πρέπει να το βάλει, σαν κωδικό. Θα το βρίσκεις πάντα στις ρυθμίσεις.</string>
+    <string name="key_new_button">Απογείωση</string>
+    <string name="key_check_title">Αυτό είναι το δημόσιο κλειδί σου;</string>
+    <string name="key_check_text">Αυτό το κινητό δεν σε ξέρει ακόμα. Αν δεν είναι αυτά τα ψηφία που έχεις δώσει στους φίλους σου, το όνομα ή ο κωδικός γράφτηκε λάθος.</string>
+    <string name="key_check_yes">Ναι, είναι το δικό μου</string>
+    <string name="key_check_no">Όχι, ξανά από την αρχή</string>
+    <string name="key_share">Κοινοποίηση</string>
+    <string name="key_share_text">Γράψε μου στο AirMesh, ακόμα και χωρίς ίντερνετ! Το όνομά μου εκεί είναι %1$s και το δημόσιο κλειδί μου %2$s</string>
+    <string name="key_title_anybody">Σε ποιον θέλεις να γράψεις;</string>
+    <string name="key_title_person">Δημόσιο κλειδί: %1$s</string>
+    <string name="key_text_anybody">Βάλε το δημόσιο κλειδί αυτού του ανθρώπου. Είναι ο κωδικός για να του γράφεις.</string>
+    <string name="key_text_person">Χωρίς αυτό δεν μπορείς να γράψεις. Ζήτησέ το: ο καθένας βρίσκει το δικό του στις ρυθμίσεις.</string>
+    <string name="key_text_chat">Αυτή η συνομιλία είναι από την εποχή πριν τους κωδικούς. Βάλε το νέο δημόσιο κλειδί για να συνεχίσεις.</string>
+    <string name="key_field">Δημόσιο κλειδί, 20 ψηφία</string>
+    <string name="key_paste">Επικόλληση</string>
+    <string name="key_mistyped">Κάποιο ψηφίο είναι λάθος.</string>
+    <string name="key_own">Αυτό είναι το δικό σου κλειδί.</string>
+    <string name="key_foreign">Αυτό το κλειδί ανήκει σε κάποιον άλλον.</string>
+    <string name="key_foreign_known">Αυτό το κλειδί ανήκει σε άλλον: %1$s</string>
+    <string name="key_right">Άνοιξε! Τώρα μπορείς να γράψεις: %1$s</string>
+    <string name="key_right_unknown">Άνοιξε! Κανείς με αυτό το κλειδί δεν έχει περάσει από εδώ ακόμα.</string>
+    <string name="key_name_hint">Όνομα αυτού του ανθρώπου</string>
+    <string name="key_open_chat">Έναρξη συνομιλίας</string>
+    <string name="key_confirmed">Αυτό το κλειδί το πήρες από τον κάτοχό του, άρα δεν κρύβεται άλλος πίσω από το όνομα.</string>
+    <string name="key_unconfirmed">Αυτό το κλειδί ήρθε με το πρώτο μήνυμα. Σύγκρινέ το με αυτό που βλέπει ο άνθρωπος αυτός στις ρυθμίσεις του. Αν είναι ίδιο, τότε στ\' αλήθεια γράφει εκείνος.</string>
+    <string name="key_unconfirmed_short">Το κλειδί δεν έχει συγκριθεί ακόμα</string>
+    <string name="key_confirm">Είναι ίδιο</string>
+    <string name="chat_locked_text">Για να γράψεις εδώ χρειάζεσαι το δημόσιο κλειδί αυτού του ανθρώπου.</string>
+    <string name="chat_locked_button">Βάλε το δημόσιο κλειδί</string>
+
     <!-- Presence -->
     <string name="presence_linked">Ακριβώς δίπλα σου</string>
-    <string name="presence_via">Προσβάσιμος μέσω %1$s</string>
+    <string name="presence_via">Σε εμβέλεια μέσω: %1$s</string>
     <string name="presence_away">Τελευταία φορά %1$s</string>
     <string name="presence_unknown">Δεν έχετε συναντηθεί ακόμα</string>
     <string name="presence_typing">γράφει…</string>
@@ -46,9 +113,11 @@
         <item quantity="other">%1$d κινητά κοντά</item>
     </plurals>
     <string name="chats_empty_title">Δεν πέταξε τίποτα ακόμα</string>
-    <string name="chats_empty_text">Άνοιξε το ραντάρ και γράψε σε κάποιον γύρω σου. Ή γράψε σε ένα όνομα: το μήνυμα περιμένει μέχρι να πλησιάσει αυτός ο άνθρωπος.</string>
-    <string name="chats_empty_button">Άνοιξε το ραντάρ</string>
+    <string name="chats_empty_text">Βάλε το δημόσιο κλειδί ενός φίλου και γράψε του, ακόμα κι αν είναι μακριά. Το μήνυμα περιμένει μέχρι να βρει τον δρόμο του.</string>
+    <string name="chats_empty_button">Βάλε δημόσιο κλειδί</string>
+    <string name="chats_empty_radar">Ποιος είναι γύρω μου;</string>
     <string name="chats_new">Νέα συνομιλία</string>
+    <string name="write_to">Γράψε μήνυμα: %1$s</string>
     <plurals name="chats_unread">
         <item quantity="one">%1$d αδιάβαστο μήνυμα</item>
         <item quantity="other">%1$d αδιάβαστα μηνύματα</item>
@@ -60,6 +129,10 @@
     <string name="yesterday">Χθες</string>
     <string name="today">Σήμερα</string>
     <string name="now">τώρα</string>
+    <string name="warning_doubled">Ο λογαριασμός σου είναι ανοιχτός και σε άλλο κινητό</string>
+    <string name="warning_doubled_text">Κάθε μήνυμα φτάνει μόνο στο ένα από τα δύο. Κάνε αποσύνδεση στο άλλο.</string>
+    <string name="warning_namesake">Και κάποιος άλλος κοντά σου λέγεται %1$s</string>
+    <string name="warning_namesake_text">Σας ξεχωρίζουν τα δημόσια κλειδιά σας.</string>
 
     <!-- Conversation -->
     <string name="write_hint">Μήνυμα…</string>
@@ -68,14 +141,8 @@
     <string name="conversation_empty_near">Βρίσκεται κοντά σου. Το μήνυμά σου φτάνει σε μια στιγμή.</string>
     <string name="conversation_empty_far">Δεν βρίσκεται σε εμβέλεια. Το μήνυμά σου πετάει από κινητό σε κινητό μέχρι να βρει τον δρόμο του.</string>
     <string name="unread_line">Νέα μηνύματα</string>
-    <string name="twin_title">Κι άλλο κινητό λέγεται %1$s</string>
-    <string name="twin_text">Αν είναι ο ίδιος άνθρωπος με νέο κινητό, μπορείς να συνεχίσεις τη συνομιλία εκεί.</string>
-    <string name="twin_button">Ίδιος άνθρωπος</string>
     <string name="chat_info">Λεπτομέρειες συνομιλίας: %1$s</string>
     <string name="to_newest">Στο νεότερο μήνυμα</string>
-    <string name="seal_title">Σφραγίδα συνομιλίας</string>
-    <string name="seal_text">Τα μηνύματά σου ανοίγουν μόνο στο κινητό με όνομα %1$s. Συγκρίνετε αυτόν τον αριθμό στα δύο κινητά: αν είναι ίδιος, δεν μπαίνει κανείς ανάμεσα.</string>
-    <string name="seal_unknown">Μόλις συναντηθείτε, τα μηνύματά σου κρυπτογραφούνται μόνο για αυτό το κινητό. Μέχρι τότε είναι απλώς υπογεγραμμένα.</string>
 
     <!-- Journey of a message -->
     <string name="journey_title">Το ταξίδι</string>
@@ -90,8 +157,6 @@
         <item quantity="other">Το κουβάλησαν %1$d κινητά</item>
     </plurals>
     <string name="journey_sealed">Κρυπτογραφημένο από άκρη σε άκρη. Τα ενδιάμεσα κινητά δεν βλέπουν τίποτα.</string>
-    <string name="journey_open">Υπογεγραμμένο αλλά όχι κρυπτογραφημένο, γιατί το κινητό με όνομα %1$s δεν είχε βρεθεί ποτέ σε εμβέλεια.</string>
-    <string name="journey_open_in">Υπογεγραμμένο αλλά όχι κρυπτογραφημένο, γιατί γράφτηκε πριν συναντηθούν τα κινητά σας.</string>
     <string name="copy">Αντιγραφή</string>
     <string name="copied">Αντιγράφηκε</string>
     <string name="delete">Διαγραφή</string>
@@ -106,10 +171,11 @@
     <string name="radar_paused">Το ραντάρ ξεκουράζεται</string>
     <string name="radar_empty">Κανείς ακόμα. Και τα δύο κινητά θέλουν ανοιχτό το AirMesh και το Bluetooth.</string>
     <string name="radar_connecting">Συνδέεται…</string>
-    <string name="radar_by_name">Γράψε σε ένα όνομα</string>
-    <string name="radar_by_name_text">Για κάποιον που δεν είναι εδώ. Το μήνυμα περιμένει και φεύγει με το πρώτο κινητό που θα περάσει.</string>
-    <string name="radar_name_hint">Όνομα</string>
-    <string name="radar_open">Έναρξη συνομιλίας</string>
+    <string name="radar_outdated">Θέλει τη νέα έκδοση του AirMesh</string>
+    <string name="radar_locked">Χρειάζεται δημόσιο κλειδί</string>
+    <string name="radar_key">Γράψε με δημόσιο κλειδί</string>
+    <string name="radar_key_text">Και σε κάποιον που δεν είναι εδώ. Το μήνυμα φεύγει με το πρώτο κινητό που θα περάσει.</string>
+    <string name="radar_key_button">Βάλε δημόσιο κλειδί</string>
 
     <!-- Obstacles -->
     <string name="obstacle_bluetooth">Το Bluetooth είναι κλειστό</string>
@@ -143,7 +209,7 @@
         <item>Αγγελιαφόρος</item>
         <item>Κήρυκας</item>
         <item>Φτερωτός</item>
-        <item>Ερμής</item>
+        <item>Αγγελιαφόρος των θεών</item>
     </string-array>
     <plurals name="rank_next">
         <item quantity="one">%1$d μήνυμα ακόμα για: %2$s</item>
@@ -153,8 +219,7 @@
 
     <!-- Settings -->
     <string name="settings_spin">Γύρισέ το με το δάχτυλό σου</string>
-    <string name="settings_rename">Αλλαγή ονόματος</string>
-    <string name="settings_save">Αποθήκευση</string>
+    <string name="settings_language">Γλώσσα</string>
     <string name="settings_feel">Εμφάνιση και αίσθηση</string>
     <string name="settings_vibration">Δόνηση</string>
     <string name="settings_vibration_text">Ένα φτερούγισμα όταν φεύγει ή φτάνει μήνυμα</string>
@@ -180,9 +245,14 @@
     <string name="health_notifications">Ειδοποιήσεις</string>
     <string name="health_notifications_ok">Θα μαθαίνεις για νέα μηνύματα</string>
     <string name="health_notifications_off">Κλειστές. Δεν θα καταλαβαίνεις τα νέα μηνύματα.</string>
-    <string name="settings_seal">Σφραγισμένα μηνύματα</string>
-    <string name="settings_seal_text">Κάθε μήνυμα προς κάποιον που έχεις συναντήσει κρυπτογραφείται μόνο για το δικό του κινητό. Όσα κινητά το κουβαλάνε βλέπουν μόνο για ποιον είναι. Πάτησε το όνομα σε μια συνομιλία για να συγκρίνετε τη σφραγίδα της.</string>
-    <string name="settings_about">AirMesh %1$s · Χωρίς ίντερνετ, χωρίς λογαριασμό, χωρίς διακομιστή</string>
+    <string name="settings_account">Λογαριασμός</string>
+    <string name="settings_account_text">Το όνομα και ο κωδικός δεν αλλάζουν, γιατί μαζί είναι το κλειδί σου.</string>
+    <string name="log_out">Αποσύνδεση</string>
+    <string name="log_out_question">Αποσύνδεση;</string>
+    <string name="log_out_text">Μέχρι να συνδεθείς ξανά δεν φτάνει κανένα μήνυμα. Μόνο ο κωδικός σου σε φέρνει πίσω.</string>
+    <string name="log_out_forget">Διαγραφή και των συνομιλιών</string>
+    <string name="log_out_forget_text">Αλλιώς σε περιμένουν σε αυτό το κινητό.</string>
+    <string name="settings_about">AirMesh %1$s · Χωρίς ίντερνετ, χωρίς διακομιστή</string>
 
     <!-- Notifications -->
     <string name="channel_messages">Μηνύματα</string>
@@ -200,4 +270,6 @@
     <string name="status_location_off">Η τοποθεσία είναι κλειστή, δεν βρίσκεται κανείς</string>
     <string name="status_permission">Λείπει μια άδεια</string>
     <string name="status_unsupported">Αυτό το κινητό δεν έχει Bluetooth LE</string>
+    <string name="status_password">Το όνομά σου έχει πλέον κωδικό</string>
+    <string name="status_password_text">Άνοιξε το AirMesh και διάλεξε έναν. Μέχρι τότε δεν φτάνουν μηνύματα.</string>
 </resources>

@@ -9,73 +9,62 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.airmesh.R
 import com.airmesh.bluetooth.Obstacle
-import com.airmesh.ui.hermes.GoldField
-import com.airmesh.ui.hermes.Icons
-import com.airmesh.ui.hermes.IdentityCoin
-import com.airmesh.ui.hermes.Panel
-import com.airmesh.ui.hermes.QuietButton
-import com.airmesh.ui.hermes.SwitchRow
-import com.airmesh.ui.hermes.gilded
+import com.airmesh.language.Language
+import com.airmesh.ui.kit.Icons
+import com.airmesh.ui.kit.IdentityCoin
+import com.airmesh.ui.kit.KeyCard
+import com.airmesh.ui.kit.Panel
+import com.airmesh.ui.kit.QuietButton
+import com.airmesh.ui.kit.SwitchRow
+import com.airmesh.ui.kit.gilded
+import com.airmesh.ui.model.OwnCard
 import com.airmesh.ui.model.SettingsState
 import com.airmesh.ui.theme.Palette
 
 class SettingsActions(
-    val onRename: (String) -> Unit,
-    val onVibration: (Boolean) -> Unit,
-    val onCalm: (Boolean) -> Unit,
-    val onPreviews: (Boolean) -> Unit,
-    val onFix: (Obstacle) -> Unit,
-    val onNotifications: () -> Unit,
-    val onBattery: () -> Unit,
+    val onLanguage: (Language) -> Unit = {},
+    val onVibration: (Boolean) -> Unit = {},
+    val onCalm: (Boolean) -> Unit = {},
+    val onPreviews: (Boolean) -> Unit = {},
+    /** With forget the account and its chats disappear from this phone. */
+    val onLogOut: (forget: Boolean) -> Unit = {},
+    val onFix: (Obstacle) -> Unit = {},
+    val onNotifications: () -> Unit = {},
+    val onBattery: () -> Unit = {},
 )
 
 @Composable
-fun SettingsScreen(state: SettingsState, actions: SettingsActions, padding: PaddingValues) {
-    var renaming by rememberSaveable { mutableStateOf(false) }
+fun SettingsScreen(state: SettingsState, language: Language, actions: SettingsActions, padding: PaddingValues) {
+    var leaving by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(padding),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            IdentityCoin(state.name, state.seal)
-            Text(state.name, Modifier.gilded(), style = MaterialTheme.typography.displaySmall)
-            Text(stringResource(R.string.settings_spin), style = MaterialTheme.typography.bodySmall, color = Palette.Dust)
-            QuietButton(
-                stringResource(R.string.settings_rename), { renaming = true }, Modifier.padding(top = 6.dp), Icons.Pencil,
-            )
+        Identity(state.card)
+        Section(stringResource(R.string.settings_language)) {
+            LanguageChips(language, actions.onLanguage, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp))
         }
         Health(state, actions)
         Section(stringResource(R.string.settings_feel)) {
@@ -92,12 +81,15 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, padding: Padd
                 Icons.Bell, state.previews, actions.onPreviews,
             )
         }
-        Section(stringResource(R.string.settings_seal)) {
+        Section(stringResource(R.string.settings_account)) {
             Text(
-                stringResource(R.string.settings_seal_text),
-                Modifier.padding(vertical = 8.dp),
+                stringResource(R.string.settings_account_text),
+                Modifier.padding(top = 8.dp, bottom = 14.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Palette.Sand,
+            )
+            QuietButton(
+                stringResource(R.string.log_out), { leaving = true }, Modifier.fillMaxWidth().padding(bottom = 8.dp), Icons.LogOut,
             )
         }
         Text(
@@ -108,7 +100,28 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions, padding: Padd
             textAlign = TextAlign.Center,
         )
     }
-    if (renaming) RenameDialog(state.name, actions.onRename) { renaming = false }
+    if (leaving) LogOutDialog(actions.onLogOut) { leaving = false }
+}
+
+/** Who the user is for everybody else. */
+@Composable
+private fun Identity(card: OwnCard) = Column(
+    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    IdentityCoin(card.name, card.key, size = 176.dp)
+    Text(card.name, Modifier.padding(top = 2.dp).gilded(), style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+    Text(stringResource(R.string.settings_spin), style = MaterialTheme.typography.bodySmall, color = Palette.Dust)
+    KeyCard(
+        card.name, card.key, stringResource(R.string.key_label), stringResource(R.string.key_back_mine),
+        Modifier.padding(top = 18.dp),
+    )
+    Text(
+        stringResource(R.string.key_mine_text),
+        Modifier.widthIn(max = 420.dp).padding(vertical = 14.dp),
+        style = MaterialTheme.typography.bodySmall, color = Palette.Sand, textAlign = TextAlign.Center,
+    )
+    KeyButtons(card)
 }
 
 @Composable
@@ -187,27 +200,21 @@ private fun Condition(
     }
 }
 
+/** The chats stay on the phone unless the user wants them gone. */
 @Composable
-private fun RenameDialog(current: String, onRename: (String) -> Unit, onDismiss: () -> Unit) {
-    var name by rememberSaveable { mutableStateOf(current) }
-    val focus = remember { FocusRequester() }
-    fun save() {
-        if (name.isBlank()) return
-        onRename(name)
-        onDismiss()
-    }
+private fun LogOutDialog(onLogOut: (forget: Boolean) -> Unit, onDismiss: () -> Unit) {
+    var forget by rememberSaveable { mutableStateOf(false) }
     GoldDialog(
-        stringResource(R.string.settings_rename), stringResource(R.string.settings_save), ::save, onDismiss,
-        enabled = name.isNotBlank(),
+        stringResource(R.string.log_out_question), stringResource(R.string.log_out),
+        {
+            onDismiss()
+            onLogOut(forget)
+        },
+        onDismiss,
     ) {
-        GoldField(
-            name,
-            { name = limitName(it) },
-            stringResource(R.string.intro_name_hint),
-            Modifier.focusRequester(focus),
-            keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-            actions = KeyboardActions { save() },
+        Text(stringResource(R.string.log_out_text), style = MaterialTheme.typography.bodyMedium, color = Palette.Sand)
+        SwitchRow(
+            stringResource(R.string.log_out_forget), stringResource(R.string.log_out_forget_text), Icons.Trash, forget, { forget = it },
         )
-        LaunchedEffect(Unit) { focus.requestFocus() }
     }
 }

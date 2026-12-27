@@ -7,64 +7,46 @@ internal class PacketFactory(private val identity: Identity) {
 
     fun announce(name: String, now: Long): Packet =
         Packet(
-            id = Packet.deriveId("announce", identity.publicKey, name, now),
+            id = Packet.deriveId("announce", identity.address.key, name, now),
             origin = identity.node,
             originName = name,
             createdAt = now,
-            body = Body.Announce(
-                publicKey = identity.publicKey,
-                signature = identity.sign(announceFields(identity.publicKey, name, now)),
-            ),
+            body = Body.Announce(identity.card, identity.sign(announceFields(identity.card, name, now))),
         )
 
+    /** Nobody on the way gets to see more than from which phone to which one it goes. */
     fun message(name: String, message: OutgoingMessage): Packet {
         val text = message.text.toByteArray(Charsets.UTF_8)
         require(text.size <= Packet.MAX_TEXT_BYTES) { "message of ${text.size} bytes" }
-        val recipient = message.toKey
-        val toNode = recipient?.let(NodeId::ofKey)
-        val body = if (recipient != null) {
-            val context = messageFields(message.id, name, message.toName, message.writtenAt)
-            Body.Message(
-                messageId = message.id,
-                toName = message.toName,
-                toNode = toNode,
-                senderKey = identity.publicKey,
-                sealed = true,
-                content = identity.seal(recipient, message.id, context, text),
-                signature = ByteArray(0),
-            )
-        } else {
-            val signed = messageFields(message.id, name, message.toName, message.writtenAt) + text
-            Body.Message(
-                messageId = message.id,
-                toName = message.toName,
-                toNode = null,
-                senderKey = identity.publicKey,
-                sealed = false,
-                content = text,
-                signature = identity.sign(signed),
-            )
-        }
+        val context = messageFields(message.id, name, message.writtenAt)
         return Packet(
-            id = Packet.deriveId("message", message.id, identity.publicKey, toNode),
+            id = Packet.deriveId("message", message.id, identity.address.key, message.to.node),
             origin = identity.node,
             originName = name,
             createdAt = message.writtenAt,
-            body = body,
+            body = Body.Message(
+                messageId = message.id,
+                toNode = message.to.node,
+                senderKey = identity.address.key,
+                // With the entry of the sender, because whoever gets a message may answer it.
+                content = identity.seal(message.to, message.id, context, identity.address.entry + text),
+            ),
         )
     }
 
-    /** The text of a message addressed to this phone, or null when it is forged or damaged. */
-    fun read(packet: Packet, message: Body.Message): String? {
+    /** What a message for this phone says, or null when it is forged, damaged or sealed without the entry. */
+    fun read(packet: Packet, message: Body.Message): Letter? {
         if (NodeId.ofKey(message.senderKey) != packet.origin) return null
-        val context = messageFields(message.messageId, packet.originName, message.toName, packet.createdAt)
-        val text = when {
-            message.sealed -> identity.open(message.senderKey, message.messageId, context, message.content)
-            Identity.verify(message.senderKey, context + message.content, message.signature) -> message.content
-            else -> null
-        }
-        return text?.toString(Charsets.UTF_8)
+        val context = messageFields(message.messageId, packet.originName, packet.createdAt)
+        val content = identity.open(message.senderKey, message.messageId, context, message.content)
+        if (content == null || content.size < Address.ENTRY_BYTES) return null
+        return Letter(
+            from = Address(message.senderKey, content.copyOf(Address.ENTRY_BYTES)),
+            text = content.decodeToString(startIndex = Address.ENTRY_BYTES),
+        )
     }
+
+    class Letter(val from: Address, val text: String)
 
     fun receipt(
         name: String,
@@ -75,7 +57,7 @@ internal class PacketFactory(private val identity: Identity) {
         now: Long,
     ): Packet =
         Packet(
-            id = Packet.deriveId("receipt", kind, messageIds, identity.publicKey),
+            id = Packet.deriveId("receipt", kind, messageIds, identity.address.key),
             origin = identity.node,
             originName = name,
             createdAt = now,
@@ -83,7 +65,7 @@ internal class PacketFactory(private val identity: Identity) {
                 kind = kind,
                 messageIds = messageIds,
                 toNode = toNode,
-                recipientKey = identity.publicKey,
+                recipientKey = identity.address.key,
                 path = path,
                 signature = identity.sign(receiptFields(kind, messageIds, toNode, path)),
             ),
@@ -91,10 +73,10 @@ internal class PacketFactory(private val identity: Identity) {
 
     companion object {
         fun isGenuine(packet: Packet, announce: Body.Announce): Boolean =
-            NodeId.ofKey(announce.publicKey) == packet.origin &&
+            announce.card.node == packet.origin &&
                 Identity.verify(
-                    announce.publicKey,
-                    announceFields(announce.publicKey, packet.originName, packet.createdAt),
+                    announce.card.key,
+                    announceFields(announce.card, packet.originName, packet.createdAt),
                     announce.signature,
                 )
 
@@ -106,11 +88,11 @@ internal class PacketFactory(private val identity: Identity) {
                     receipt.signature,
                 )
 
-        private fun announceFields(key: ByteArray, name: String, createdAt: Long) =
-            Packet.fields("airmesh announce v1", key, name, createdAt)
+        private fun announceFields(card: Card, name: String, createdAt: Long) =
+            Packet.fields("airmesh announce v2", card.toBytes(), name, createdAt)
 
-        private fun messageFields(id: UUID, fromName: String, toName: String, createdAt: Long) =
-            Packet.fields("airmesh message v1", id, fromName, toName, createdAt)
+        private fun messageFields(id: UUID, fromName: String, createdAt: Long) =
+            Packet.fields("airmesh message v2", id, fromName, createdAt)
 
         private fun receiptFields(kind: ReceiptKind, ids: List<UUID>, toNode: NodeId, path: List<String>) =
             Packet.fields("airmesh receipt v1", kind, ids, toNode, path.size, *path.toTypedArray())

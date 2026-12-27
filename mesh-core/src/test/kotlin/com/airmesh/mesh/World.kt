@@ -49,6 +49,8 @@ class World(private val test: TestScope) {
 
     class Wire(var budget: Int)
 
+    private class Waiting(val id: UUID, val code: PublicCode, val text: String, val writtenAt: Long)
+
     inner class SimLink(
         override val outgoing: Boolean,
         private val from: Phone,
@@ -101,8 +103,8 @@ class World(private val test: TestScope) {
         val errors = mutableListOf<Throwable>()
         val sent = mutableMapOf<UUID, NodeId?>()
 
-        /** Messages to somebody whose key is not known yet. */
-        private val waiting = mutableListOf<OutgoingMessage>()
+        /** Messages to somebody of whom only the public code is known. */
+        private val waiting = mutableListOf<Waiting>()
         var carried = 0
         var storageBroken = false
         var copies = 0
@@ -122,19 +124,22 @@ class World(private val test: TestScope) {
             slept += ms
         }
 
-        fun write(toName: String, text: String, sealFor: Phone? = null): UUID {
+        fun write(to: Phone, text: String, address: Address = to.identity.address): UUID {
             val id = UUID.randomUUID()
-            sent[id] = sealFor?.identity?.node
-            val message = OutgoingMessage(id, toName, sealFor?.identity?.publicKey, text, clock())
-            if (sealFor == null) waiting += message
+            sent[id] = to.identity.node
+            val message = OutgoingMessage(id, address, text, clock())
             test.backgroundScope.launch { engine.send(message) }
             return id
         }
 
-        fun rewrite(id: UUID, toName: String, text: String, sealFor: Phone) {
-            sent[id] = sealFor.identity.node
-            val message = OutgoingMessage(id, toName, sealFor.identity.publicKey, text, clock())
-            test.backgroundScope.launch { engine.send(message) }
+        /** Like [write], but nothing except the public code is known. */
+        fun writeTo(code: PublicCode, text: String): UUID {
+            val id = UUID.randomUUID()
+            sent[id] = null
+            val message = Waiting(id, code, text, clock())
+            val address = known.values.firstNotNullOfOrNull { it.card.open(code) }
+            if (address == null) waiting += message else test.backgroundScope.launch { engine.send(message.sealedFor(address)) }
+            return id
         }
 
         /** Makes the phone hand out a packet that its own app would never create. */
@@ -147,7 +152,7 @@ class World(private val test: TestScope) {
         }
 
         fun read(message: IncomingMessage) {
-            test.backgroundScope.launch { engine.markRead(listOf(message.id), message.fromNode) }
+            test.backgroundScope.launch { engine.markRead(listOf(message.id), message.from.node) }
         }
 
         fun has(kind: ReceiptKind, id: UUID) = receipts.any { it.kind == kind && id in it.messageIds }
@@ -173,10 +178,14 @@ class World(private val test: TestScope) {
 
         override suspend fun onHeard(peer: MeshPeer): List<OutgoingMessage> {
             known[peer.name] = peer
-            val now = waiting.filter { UserName.same(it.toName, peer.name) }
-            waiting -= now.toSet()
-            now.forEach { sent[it.id] = peer.node }
-            return now.map { OutgoingMessage(it.id, peer.name, peer.key.bytes, it.text, it.writtenAt) }
+            val ready = waiting.filter { peer.card.open(it.code) != null }
+            waiting -= ready.toSet()
+            return ready.map { it.sealedFor(peer.card.open(it.code)!!) }
+        }
+
+        private fun Waiting.sealedFor(address: Address): OutgoingMessage {
+            sent[id] = address.node
+            return OutgoingMessage(id, address, text, writtenAt)
         }
 
         override fun onTyping(node: NodeId, active: Boolean) {

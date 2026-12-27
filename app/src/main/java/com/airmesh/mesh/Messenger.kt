@@ -20,16 +20,12 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** Something that just happened in the mesh, for the animations to pick up. */
 sealed interface MeshEvent {
@@ -40,18 +36,27 @@ sealed interface MeshEvent {
     data class Carried(val from: NodeId) : MeshEvent
 }
 
+/** To whom a public key belongs, as far as this phone knows. */
+sealed interface KeyOwner {
+    data object Myself : KeyOwner
+
+    data class Somebody(val node: NodeId, val name: String) : KeyOwner
+
+    /** Has not been heard yet. */
+    data object Unknown : KeyOwner
+}
+
 /**
- * Turns user actions into packets and packets into chats.
+ * Turns user actions into packets and packets into chats, for the account whose [identity] it has.
  *
  * The [MeshEngine] calls the listener methods from its own queue and waits for them. They must
  * not wait for the engine in turn, so whatever needs it again is launched separately.
  */
-@Singleton
-class Messenger @Inject constructor(
+class Messenger(
     private val database: AirMeshDatabase,
+    private val identity: Identity,
     private val settings: SettingsStore,
     private val alerts: MessageAlerts,
-    store: MeshStore,
     private val scope: CoroutineScope,
 ) : MeshListener {
 
@@ -60,7 +65,7 @@ class Messenger @Inject constructor(
     private val phones = database.phones()
     private val days = database.days()
 
-    private val engine = MeshEngine(store, this, elapsed = SystemClock::elapsedRealtime)
+    private val engine = MeshEngine(RoomMeshStore(database.packets()), this, elapsed = SystemClock::elapsedRealtime)
 
     /** Phones that can be reached right now. */
     val peers: StateFlow<List<MeshPeer>> = engine.peers
@@ -84,36 +89,69 @@ class Messenger @Inject constructor(
         override fun onDown(link: MeshLink) = engine.onLinkDown(link)
     }
 
-    /** Runs for as long as the app lives. Does nothing until the user has chosen a name. */
-    suspend fun run() {
-        val names = settings.settings.map { it.name }.filterNotNull()
-        val name = names.first()
-        val identity = settings.identity()
-        coroutineScope {
-            launch { names.collect(engine::rename) }
-            launch { messages.undelivered().forEach { dispatch(it) } }
-            engine.run(identity, name)
+    /** Runs for as long as somebody is logged in. */
+    suspend fun run(name: String): Unit = coroutineScope {
+        launch { messages.undelivered().forEach { dispatch(it) } }
+        engine.run(identity, name)
+    }
+
+    // People ---------------------------------------------------------------------------------
+
+    suspend fun ownerOf(code: PublicCode): KeyOwner {
+        if (code == identity.address.code) return KeyOwner.Myself
+        val phone = phones.all().firstOrNull { it.card.open(code) != null } ?: return KeyOwner.Unknown
+        return KeyOwner.Somebody(phone.card.node, phone.name)
+    }
+
+    /** Null as long as nobody has entered their public key and they have not written either. */
+    suspend fun chatWith(node: NodeId): Long? = chats.byNode(node.toString())?.id
+
+    /**
+     * The chat with the owner of [code]. Somebody who has not been heard yet goes by [name] until then.
+     * A chat with the same person from the time before public keys goes on.
+     */
+    suspend fun chatWith(code: PublicCode, name: String?): Long {
+        val id = database.withTransaction {
+            val fallback = name?.let(UserName::clean) ?: code.toString().substringBefore(' ')
+            val new = keyed(ChatEntity(name = fallback, nameKey = UserName.key(fallback), createdAt = now()), code)
+            val earlier = sameOwner(new) ?: chats.withoutKey(new.nameKey) ?: return@withTransaction chats.insert(new)
+            chats.update(keyed(earlier, code))
+            earlier.id
         }
+        sendWaiting(id)
+        return id
+    }
+
+    /** Gives a chat the public key of the other one, or notes that the user has it from them. */
+    suspend fun unlock(chatId: Long, code: PublicCode) {
+        database.withTransaction {
+            val chat = keyed(chats.get(chatId) ?: return@withTransaction, code)
+            // They have already written since then. That chat and this one are the same.
+            sameOwner(chat)?.takeIf { it.id != chatId }?.let { other ->
+                messages.move(other.id, chatId)
+                chats.delete(other.id)
+                alerts.forget(other.id)
+            }
+            chats.update(chat)
+        }
+        sendWaiting(chatId)
+    }
+
+    private suspend fun sameOwner(chat: ChatEntity): ChatEntity? =
+        chat.code?.let { chats.byCode(it) } ?: chat.node?.let { chats.byNode(it) }
+
+    private suspend fun keyed(chat: ChatEntity, code: PublicCode): ChatEntity {
+        val keyed = chat.copy(code = code.value, confirmed = true)
+        return phones.all().firstNotNullOfOrNull { keyed.boundTo(it.name, it.card) } ?: keyed
+    }
+
+    /** The same chat with everything one needs to write, or null when the card is not the one of its owner. */
+    private fun ChatEntity.boundTo(name: String, card: Card): ChatEntity? {
+        val address = code?.let(PublicCode::of)?.let(card::open) ?: return null
+        return copy(name = name, nameKey = UserName.key(name), address = address, node = address.node.toString())
     }
 
     // Chats ----------------------------------------------------------------------------------
-
-    /** The chat with a phone that has been heard. */
-    suspend fun chatWith(node: NodeId, name: String): Long = database.withTransaction {
-        chats.byNode(node.toString())?.id ?: chats.insert(newChat(name, node.toString()))
-    }
-
-    /** The chat with whoever uses [name], known or not. Null when the name is unusable. */
-    suspend fun chatNamed(name: String): Long? {
-        val clean = UserName.clean(name) ?: return null
-        val nameKey = UserName.key(clean)
-        return database.withTransaction {
-            val phone = phones.byName(nameKey)
-            val existing = chats.byName(nameKey)
-            val chat = existing.firstOrNull { it.node != null && it.node == phone?.node } ?: existing.firstOrNull()
-            chat?.id ?: chats.insert(newChat(phone?.name ?: clean, phone?.node))
-        }
-    }
 
     suspend fun saveDraft(chatId: Long, draft: String) = chats.setDraft(chatId, draft)
 
@@ -123,34 +161,14 @@ class Messenger @Inject constructor(
         alerts.forget(chatId)
     }
 
-    /**
-     * Continues a chat on another phone with the same name, after the other person reinstalled
-     * the app or got a new phone. Only the user can know that it is the same person.
-     */
-    suspend fun continueOn(chatId: Long, node: NodeId) {
-        database.withTransaction {
-            val phone = phones.get(node.toString()) ?: return@withTransaction
-            chats.byNode(phone.node)?.let { other ->
-                if (other.id == chatId) return@withTransaction
-                messages.move(other.id, chatId)
-                chats.delete(other.id)
-                alerts.forget(other.id)
-            }
-            chats.bind(chatId, phone.node, phone.name, phone.nameKey)
-        }
-        sendWaiting(chatId)
-    }
-
-    private fun newChat(name: String, node: String?) =
-        ChatEntity(name = name, nameKey = UserName.key(name), node = node, createdAt = now())
-
     // Messages -------------------------------------------------------------------------------
 
     suspend fun send(chatId: Long, text: String) {
         val clean = text.trim().take(MAX_TEXT).trimEnd { it.isWhitespace() || it.isHighSurrogate() }
         if (clean.isEmpty()) return
         val message = database.withTransaction {
-            val chat = chats.get(chatId) ?: return@withTransaction null
+            // Without a public key there is nobody to write to.
+            val chat = chats.get(chatId)?.takeIf { it.code != null } ?: return@withTransaction null
             val message = MessageEntity(
                 id = UUID.randomUUID().toString(),
                 chatId = chatId,
@@ -158,8 +176,6 @@ class Messenger @Inject constructor(
                 text = clean,
                 at = now(),
                 state = MessageState.WAITING.code,
-                sealed = chat.node != null,
-                toNode = chat.node,
             )
             messages.insert(message)
             chats.setDraft(chatId, "")
@@ -171,19 +187,15 @@ class Messenger @Inject constructor(
         dispatch(message)
     }
 
+    /** Somebody who has not been heard yet gets the message as soon as they are, see [hear]. */
     private suspend fun dispatch(message: MessageEntity) {
-        address(message)?.let { engine.send(it) }
-    }
-
-    /** A stored message the way the mesh takes it, encrypted when the key of the recipient is known. */
-    private suspend fun address(message: MessageEntity): OutgoingMessage? {
-        val chat = chats.get(message.chatId) ?: return null
-        val phone = chat.node?.let { phones.get(it) }
-        messages.setRecipient(message.id, phone?.node, sealed = phone != null)
-        return OutgoingMessage(UUID.fromString(message.id), chat.name, phone?.publicKey, message.text, message.at)
+        val address = chats.get(message.chatId)?.address ?: return
+        engine.send(message.to(address))
     }
 
     private suspend fun sendWaiting(chatId: Long) = messages.undelivered(chatId).forEach { dispatch(it) }
+
+    private fun MessageEntity.to(address: Address) = OutgoingMessage(UUID.fromString(id), address, text, at)
 
     suspend fun deleteMessage(messageId: String) {
         engine.cancel(listOf(UUID.fromString(messageId)))
@@ -210,12 +222,18 @@ class Messenger @Inject constructor(
     // From the mesh --------------------------------------------------------------------------
 
     override suspend fun onMessage(message: IncomingMessage) {
-        val node = message.fromNode.toString()
-        var opened: Long? = null
+        val node = message.from.node.toString()
+        var waiting: Long? = null
         val chat = database.withTransaction {
-            opened = hear(node, message.fromName, message.fromKey, message.writtenAt)
-            val chat = chats.byNode(node)
-                ?: newChat(message.fromName, node).let { it.copy(id = chats.insert(it)) }
+            waiting = hear(message.fromName, Card.of(message.from), message.writtenAt)
+            val chat = chats.byNode(node) ?: ChatEntity(
+                name = message.fromName,
+                nameKey = UserName.key(message.fromName),
+                code = message.from.code.value,
+                address = message.from,
+                node = node,
+                createdAt = now(),
+            ).let { it.copy(id = chats.insert(it)) }
             val inserted = messages.insert(
                 MessageEntity(
                     id = message.id.toString(),
@@ -224,7 +242,6 @@ class Messenger @Inject constructor(
                     text = message.text,
                     at = message.writtenAt.coerceAtMost(now()),
                     state = MessageState.DELIVERED.code,
-                    sealed = message.sealed,
                     path = message.path.joinToString("\n"),
                     deliveredAt = now(),
                 ),
@@ -234,13 +251,13 @@ class Messenger @Inject constructor(
             days.count(today(), received = 1)
             chat
         }
-        opened?.let { scope.launch { sendWaiting(it) } }
+        waiting?.let { scope.launch { sendWaiting(it) } }
         if (chat == null) return
 
-        showTyping(message.fromNode, false)
+        showTyping(message.from.node, false)
         val inChat = openChat.value == chat.id
         val quiet = listOnScreen
-        _events.tryEmit(MeshEvent.Received(chat.id, message.fromNode, seen = inChat || quiet))
+        _events.tryEmit(MeshEvent.Received(chat.id, message.from.node, seen = inChat || quiet))
         if (inChat) scope.launch { markRead(chat.id) }
         else alerts.show(chat, messages.unread(chat.id), settings.settings.first().previews, quiet)
     }
@@ -248,26 +265,16 @@ class Messenger @Inject constructor(
     override suspend fun onReceipt(receipt: IncomingReceipt): Boolean {
         val node = receipt.fromNode.toString()
         val rows = receipt.messageIds.mapNotNull { messages.get(it.toString()) }
-        val genuine = rows.all { row ->
-            row.outgoing && when (row.toNode) {
-                node -> true
-                // Written before anybody with that name was known. Whoever has the name may confirm it.
-                null -> chats.get(row.chatId)?.let { UserName.same(it.name, receipt.fromName) } == true
-                else -> false
-            }
-        }
-        if (!genuine) return false
-
-        val opened = database.withTransaction {
+        if (rows.any { !it.outgoing || chats.get(it.chatId)?.node != node }) return false
+        database.withTransaction {
             rows.forEach { row ->
                 when (receipt.kind) {
                     ReceiptKind.DELIVERED -> messages.markDelivered(row.id, receipt.path.joinToString("\n"), receipt.at)
                     ReceiptKind.READ -> messages.markRead(row.id, receipt.at)
                 }
             }
-            hear(node, receipt.fromName, receipt.fromKey, receipt.at)
+            phones.touch(node, receipt.at)
         }
-        opened?.let { scope.launch { sendWaiting(it) } }
         rows.forEach { _events.tryEmit(MeshEvent.Delivered(it.id, receipt.fromNode)) }
         return true
     }
@@ -281,26 +288,27 @@ class Messenger @Inject constructor(
     }
 
     override suspend fun onHeard(peer: MeshPeer): List<OutgoingMessage> {
-        val opened = database.withTransaction { hear(peer.node.toString(), peer.name, peer.key.bytes, peer.heardAt) }
-        return opened?.let { messages.undelivered(it) }.orEmpty().mapNotNull { address(it) }
+        val chat = database.withTransaction { hear(peer.name, peer.card, peer.heardAt) } ?: return emptyList()
+        val address = chats.get(chat)?.address ?: return emptyList()
+        return messages.undelivered(chat).map { it.to(address) }
     }
 
     /**
-     * Remembers the phone and connects it with the chat it belongs to. Returns that chat when
-     * messages in it were waiting for the key, so that they can be encrypted now.
+     * Remembers the phone. Returns the chat that was waiting for its card, if there is one: only now
+     * can the messages in it be sent.
      */
-    private suspend fun hear(node: String, name: String, key: ByteArray, at: Long): Long? {
+    private suspend fun hear(name: String, card: Card, at: Long): Long? {
+        val node = card.node.toString()
         val nameKey = UserName.key(name)
-        phones.heard(node, name, nameKey, key, at)
-        val bound = chats.byNode(node)
-        val waiting = chats.byName(nameKey).filter { it.node == null }
-        val chat = bound ?: waiting.firstOrNull() ?: return null
-        if (chat.node != node || chat.name != name) chats.bind(chat.id, node, name, nameKey)
-        waiting.filter { it.id != chat.id }.forEach {
-            messages.move(it.id, chat.id)
-            chats.delete(it.id)
+        phones.heard(node, name, nameKey, card, at)
+        val known = chats.byNode(node)
+        if (known != null) {
+            if (known.name != name) chats.update(known.copy(name = name, nameKey = nameKey))
+            return null
         }
-        return chat.id.takeIf { waiting.isNotEmpty() }
+        val chat = chats.waiting().firstNotNullOfOrNull { it.boundTo(name, card) } ?: return null
+        chats.update(chat)
+        return chat.id
     }
 
     override fun onTyping(node: NodeId, active: Boolean) = showTyping(node, active)

@@ -4,7 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.RemoteInput
-import com.airmesh.mesh.Messenger
+import com.airmesh.mesh.Sessions
+import com.airmesh.notification.ChatLink
 import com.airmesh.notification.MessageAlerts
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -15,18 +16,19 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class AlertActionReceiver : BroadcastReceiver() {
 
-    @Inject lateinit var messenger: Messenger
+    @Inject lateinit var sessions: Sessions
     @Inject lateinit var scope: CoroutineScope
 
     override fun onReceive(context: Context, intent: Intent) {
-        val chatId = intent.getLongExtra(MessageAlerts.EXTRA_CHAT, -1)
-        if (chatId < 0) return
+        val link = ChatLink.readFrom(intent) ?: return
         val reply = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(MessageAlerts.KEY_REPLY)
         val pending = goAsync()
         scope.launch {
             try {
-                if (reply != null) messenger.send(chatId, reply.toString())
-                messenger.markRead(chatId)
+                val session = sessions.await() ?: return@launch
+                val chatId = session.chatOf(link) ?: return@launch
+                if (reply != null) session.messenger.send(chatId, reply.toString())
+                session.messenger.markRead(chatId)
             } finally {
                 pending.finish()
             }

@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.airmesh.R
 import com.airmesh.bluetooth.Obstacle
-import com.airmesh.ui.hermes.Landing
+import com.airmesh.ui.kit.Landing
 import com.airmesh.ui.model.ChatsState
 import com.airmesh.ui.model.ConversationState
 import com.airmesh.ui.model.Presence

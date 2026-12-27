@@ -11,8 +11,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.airmesh.language.Dates
 import kotlinx.coroutines.delay
-import java.util.Date
 
 /** The current time for texts such as "now" or "yesterday". */
 val LocalNow = compositionLocalOf { System.currentTimeMillis() }
@@ -30,13 +30,10 @@ fun rememberNow(): State<Long> {
     }
 }
 
-/** Formats a time of day the way the phone is set up, with 12 or 24 hours. */
+/** Dates and times in the language of the app, with 12 or 24 hours like the rest of the phone. */
 @Composable
-fun rememberClock(): (Long) -> String {
+fun rememberDates(): Dates {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    return remember(context, configuration) {
-        val format = DateFormat.getTimeFormat(context)
-        return@remember { at: Long -> format.format(Date(at)) }
-    }
+    return remember(context, configuration) { Dates(configuration, DateFormat.is24HourFormat(context)) }
 }

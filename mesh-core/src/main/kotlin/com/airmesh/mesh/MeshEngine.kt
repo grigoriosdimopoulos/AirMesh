@@ -127,17 +127,7 @@ class MeshEngine(
         connections.remove(link)?.let { gone(it) }
     }
 
-    fun rename(newName: String) = post {
-        if (newName != name) {
-            name = newName
-            announceAgain()
-        }
-    }
-
-    /**
-     * Puts a message on its way. Sending the same message again replaces the earlier packet,
-     * which is how a message is encrypted anew once the recipient's key becomes known.
-     */
+    /** Puts a message on its way. */
     suspend fun send(message: OutgoingMessage) = ask { sendOwn(message) }
 
     suspend fun markRead(messageIds: List<UUID>, sender: NodeId) = ask {
@@ -219,7 +209,7 @@ class MeshEngine(
         if (!PacketFactory.isGenuine(packet, announce)) throw MalformedException("hello with a bad signature")
         if (packet.origin == identity.node) return drop(from)
 
-        val peer = MeshPeer(packet.origin, peerName, PublicKeyBytes(announce.publicKey), true, emptyList(), clock())
+        val peer = MeshPeer(packet.origin, peerName, announce.card, true, emptyList(), clock())
         from.peer = peer
         from.run = run
         val twin = connections.values.firstOrNull { it !== from && it.peer?.node == peer.node }
@@ -300,7 +290,7 @@ class MeshEngine(
         val peer = MeshPeer(
             node = packet.origin,
             name = peerName,
-            key = PublicKeyBytes(announce.publicKey),
+            card = announce.card,
             linked = linked,
             via = if (linked) emptyList() else packet.route,
             heardAt = heardAt,
@@ -322,7 +312,7 @@ class MeshEngine(
             val peer = MeshPeer(
                 node = held.packet.origin,
                 name = held.packet.originName,
-                key = PublicKeyBytes(announce.publicKey),
+                card = announce.card,
                 linked = false,
                 via = held.packet.route.dropLast(1),
                 heardAt = held.since - held.packet.ageMs,
@@ -380,7 +370,7 @@ class MeshEngine(
 
     private fun currentAnnounce(): Packet {
         val current = ownAnnounce
-        if (current != null && current.originName == name && elapsed() - announcedAt < config.announceEveryMs) {
+        if (current != null && elapsed() - announcedAt < config.announceEveryMs) {
             return current.aged(elapsed() - announcedAt)
         }
         return packets.announce(name, clock()).also {
@@ -398,11 +388,10 @@ class MeshEngine(
     // Messages and receipts ------------------------------------------------------------------
 
     private suspend fun receiveMessage(from: Connection, packet: Packet, message: Body.Message) {
-        if (isForMe(message)) return receiveOwnMessage(packet, message)
+        if (message.toNode == identity.node) return receiveOwnMessage(packet, message)
         if (isSeen(packet.id)) return
         remember(packet.id)
-        val settledBy = store.settledBy(message.messageId)
-        if (settledBy != null && (message.toNode == null || message.toNode == settledBy)) return
+        if (store.settledBy(message.messageId) == message.toNode) return
         from.peer?.let { listener.onCarrying(it) }
         passOn(packet, from)
     }
@@ -411,17 +400,15 @@ class MeshEngine(
         val isCopy = store.settledBy(message.messageId) == identity.node
         if (!isCopy) {
             val fromName = UserName.clean(packet.originName)
-            val text = packets.read(packet, message)
-            if (fromName == null || text == null) return remember(packet.id)
+            val letter = packets.read(packet, message)
+            if (fromName == null || letter == null) return remember(packet.id)
             listener.onMessage(
                 IncomingMessage(
                     id = message.messageId,
-                    fromNode = packet.origin,
                     fromName = fromName,
-                    fromKey = message.senderKey,
-                    text = text,
+                    from = letter.from,
+                    text = letter.text,
                     writtenAt = clock() - packet.ageMs,
-                    sealed = message.sealed,
                     path = packet.route,
                 ),
             )
@@ -437,13 +424,9 @@ class MeshEngine(
         )
     }
 
-    private fun isForMe(message: Body.Message): Boolean =
-        if (message.toNode != null) message.toNode == identity.node else UserName.same(message.toName, name)
-
     private suspend fun receiveReceipt(from: Connection, packet: Packet, receipt: Body.Receipt) {
         if (isSeen(packet.id)) return
         remember(packet.id)
-        val fromName = UserName.clean(packet.originName) ?: return
         if (receipt.messageIds.size > Packet.MAX_RECEIPT_IDS || !PacketFactory.isGenuine(packet, receipt)) return
 
         val addressedToMe = receipt.toNode == identity.node
@@ -453,26 +436,21 @@ class MeshEngine(
                     kind = receipt.kind,
                     messageIds = receipt.messageIds,
                     fromNode = packet.origin,
-                    fromName = fromName,
-                    fromKey = receipt.recipientKey,
                     path = receipt.path,
                     at = clock() - packet.ageMs,
                 ),
             )
             if (!accepted) return
         }
-        receipt.messageIds.forEach { settle(it, packet.origin, fromName) }
+        receipt.messageIds.forEach { settle(it, packet.origin) }
         // The sender passes a delivery receipt on too, so that phones still carrying a copy drop it.
         if (!addressedToMe || receipt.kind == ReceiptKind.DELIVERED) passOn(packet, from)
     }
 
-    private suspend fun settle(messageId: UUID, by: NodeId, byName: String) {
+    private suspend fun settle(messageId: UUID, by: NodeId) {
         store.settle(messageId, by, until = clock() + config.rememberMs)
         store.heldMessages(messageId)
-            .filter { held ->
-                val message = held.packet.body as Body.Message
-                message.toNode == by || (message.toNode == null && UserName.same(message.toName, byName))
-            }
+            .filter { (it.packet.body as Body.Message).toNode == by }
             .forEach { store.release(it.packet.id) }
     }
 
@@ -480,11 +458,7 @@ class MeshEngine(
 
     private suspend fun sendOwn(message: OutgoingMessage) {
         if (store.settledBy(message.id) != null) return
-        val packet = packets.message(name, message)
-        store.heldMessages(message.id)
-            .filter { it.own && it.packet.id != packet.id }
-            .forEach { store.release(it.packet.id) }
-        sendOwn(packet, since = message.writtenAt)
+        sendOwn(packets.message(name, message), since = message.writtenAt)
     }
 
     private suspend fun sendOwn(packet: Packet, since: Long) {
@@ -513,7 +487,7 @@ class MeshEngine(
 
     private fun isRecipient(peer: MeshPeer?, body: Body): Boolean = when {
         peer == null -> false
-        body is Body.Message -> if (body.toNode != null) body.toNode == peer.node else UserName.same(body.toName, peer.name)
+        body is Body.Message -> body.toNode == peer.node
         body is Body.Receipt -> body.toNode == peer.node
         else -> false
     }
@@ -533,7 +507,7 @@ class MeshEngine(
         val peer = connection.peer ?: return
         val message = held.packet.body as? Body.Message
         var packet = held.packet.aged(clock() - held.since)
-        // The key of somebody who has left is still of use. But it must not look as if that phone was here.
+        // The card of somebody who has left is still of use. But it must not look as if that phone was here.
         val absent = heard[packet.origin]?.takeIf { packet.body is Body.Announce && !isReachable(it) }
         if (absent != null) packet = packet.aged(config.presenceMs - packet.ageMs)
         connection.send(Frame.Data(packet)) { written ->

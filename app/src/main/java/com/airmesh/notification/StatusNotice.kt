@@ -10,36 +10,28 @@ import androidx.core.app.NotificationManagerCompat
 import com.airmesh.MainActivity
 import com.airmesh.R
 import com.airmesh.bluetooth.Obstacle
+import com.airmesh.language.Speech
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** The permanent notification that Android demands from an app that works in the background. */
+/** What the app has to say about itself, above all the permanent notification that Android demands. */
 @Singleton
-class StatusNotice @Inject constructor(@ApplicationContext private val context: Context) {
-
-    init {
-        Channels.create(context)
-    }
-
+class StatusNotice @Inject constructor(
+    @ApplicationContext private val context: Context, private val speech: Speech,
+) {
     fun build(peers: Int, obstacle: Obstacle?): Notification {
+        val words = speech.context
         val text = when (obstacle) {
-            Obstacle.BLUETOOTH_OFF -> context.getString(R.string.status_bluetooth_off)
-            Obstacle.LOCATION_OFF -> context.getString(R.string.status_location_off)
-            Obstacle.PERMISSION -> context.getString(R.string.status_permission)
-            Obstacle.UNSUPPORTED -> context.getString(R.string.status_unsupported)
+            Obstacle.BLUETOOTH_OFF -> words.getString(R.string.status_bluetooth_off)
+            Obstacle.LOCATION_OFF -> words.getString(R.string.status_location_off)
+            Obstacle.PERMISSION -> words.getString(R.string.status_permission)
+            Obstacle.UNSUPPORTED -> words.getString(R.string.status_unsupported)
             null ->
-                if (peers == 0) context.getString(R.string.status_searching)
-                else context.resources.getQuantityString(R.plurals.status_peers, peers, peers)
+                if (peers == 0) words.getString(R.string.status_searching)
+                else words.resources.getQuantityString(R.plurals.status_peers, peers, peers)
         }
-        val open = PendingIntent.getActivity(
-            context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-        )
-        return NotificationCompat.Builder(context, Channels.STATUS)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setColor(context.getColor(R.color.gold))
-            .setContentTitle(text)
-            .setContentIntent(open)
+        return builder(Channels.STATUS, text)
             .setOngoing(true)
             .setSilent(true)
             .setShowWhen(false)
@@ -48,10 +40,35 @@ class StatusNotice @Inject constructor(@ApplicationContext private val context: 
             .build()
     }
 
+    fun update(peers: Int, obstacle: Obstacle?) = show(build(peers, obstacle))
+
+    /** For users from the time before passwords. */
+    fun askForPassword() {
+        val words = speech.context
+        val text = words.getString(R.string.status_password_text)
+        show(
+            builder(Channels.MESSAGES, words.getString(R.string.status_password))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    private fun builder(channel: String, title: String): NotificationCompat.Builder {
+        val open = PendingIntent.getActivity(
+            context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.gold))
+            .setContentTitle(title)
+            .setContentIntent(open)
+    }
+
     // Without the permission Android drops the notification, the service itself is not affected.
     @SuppressLint("MissingPermission")
-    fun update(peers: Int, obstacle: Obstacle?) =
-        NotificationManagerCompat.from(context).notify(ID, build(peers, obstacle))
+    private fun show(notification: Notification) = NotificationManagerCompat.from(context).notify(ID, notification)
 
     companion object {
         const val ID = 1

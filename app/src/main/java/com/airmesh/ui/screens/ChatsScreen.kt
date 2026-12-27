@@ -6,9 +6,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,10 +19,14 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -58,39 +63,52 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.airmesh.R
 import com.airmesh.bluetooth.Obstacle
-import com.airmesh.ui.hermes.Coin
-import com.airmesh.ui.hermes.DeliveryMark
-import com.airmesh.ui.hermes.GoldButton
-import com.airmesh.ui.hermes.GoldDust
-import com.airmesh.ui.hermes.Halo
-import com.airmesh.ui.hermes.Icons
-import com.airmesh.ui.hermes.Landing
-import com.airmesh.ui.hermes.LocalTilt
-import com.airmesh.ui.hermes.LocalTouch
-import com.airmesh.ui.hermes.MeanderLine
-import com.airmesh.ui.hermes.WaitingFeather
-import com.airmesh.ui.hermes.WordMark
-import com.airmesh.ui.hermes.goldBrush
-import com.airmesh.ui.hermes.goldFrame
+import com.airmesh.ui.kit.Badge
+import com.airmesh.ui.kit.Coin
+import com.airmesh.ui.kit.DeliveryMark
+import com.airmesh.ui.kit.GoldButton
+import com.airmesh.ui.kit.Halo
+import com.airmesh.ui.kit.Icons
+import com.airmesh.ui.kit.Landing
+import com.airmesh.ui.kit.LocalTilt
+import com.airmesh.ui.kit.LocalTouch
+import com.airmesh.ui.kit.MeanderLine
+import com.airmesh.ui.kit.Metal
+import com.airmesh.ui.kit.QuietButton
+import com.airmesh.ui.kit.WaitingFeather
+import com.airmesh.ui.kit.WordMark
+import com.airmesh.ui.kit.glass
+import com.airmesh.ui.kit.goldBrush
+import com.airmesh.ui.kit.rememberSeconds
+import com.airmesh.ui.kit.runningLight
+import com.airmesh.ui.kit.yields
+import com.airmesh.ui.model.AccountWarning
 import com.airmesh.ui.model.ChatLine
 import com.airmesh.ui.model.ChatsState
+import com.airmesh.ui.model.Neighbour
+import com.airmesh.ui.model.OwnCard
 import com.airmesh.ui.model.Presence
 import com.airmesh.ui.theme.Palette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlin.math.sin
+
+class ChatsActions(
+    val onOpen: (ChatLine) -> Unit = {},
+    val onPerson: (Neighbour) -> Unit = {},
+    val onDelete: (Long) -> Unit = {},
+    /** To somebody whose public key the user has. */
+    val onWrite: () -> Unit = {},
+    val onOwnKey: () -> Unit = {},
+    val onRadar: () -> Unit = {},
+    val onFix: (Obstacle) -> Unit = {},
+)
 
 /** The list of conversations. The emblem stays hidden until the intro has put it down here. */
 @Composable
 fun ChatsScreen(
-    state: ChatsState,
-    landing: Landing,
-    arrival: Arrival,
-    beats: Flow<Unit>,
-    padding: PaddingValues,
-    onOpen: (ChatLine) -> Unit,
-    onDelete: (Long) -> Unit,
-    onRadar: () -> Unit,
-    onFix: (Obstacle) -> Unit,
+    state: ChatsState, card: OwnCard, landing: Landing, arrival: Arrival, beats: Flow<Unit>, padding: PaddingValues,
+    actions: ChatsActions,
 ) {
     var deleting by remember { mutableStateOf<ChatLine?>(null) }
     var seenBefore by rememberSaveable { mutableStateOf(false) }
@@ -100,7 +118,34 @@ fun ChatsScreen(
         seenBefore = true
     }
     Box(Modifier.fillMaxSize()) {
-        ChatList(state, landing, arrival, beats, padding, seenBefore, onOpen, { deleting = it }, onRadar, onFix)
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Header(state, landing, arrival, beats, actions.onRadar)
+            MeanderLine(Modifier.padding(horizontal = 20.dp), lively = state.searching)
+            ObstacleBanner(state.obstacle, actions.onFix, Modifier.padding(horizontal = 16.dp))
+            WarningBanner(state.warning, card.name, Modifier.padding(horizontal = 16.dp))
+            People(state.neighbours, card, arrival, seenBefore, actions)
+            if (state.loaded && state.lines.isEmpty()) {
+                Empty(actions, padding, Modifier.weight(1f))
+            } else {
+                LazyColumn(Modifier.weight(1f), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(state.lines, key = { _, line -> line.id }) { index, line ->
+                        val entrance = rememberEntrance(index + 2, arrival, seenBefore)
+                        ChatCard(
+                            line,
+                            onClick = { actions.onOpen(line) },
+                            onLongClick = { deleting = line },
+                            modifier = Modifier.animateItem().graphicsLayer {
+                                // Swings up into its place, as if hung up by the upper edge.
+                                alpha = (entrance.value * 1.4f).coerceAtMost(1f)
+                                translationY = (1 - entrance.value) * 46.dp.toPx()
+                                rotationX = (1 - entrance.value) * -42f
+                                cameraDistance = 12f
+                            },
+                        )
+                    }
+                }
+            }
+        }
         // The empty list has a button of its own.
         AnimatedVisibility(
             state.lines.isNotEmpty() && arrival != Arrival.WAITING,
@@ -109,66 +154,39 @@ fun ChatsScreen(
                 .padding(end = 20.dp, bottom = (padding.calculateBottomPadding() - 6.dp).coerceAtLeast(0.dp)),
             enter = scaleIn(spring(0.5f, 300f)),
             exit = scaleOut(),
-        ) { NewChatButton(onRadar) }
+        ) { WriteButton(actions.onWrite) }
     }
     deleting?.let { line ->
         ConfirmDialog(
             title = stringResource(R.string.chat_delete_question, line.name),
             text = stringResource(R.string.chat_delete_text),
             confirm = stringResource(R.string.delete),
-            onConfirm = { onDelete(line.id) },
+            onConfirm = { actions.onDelete(line.id) },
             onDismiss = { deleting = null },
         )
     }
 }
 
 @Composable
-private fun NewChatButton(onClick: () -> Unit) {
+private fun WriteButton(onClick: () -> Unit) {
     val touch = LocalTouch.current
     val tilt = LocalTilt.current
     val description = stringResource(R.string.chats_new)
+    val interaction = remember { MutableInteractionSource() }
     Box(
         Modifier
-            .size(58.dp)
+            .yields(interaction, 0.1f)
+            .size(60.dp)
+            .runningLight(CircleShape, true)
             .clip(CircleShape)
             .drawBehind { drawRect(goldBrush(size, tilt.value)) }
-            .clickable(role = Role.Button) {
+            .clickable(interaction, indication = null, role = Role.Button) {
                 touch.thump()
                 onClick()
             }
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { Icon(Icons.Feather, null, Modifier.size(25.dp), tint = Palette.Ink) }
-}
-
-@Composable
-private fun ChatList(
-    state: ChatsState, landing: Landing, arrival: Arrival, beats: Flow<Unit>, padding: PaddingValues, seenBefore: Boolean,
-    onOpen: (ChatLine) -> Unit, onAskDelete: (ChatLine) -> Unit, onRadar: () -> Unit, onFix: (Obstacle) -> Unit,
-) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Header(state, landing, arrival, beats, onRadar)
-        MeanderLine(Modifier.padding(horizontal = 20.dp), lively = state.searching)
-        ObstacleBanner(state.obstacle, onFix, Modifier.padding(horizontal = 16.dp))
-        if (state.loaded && state.lines.isEmpty()) {
-            Empty(onRadar, padding, Modifier.weight(1f))
-        } else {
-            LazyColumn(Modifier.weight(1f), contentPadding = padding) {
-                itemsIndexed(state.lines, key = { _, line -> line.id }) { index, line ->
-                    val entrance = rememberEntrance(index, arrival, seenBefore)
-                    ChatRow(
-                        line,
-                        onClick = { onOpen(line) },
-                        onLongClick = { onAskDelete(line) },
-                        modifier = Modifier.animateItem().graphicsLayer {
-                            alpha = entrance.value
-                            translationY = (1 - entrance.value) * 40.dp.toPx()
-                        },
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -189,13 +207,13 @@ private fun Header(state: ChatsState, landing: Landing, arrival: Arrival, beats:
 /** How many phones are in reach. Leads to the radar, which shows them. */
 @Composable
 private fun Nearby(state: ChatsState, onRadar: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
     Row(
         Modifier
-            .clip(CircleShape)
-            .background(Palette.Onyx)
-            .goldFrame(CircleShape, 0.8f)
-            .clickable(onClick = onRadar)
-            .padding(start = 9.dp, end = 13.dp, top = 8.dp, bottom = 8.dp),
+            .yields(interaction, 0.06f)
+            .glass(CircleShape, if (state.nearby > 0) 0.8f else 0f)
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onRadar)
+            .padding(start = 9.dp, end = 13.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -214,16 +232,100 @@ private fun Nearby(state: ChatsState, onRadar: () -> Unit) {
     }
 }
 
+@Composable
+private fun WarningBanner(warning: AccountWarning?, name: String, modifier: Modifier) {
+    // Whoever has read it does not need to see it again before the next start of the app.
+    var read by rememberSaveable { mutableStateOf<AccountWarning?>(null) }
+    Unfolding(warning.takeIf { it != read }, modifier) { shown ->
+        val doubled = shown == AccountWarning.DOUBLED
+        Banner(
+            Icons.Users,
+            stringResource(if (doubled) R.string.warning_doubled else R.string.warning_namesake, name),
+            stringResource(if (doubled) R.string.warning_doubled_text else R.string.warning_namesake_text),
+            alarming = doubled,
+            button = stringResource(R.string.ok),
+            onClick = { read = shown },
+        )
+    }
+}
+
+// The people around --------------------------------------------------------------------------------
+
+/** The user and everybody who can be reached right now, one tap away. */
+@Composable
+private fun People(neighbours: List<Neighbour>, card: OwnCard, arrival: Arrival, seenBefore: Boolean, actions: ChatsActions) {
+    val people = remember(neighbours) { neighbours.filter { it.isReachable } }
+    val entrance = rememberEntrance(0, arrival, seenBefore)
+    LazyRow(
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp).graphicsLayer {
+            alpha = entrance.value
+            translationX = (1 - entrance.value) * 90.dp.toPx()
+        },
+        contentPadding = PaddingValues(horizontal = 12.dp),
+    ) {
+        item(key = "me") {
+            PersonCoin(
+                stringResource(R.string.key_mine_short), card.name, Icons.Key, actions.onOwnKey, stringResource(R.string.key_mine),
+                own = true,
+            )
+        }
+        items(people, key = { it.id }) { person ->
+            PersonCoin(
+                person.name, person.name, if (person.open) null else Icons.Lock, { actions.onPerson(person) },
+                stringResource(R.string.write_to, person.name), Modifier.animateItem(), halo = haloOf(person.presence),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PersonCoin(
+    label: String, name: String, badge: ImageVector?, onClick: () -> Unit, description: String,
+    modifier: Modifier = Modifier, halo: Halo = Halo.NONE, own: Boolean = false,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        modifier
+            .width(76.dp)
+            .yields(interaction, 0.08f)
+            .clickable(interaction, indication = null, onClickLabel = description, role = Role.Button, onClick = onClick)
+            .padding(vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box {
+            Coin(name, size = 52.dp, metal = if (own) Metal.GOLD else Metal.of(name.lowercase()), halo = halo)
+            if (badge != null) Badge(badge, Modifier.align(Alignment.BottomEnd).offset(3.dp, 2.dp))
+        }
+        Text(
+            label,
+            Modifier.padding(top = 6.dp, start = 3.dp, end = 3.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (own) Palette.GoldLight else Palette.Sand,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+// The chats -------------------------------------------------------------------------------------------
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(line: ChatLine, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier) {
+private fun ChatCard(line: ChatLine, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier) {
     val touch = LocalTouch.current
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(26.dp)
+    val news = line.unread > 0
+    val lit by animateFloatAsState(if (news) 1f else 0f, spring(1f, 60f), label = "lit")
     Row(
         modifier
+            .padding(horizontal = 14.dp)
+            .yields(interaction)
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .runningLight(shape, news)
+            .glass(shape, lit)
             .combinedClickable(
+                interaction, indication = null,
                 onClick = onClick,
                 onLongClickLabel = stringResource(R.string.chat_delete),
                 onLongClick = {
@@ -231,15 +333,18 @@ private fun ChatRow(line: ChatLine, onClick: () -> Unit, onLongClick: () -> Unit
                     onLongClick()
                 },
             )
-            .padding(horizontal = 10.dp, vertical = 11.dp),
+            .padding(horizontal = 13.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Coin(line.name, Modifier.travels("coin-${line.id}"), size = 56.dp, halo = haloOf(line.presence))
+        Box {
+            Coin(line.name, Modifier.travels("coin-${line.id}"), size = 54.dp, halo = haloOf(line.presence))
+            if (line.locked) Badge(Icons.Lock, Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp))
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    line.name,
+                    nameWithTag(line),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge,
                     color = Palette.Ivory,
@@ -250,7 +355,7 @@ private fun ChatRow(line: ChatLine, onClick: () -> Unit, onLongClick: () -> Unit
                     shortTime(line.at),
                     Modifier.padding(start = 8.dp),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (line.unread > 0) Palette.GoldLight else Palette.Dust,
+                    color = if (news) Palette.GoldLight else Palette.Dust,
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -262,6 +367,12 @@ private fun ChatRow(line: ChatLine, onClick: () -> Unit, onLongClick: () -> Unit
             }
         }
     }
+}
+
+/** Two people with the same name can only be told apart by their keys. */
+private fun nameWithTag(line: ChatLine) = buildAnnotatedString {
+    append(line.name)
+    if (line.tag != null) withStyle(SpanStyle(Palette.Dust)) { append("  ${line.tag}…") }
 }
 
 @Composable
@@ -315,20 +426,20 @@ private fun UnreadBadge(count: Int) {
 }
 
 @Composable
-private fun Empty(onRadar: () -> Unit, padding: PaddingValues, modifier: Modifier) {
-    val shown by animateFloatAsState(1f, spring(0.9f, 60f), label = "empty")
+private fun Empty(actions: ChatsActions, padding: PaddingValues, modifier: Modifier) {
+    val seconds = rememberSeconds()
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        GoldDust(Modifier.fillMaxSize(), grains = 28)
         Column(
             Modifier
-                .graphicsLayer { alpha = shown }
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(horizontal = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            WaitingFeather(Modifier.size(150.dp))
-            Spacer(Modifier.height(18.dp))
+            WaitingFeather(
+                Modifier.size(140.dp).graphicsLayer { translationY = sin(seconds.floatValue * 1.3f) * 5.dp.toPx() },
+            )
+            Spacer(Modifier.height(14.dp))
             Text(
                 stringResource(R.string.chats_empty_title),
                 style = MaterialTheme.typography.headlineMedium,
@@ -342,8 +453,10 @@ private fun Empty(onRadar: () -> Unit, padding: PaddingValues, modifier: Modifie
                 color = Palette.Sand,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(26.dp))
-            GoldButton(stringResource(R.string.chats_empty_button), onRadar, icon = Icons.Radar)
+            Spacer(Modifier.height(24.dp))
+            GoldButton(stringResource(R.string.chats_empty_button), actions.onWrite, icon = Icons.Key)
+            Spacer(Modifier.height(10.dp))
+            QuietButton(stringResource(R.string.chats_empty_radar), actions.onRadar, icon = Icons.Radar)
         }
     }
 }

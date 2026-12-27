@@ -13,6 +13,9 @@ class MemoryStore : MeshStore {
 
     fun messages() = rows.values.map { Packet.decode(it.bytes) }.filter { it.body is Body.Message }
 
+    /** As if the app had ended before it could write down which packets it has seen. */
+    fun forgetSeen() = seen.clear()
+
     override suspend fun hold(held: MeshStore.Held) {
         rows[held.packet.id] = held.row()
     }

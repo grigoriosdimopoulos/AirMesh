@@ -5,6 +5,7 @@ import android.util.Base64
 import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -13,24 +14,48 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.airmesh.mesh.Identity
-import com.airmesh.mesh.UserName
+import com.airmesh.mesh.PublicCode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
 import java.security.GeneralSecurityException
 import javax.inject.Inject
 import javax.inject.Singleton
 
 data class UserSettings(
-    /** Null until the user has introduced themselves. */
-    val name: String? = null,
     val vibration: Boolean = true,
     /** Fewer and shorter animations. */
     val calm: Boolean = false,
     /** Message text in notifications. */
     val previews: Boolean = true,
 )
+
+/** Somebody who has logged in on this phone before. The password is not kept anywhere. */
+data class Account(
+    val name: String,
+    val code: PublicCode,
+    /** The file with their chats. */
+    val database: String,
+)
+
+data class Accounts(
+    val known: List<Account> = emptyList(),
+    /** Who is logged in. */
+    val current: Account? = null,
+    /** The name of the user from the time before passwords, as long as they have not chosen one. */
+    val nameWithoutPassword: String? = null,
+) {
+    /** The files with all their chats. */
+    val databases: Set<String>
+        get() = known.mapTo(HashSet()) { it.database }.apply { if (nameWithoutPassword != null) add(OLD_DATABASE) }
+}
+
+/** Up to version 2.0.3 there was only this one. */
+private const val OLD_DATABASE = "airmesh.db"
 
 @Singleton
 class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
@@ -42,19 +67,20 @@ class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
 
     val settings: Flow<UserSettings> = store.data.map { values ->
         UserSettings(
-            name = values[NAME],
             vibration = values[VIBRATION] ?: true,
             calm = values[CALM] ?: false,
             previews = values[PREVIEWS] ?: true,
         )
     }.distinctUntilChanged()
 
-    /** Returns false when [name] contains nothing usable. */
-    suspend fun setName(name: String): Boolean {
-        val clean = UserName.clean(name) ?: return false
-        store.edit { it[NAME] = clean }
-        return true
-    }
+    val accounts: Flow<Accounts> = store.data.map { values ->
+        val known = values.readAccounts()
+        Accounts(
+            known = known,
+            current = known.firstOrNull { it.code.digits == values[CURRENT] },
+            nameWithoutPassword = values[OLD_NAME],
+        )
+    }.distinctUntilChanged()
 
     suspend fun setVibration(on: Boolean) = set(VIBRATION, on)
     suspend fun setCalm(on: Boolean) = set(CALM, on)
@@ -64,37 +90,66 @@ class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
         store.edit { it[key] = value }
     }
 
-    /** The key pair of this installation, created when first needed. */
-    suspend fun identity(): Identity {
-        lateinit var identity: Identity
-        store.edit { values ->
-            identity = restore(values[PRIVATE_KEY], values[PUBLIC_KEY]) ?: Identity.generate().also {
-                values[PRIVATE_KEY] = it.export().encode()
-                values[PUBLIC_KEY] = it.publicKey.encode()
-            }
-        }
-        return identity
-    }
-
-    private fun restore(privateKey: String?, publicKey: String?): Identity? {
-        if (privateKey == null || publicKey == null) return null
+    /** The keys of whoever is logged in. */
+    suspend fun identity(): Identity? {
+        val stored = store.data.first()[IDENTITY] ?: return null
         return try {
-            Identity.restore(privateKey.decode(), publicKey.decode())
+            Identity.restore(Base64.decode(stored, Base64.NO_WRAP))
         } catch (e: GeneralSecurityException) {
-            Log.e("AirMeshSettings", "Stored identity is unusable", e)
+            Log.e("AirMeshSettings", "The stored keys are unusable", e)
             null
         }
     }
 
-    private fun ByteArray.encode() = Base64.encodeToString(this, Base64.NO_WRAP)
-    private fun String.decode() = Base64.decode(this, Base64.NO_WRAP)
+    /** From now on [identity] uses the app, also after a restart of the phone. */
+    suspend fun logIn(name: String, identity: Identity) {
+        store.edit { values ->
+            val code = identity.address.code
+            val known = values.readAccounts()
+            // Whoever is first after the update gets the chats from before.
+            val database = known.firstOrNull { it.code == code }?.database
+                ?: if (values[OLD_NAME] != null) OLD_DATABASE else "airmesh-${identity.node}.db"
+            values.writeAccounts(known.filter { it.code != code } + Account(name, code, database))
+            values[CURRENT] = code.digits
+            values[IDENTITY] = Base64.encodeToString(identity.export(), Base64.NO_WRAP)
+            listOf(OLD_NAME, OLD_PRIVATE_KEY, OLD_PUBLIC_KEY).forEach { values.remove(it) }
+        }
+    }
+
+    /** With [forget] this phone does not even remember that there was such an account. */
+    suspend fun logOut(forget: Boolean) {
+        store.edit { values ->
+            if (forget) values.writeAccounts(values.readAccounts().filter { it.code.digits != values[CURRENT] })
+            values.remove(CURRENT)
+            values.remove(IDENTITY)
+        }
+    }
+
+    private fun Preferences.readAccounts(): List<Account> {
+        val stored = JSONArray(this[ACCOUNTS] ?: return emptyList())
+        return List(stored.length()) { stored.getJSONObject(it) }.mapNotNull { account ->
+            val code = PublicCode.of(account.getLong("code")) ?: return@mapNotNull null
+            Account(account.getString("name"), code, account.getString("database"))
+        }
+    }
+
+    private fun MutablePreferences.writeAccounts(accounts: List<Account>) {
+        this[ACCOUNTS] = JSONArray(
+            accounts.map { JSONObject().put("name", it.name).put("code", it.code.value).put("database", it.database) },
+        ).toString()
+    }
 
     private companion object {
-        val NAME = stringPreferencesKey("name")
         val VIBRATION = booleanPreferencesKey("vibration")
         val CALM = booleanPreferencesKey("calm")
         val PREVIEWS = booleanPreferencesKey("previews")
-        val PRIVATE_KEY = stringPreferencesKey("private_key")
-        val PUBLIC_KEY = stringPreferencesKey("public_key")
+        val ACCOUNTS = stringPreferencesKey("accounts")
+        val CURRENT = stringPreferencesKey("current")
+        val IDENTITY = stringPreferencesKey("identity")
+
+        // Up to version 2.0.3 a phone had one user, whose key nobody had to know.
+        val OLD_NAME = stringPreferencesKey("name")
+        val OLD_PRIVATE_KEY = stringPreferencesKey("private_key")
+        val OLD_PUBLIC_KEY = stringPreferencesKey("public_key")
     }
 }

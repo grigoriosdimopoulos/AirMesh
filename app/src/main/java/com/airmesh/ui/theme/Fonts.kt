@@ -17,3 +17,9 @@ val Body = FontFamily(
     Font(R.font.body_medium, FontWeight.Medium),
     Font(R.font.body_semibold, FontWeight.SemiBold),
 )
+
+/** GFS Neohellenic, made for classical texts. It takes the place of [Body], which has no breathings. */
+val AncientBody = FontFamily(
+    Font(R.font.ancient_regular, FontWeight.Normal),
+    Font(R.font.ancient_bold, FontWeight.SemiBold),
+)

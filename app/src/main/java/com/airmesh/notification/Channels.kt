@@ -9,6 +9,7 @@ internal object Channels {
     const val MESSAGES = "messages"
     const val STATUS = "status"
 
+    /** Also gives them new names when they exist already in another language. */
     fun create(context: Context) {
         val messages = NotificationChannelCompat.Builder(MESSAGES, NotificationManagerCompat.IMPORTANCE_HIGH)
             .setName(context.getString(R.string.channel_messages))
