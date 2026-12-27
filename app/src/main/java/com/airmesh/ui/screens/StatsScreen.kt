@@ -63,6 +63,7 @@ import com.airmesh.ui.kit.Panel
 import com.airmesh.ui.kit.RollingNumber
 import com.airmesh.ui.kit.gilded
 import com.airmesh.ui.kit.glass
+import com.airmesh.ui.kit.shrinksToFit
 import com.airmesh.ui.model.Day
 import com.airmesh.ui.model.Person
 import com.airmesh.ui.model.Rank
@@ -102,7 +103,10 @@ fun StatsScreen(state: StatsState, padding: PaddingValues) {
 @Composable
 private fun RankHeader(rank: Rank) {
     val titles = stringArrayResource(R.array.ranks)
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Medal(rank.level, rank.progress, Modifier.size(232.dp))
         Text(titles[rank.level], Modifier.gilded(), style = MaterialTheme.typography.displaySmall)
         Text(
@@ -110,6 +114,7 @@ private fun RankHeader(rank: Rank) {
             else pluralStringResource(R.plurals.rank_next, rank.missing, rank.missing, titles[rank.level + 1]),
             style = MaterialTheme.typography.bodyMedium,
             color = Palette.Sand,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -147,6 +152,7 @@ private fun Total(value: Int, label: String, modifier: Modifier) {
             RollingNumber(value, MaterialTheme.typography.headlineLarge, color = Palette.GoldLight)
             Text(
                 label,
+                Modifier.shrinksToFit(),
                 style = MaterialTheme.typography.labelMedium,
                 color = Palette.Sand,
                 maxLines = 1,

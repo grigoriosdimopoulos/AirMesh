@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -284,9 +286,12 @@ private fun Entering(index: Int, arrival: Arrival = Arrival.LANDED, content: @Co
     ) { content() }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LanguageChips(chosen: Language, onChoose: (Language) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+    FlowRow(
+        modifier.selectableGroup(), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp),
+    ) {
         for (language in Language.entries) {
             // Every language in its own words, so that everybody finds theirs.
             val style = MaterialTheme.typography.labelLarge
@@ -601,9 +606,9 @@ private fun Result(result: Forging.Done, onAccept: () -> Unit, onBack: () -> Uni
     KeyCard(card.name, card.key, stringResource(R.string.key_label), stringResource(R.string.key_back_mine), struck = { struck.value })
     Entering(5) {
         Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+            val text = if (result.certain) R.string.key_new_text else R.string.key_check_text
             Text(
-                stringResource(if (result.certain) R.string.key_new_text else R.string.key_check_text),
-                Modifier.padding(top = 20.dp),
+                stringResource(text), Modifier.padding(top = 20.dp),
                 style = MaterialTheme.typography.bodyMedium, color = Palette.Sand, textAlign = TextAlign.Center,
             )
             if (result.certain) KeyButtons(card)

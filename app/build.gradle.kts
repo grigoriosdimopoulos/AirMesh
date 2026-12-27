@@ -57,6 +57,11 @@ android {
         compose = true
     }
 
+    // A store that only delivers the language of the phone would leave out the others.
+    bundle {
+        language.enableSplit = false
+    }
+
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin", "**/*.kotlin_builtins")
     }

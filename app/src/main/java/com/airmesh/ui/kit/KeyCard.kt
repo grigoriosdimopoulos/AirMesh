@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -279,7 +278,7 @@ private fun DrawScope.drawSheen(tilt: Float, time: Float) {
 @Composable
 private fun Back(key: String, text: String, seconds: () -> Float) {
     val tilt = LocalTilt.current
-    BoxWithConstraints(
+    Box(
         Modifier
             .fillMaxSize()
             // Seen from behind it would be the wrong way round.

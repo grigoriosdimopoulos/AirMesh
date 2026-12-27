@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -103,6 +104,7 @@ import com.airmesh.ui.kit.glass
 import com.airmesh.ui.kit.goldFrame
 import com.airmesh.ui.kit.nightSky
 import com.airmesh.ui.kit.runningLight
+import com.airmesh.ui.kit.shrinksToFit
 import com.airmesh.ui.kit.sparks
 import com.airmesh.ui.kit.stretch
 import com.airmesh.ui.kit.sweepBrush
@@ -214,12 +216,15 @@ private fun Header(chatId: Long, state: ConversationState, onBack: () -> Unit, o
                         else -> presenceText(state.presence)
                     },
                     transitionSpec = {
-                        (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut())
+                        // Without clipping, or the line would be uncovered from one side.
+                        (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()) using
+                            SizeTransform(clip = false)
                     },
                     label = "presence",
                 ) { text ->
                     Text(
                         text,
+                        Modifier.shrinksToFit(),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (haloOf(state.presence) == Halo.NONE) Palette.Dust else Palette.GoldLight,
                         maxLines = 1,

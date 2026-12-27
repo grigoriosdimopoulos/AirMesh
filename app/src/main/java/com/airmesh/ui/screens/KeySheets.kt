@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -203,7 +203,8 @@ fun MyKeySheet(card: OwnCard, onDismiss: () -> Unit) = GoldSheet(onDismiss) {
     }
 }
 
-/** Copying is for apps like a mail program, sharing for everything else. */
+/** Copying is for apps like a mail program, sharing for everything else. Large letters need a line for each of them. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun KeyButtons(card: OwnCard, modifier: Modifier = Modifier) {
     val clipboard = LocalClipboardManager.current
@@ -215,7 +216,7 @@ fun KeyButtons(card: OwnCard, modifier: Modifier = Modifier) {
         delay(2_600)
         copied = false
     }
-    Row(modifier.widthIn(max = 420.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    FlowRow(modifier.widthIn(max = 420.dp).fillMaxWidth(), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(10.dp)) {
         QuietButton(
             stringResource(if (copied) R.string.copied else R.string.copy),
             {

@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -100,7 +101,7 @@ fun GoldButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = content)
-        Text(text, style = MaterialTheme.typography.titleMedium, color = content)
+        Text(text, style = MaterialTheme.typography.titleMedium, color = content, textAlign = TextAlign.Center)
     }
 }
 
@@ -119,7 +120,7 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = Palette.GoldLight)
-        Text(text, style = MaterialTheme.typography.labelLarge, color = Palette.GoldLight)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = Palette.GoldLight, textAlign = TextAlign.Center)
     }
 }
 

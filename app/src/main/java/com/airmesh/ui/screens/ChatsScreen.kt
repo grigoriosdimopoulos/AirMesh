@@ -55,7 +55,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -82,6 +81,7 @@ import com.airmesh.ui.kit.glass
 import com.airmesh.ui.kit.goldBrush
 import com.airmesh.ui.kit.rememberSeconds
 import com.airmesh.ui.kit.runningLight
+import com.airmesh.ui.kit.shrinksToFit
 import com.airmesh.ui.kit.yields
 import com.airmesh.ui.model.AccountWarning
 import com.airmesh.ui.model.ChatLine
@@ -227,6 +227,7 @@ private fun Nearby(state: ChatsState, onRadar: () -> Unit) {
                 state.obstacle != null -> stringResource(R.string.chats_nearby_off)
                 else -> stringResource(R.string.chats_nearby_none)
             },
+            Modifier.shrinksToFit(),
             style = MaterialTheme.typography.labelMedium,
             color = if (state.nearby > 0) Palette.GoldLight else Palette.Sand,
             maxLines = 1,
@@ -346,14 +347,7 @@ private fun ChatCard(line: ChatLine, onClick: () -> Unit, onLongClick: () -> Uni
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    nameWithTag(line, MaterialTheme.typography.labelLarge),
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Palette.Ivory,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Name(line, Modifier.weight(1f))
                 Text(
                     shortTime(line.at),
                     Modifier.padding(start = 8.dp),
@@ -372,10 +366,26 @@ private fun ChatCard(line: ChatLine, onClick: () -> Unit, onLongClick: () -> Uni
     }
 }
 
-/** Two people with the same name can only be told apart by their keys. */
-private fun nameWithTag(line: ChatLine, small: TextStyle) = buildAnnotatedString {
-    append(line.name)
-    if (line.tag != null) withStyle(small.toSpanStyle().copy(color = Palette.Dust)) { append("   ${line.tag}…") }
+/** Two people with the same name can only be told apart by their keys, so these are never cut off. */
+@Composable
+private fun Name(line: ChatLine, modifier: Modifier) = Row(modifier, Arrangement.spacedBy(9.dp)) {
+    Text(
+        line.name,
+        Modifier.weight(1f, fill = false).alignByBaseline(),
+        style = MaterialTheme.typography.titleLarge,
+        color = Palette.Ivory,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    if (line.tag != null) {
+        Text(
+            "${line.tag}…",
+            Modifier.alignByBaseline(),
+            style = MaterialTheme.typography.labelLarge,
+            color = Palette.Dust,
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable

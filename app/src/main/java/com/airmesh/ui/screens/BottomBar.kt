@@ -47,6 +47,7 @@ import com.airmesh.ui.kit.TabIcon
 import com.airmesh.ui.kit.TabSign
 import com.airmesh.ui.kit.drawWing
 import com.airmesh.ui.kit.glass
+import com.airmesh.ui.kit.shrinksToFit
 import com.airmesh.ui.theme.Palette
 import kotlin.math.abs
 import kotlin.math.floor
@@ -176,7 +177,7 @@ private fun TabItem(
         }
         Text(
             stringResource(tab.label),
-            Modifier.padding(top = 3.dp),
+            Modifier.padding(top = 3.dp).shrinksToFit(),
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) Palette.GoldLight else Palette.Dust,
             maxLines = 1,
