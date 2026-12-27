@@ -63,6 +63,11 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // Several classes at the same time. Every one of them runs a small Android of its own.
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3)
+            it.maxHeapSize = "1500m"
+        }
     }
 }
 

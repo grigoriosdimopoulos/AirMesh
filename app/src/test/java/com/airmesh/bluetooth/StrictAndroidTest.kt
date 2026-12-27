@@ -21,10 +21,10 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.airmesh.mesh.Beacon
+import com.airmesh.mesh.Identity
 import com.airmesh.mesh.MeshLink
 import com.airmesh.mesh.MeshPeer
 import com.airmesh.mesh.NodeId
-import com.airmesh.mesh.PublicKeyBytes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -83,7 +83,7 @@ class StrictAndroidTest {
     @Test
     fun `the phone no longer says that it is there`() = runTest(UnconfinedTestDispatcher()) {
         val android = shadowOf(adapter.bluetoothLeAdvertiser)
-        val calling = launch { Advertiser(adapter).run(NodeId(42), "Hermes") {} }
+        val calling = launch { Advertiser(adapter).run(NodeId(42), "Nikos") {} }
         assertEquals(1, android.advertisementRequestCount)
 
         shadowOf(adapter).setState(BluetoothAdapter.STATE_TURNING_OFF)
@@ -180,7 +180,7 @@ class StrictAndroidTest {
 
     @Test
     fun `the echo of somebody who has left is not a return`() {
-        val friend = MeshPeer(NodeId(7), "Iris", PublicKeyBytes(ByteArray(0)), linked = true, via = emptyList(), heardAt = 0)
+        val friend = Identity.generate().let { MeshPeer(it.node, "Iris", it.card, linked = true, via = emptyList(), heardAt = 0) }
         val phone = adapter.getRemoteDevice("00:11:22:33:44:55")
         val peers = MutableStateFlow(listOf(friend))
         val running = start(MeshRadio(app, RadioEnvironment(app)), peers)
@@ -219,7 +219,7 @@ class StrictAndroidTest {
         }
         radioThread = ReflectionHelpers.getField(radio, "thread")
         return CoroutineScope(Dispatchers.Default).launch {
-            radio.run(NodeId(42), MutableStateFlow("Hermes"), nobody, peers)
+            radio.run(NodeId(42), "Nikos", nobody, peers)
         }
     }
 

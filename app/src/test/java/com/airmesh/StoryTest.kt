@@ -3,11 +3,15 @@ package com.airmesh
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.provider.Settings
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
+import com.airmesh.language.Language
+import com.airmesh.language.speaking
 import com.airmesh.mesh.ReceiptKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -19,31 +23,66 @@ class StoryTest : AppTest() {
 
     @Test
     fun story() {
-        until("the app asks for a name") { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
-        film("intro", 40, 96)
+        until("the first page is there") { shows(string(R.string.entry_new)) }
+        film("intro", 48, 96)
+
+        // Which language?
+        tap(Language.GREEK.ownName)
+        film("curtain", 14, 96)
+        awaitText(greek(R.string.entry_new))
+        // Nothing can be touched before the curtain is gone.
+        pass(700)
+        tap(Language.ENGLISH.ownName)
+        pass(1_800)
 
         // Who are you?
-        field().performTextInput("Οδυσσέας")
+        tap(string(R.string.entry_new))
+        film("form", 8, 64)
+        field(0).performTextInput("Οδυσσέας")
         film("strike", 8, 64)
-        tap(string(R.string.intro_name_button))
+        field(1).performTextInput("wine-dark")
+        film("laurel", 10, 64)
+        field(1).performTextInput(" sea and rosy dawn")
+        field(2).performTextInput("wine-dark sea and rosy dawn")
+        film("laurel-full", 8, 64)
+        press(string(R.string.entry_new_button))
         film("wings", 14, 80)
         tap(string(R.string.intro_wings_button))
         pass(32)
         allowEverything()
+        film("takeoff", 18, 80)
+        film("forge", 24, 120)
+        awaitText(string(R.string.key_new_title))
+        film("key", 34, 96)
+        val card = compose.onNode(hasContentDescription(string(R.string.key_label), substring = true)).fetchSemanticsNode()
+            .config[SemanticsProperties.ContentDescription].single()
+        press(string(R.string.key_new_button))
+        film("inside", 18, 80)
+        assertTrue("$card does not show $ownKey", card.endsWith(ownKey))
         startService()
-        film("takeoff", 24, 80)
         awaitText(string(R.string.chats_empty_button))
 
         // Somebody comes near.
         val ariadne = Friend("Ariadne", world)
-        tap(string(R.string.chats_empty_button))
-        film("pager", 8, 64)
+        tap(string(R.string.tab_radar))
+        film("pager", 10, 64)
         ariadne.meet(app)
-        awaitText(string(R.string.presence_linked))
+        awaitMark(R.string.radar_locked)
         film("arrives", 14, 80)
 
-        // The first message.
+        // Without her public key one cannot write to her.
         tap(string(R.string.presence_linked))
+        awaitText(string(R.string.key_title_person, "Ariadne"))
+        film("sheet", 10, 64)
+        val digits = ariadne.key.filter(Char::isDigit)
+        val keys = compose.onNodeWithContentDescription(string(R.string.key_field))
+        for ((index, group) in digits.chunked(4).withIndex()) {
+            keys.performTextInput(group)
+            film("ring-$index", 5, 64)
+        }
+        film("lock", 24, 64)
+
+        // The first message.
         awaitText(string(R.string.write_hint))
         film("open", 12, 48)
         field().performTextInput("Do you hear me without any network?")
@@ -53,7 +92,6 @@ class StoryTest : AppTest() {
         until("the message arrived") { ariadne.inbox.size == 1 }
         val first = ariadne.inbox.single()
         assertEquals("Do you hear me without any network?", first.text)
-        assertTrue(first.sealed)
         awaitMark(R.string.state_delivered)
         film("delivered", 14, 64)
         ariadne.read(first)
@@ -64,7 +102,7 @@ class StoryTest : AppTest() {
         ariadne.type("Οδυσσέας", true)
         awaitText(string(R.string.presence_typing))
         film("typing", 14, 80)
-        val answer = ariadne.write("Οδυσσέας", ANSWER)
+        val answer = ariadne.answer(first, ANSWER)
         awaitText(ANSWER)
         film("answer", 16, 64)
         until("she knows that it was read") { ariadne.knows(ReceiptKind.READ, answer) }
@@ -84,6 +122,8 @@ class StoryTest : AppTest() {
         awaitText(string(R.string.journey_direct))
     }
 
+    private fun greek(id: Int) = app.speaking(Language.GREEK).getString(id)
+
     private fun allowEverything() {
         val request = shadowOf(compose.activity).lastRequestedPermission
         allow(*request.requestedPermissions)
@@ -100,6 +140,6 @@ class StoryTest : AppTest() {
     }
 
     private companion object {
-        const val ANSWER = "Loud and clear! Hermes is flying ⚡"
+        const val ANSWER = "Loud and clear! My words have wings ⚡"
     }
 }

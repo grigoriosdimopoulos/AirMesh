@@ -43,6 +43,7 @@
     <string name="forge_title">Το κλειδί σου σφυρηλατείται</string>
     <string name="forge_text_new">Το όνομα και ο κωδικός σου λιώνουν και γίνονται ένα ιδιωτικό κλειδί που μόνο εσύ μπορείς να ξαναφτιάξεις.</string>
     <string name="forge_text_known">Ο κωδικός σου γίνεται ξανά το ιδιωτικό σου κλειδί.</string>
+    <string name="forge_text_listen">Ακούω μήπως κάποιος κοντά έχει ήδη αυτό το όνομα…</string>
 
     <!-- Permissions -->
     <string name="intro_wings_title">Άνοιξε τα φτερά σου</string>

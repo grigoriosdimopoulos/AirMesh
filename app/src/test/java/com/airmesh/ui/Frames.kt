@@ -16,6 +16,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import com.airmesh.language.Language
+import com.airmesh.ui.kit.LocalSky
+import com.airmesh.ui.kit.nightSky
+import com.airmesh.ui.kit.rememberSky
 import com.airmesh.ui.theme.AirMeshTheme
 import com.airmesh.ui.theme.Palette
 import java.io.File
@@ -25,12 +29,15 @@ typealias Stage = AndroidComposeTestRule<*, out ComponentActivity>
 /** Where the pictures end up, for looking at them. */
 private val Folder = File("build/frames")
 
-fun Stage.show(content: @Composable () -> Unit) {
+/** The [content] in front of the night sky, in [language] or else in the one of the phone. */
+fun Stage.show(language: Language? = null, content: @Composable () -> Unit) {
     mainClock.autoAdvance = false
     setContent {
-        AirMeshTheme {
-            CompositionLocalProvider(LocalNow provides Samples.now) {
-                Box(Modifier.fillMaxSize().background(Palette.Night)) { content() }
+        Speaking(language) {
+            AirMeshTheme {
+                CompositionLocalProvider(LocalNow provides Samples.now, LocalSky provides rememberSky()) {
+                    Box(Modifier.fillMaxSize().background(Palette.Night).nightSky()) { content() }
+                }
             }
         }
     }

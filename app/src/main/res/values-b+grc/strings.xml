@@ -48,6 +48,7 @@
     <string name="forge_title">Χαλκεύεται ἡ κλείς σου</string>
     <string name="forge_text_new">Τὸ ὄνομα καὶ τὸ σύνθημα τήκεται, καὶ γίγνεται ἰδία κλείς, ἣν οὐδεὶς ἄλλος δύναται ποιῆσαι.</string>
     <string name="forge_text_known">Τὸ σύνθημά σου γίγνεται αὖθις ἰδία κλείς.</string>
+    <string name="forge_text_listen">Ἀκροῶμαι εἴ τις πλησίον ἤδη οὕτω καλεῖται…</string>
 
     <!-- Permissions -->
     <string name="intro_wings_title">Ἀναπέτασον τὰς πτέρυγας</string>

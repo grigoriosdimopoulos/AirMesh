@@ -187,7 +187,7 @@ fun DrawScope.drawStruck(text: TextLayoutResult, center: Offset, metal: Metal) {
     if (wider > 0f) drawText(text, metal.shade, at, drawStyle = Stroke(wider))
 }
 
-/** Letters that follow the rim of a coin, evenly spread over [arc] radians around [middle]. */
+/** Letters that follow the rim of a coin around the angle [middle]. In its lower half they stand on the rim. */
 fun DrawScope.drawOnRim(
     letters: List<TextLayoutResult>,
     center: Offset,
@@ -198,16 +198,18 @@ fun DrawScope.drawOnRim(
     alpha: Float = 1f,
 ) {
     val widths = letters.map { it.size.width.coerceAtLeast((radius * 0.05f).toInt()) * spacing / radius }
-    var angle = middle - widths.sum() / 2
+    val below = sin(middle) > 0
+    val direction = if (below) -1 else 1
+    var angle = middle - direction * widths.sum() / 2
     letters.forEachIndexed { index, letter ->
-        angle += widths[index] / 2
-        rotate((angle + PI.toFloat() / 2) * 180f / PI.toFloat(), center) {
+        angle += direction * widths[index] / 2
+        rotate((angle + direction * PI.toFloat() / 2) * 180f / PI.toFloat(), center) {
             drawText(
                 letter, color,
-                Offset(center.x - letter.size.width / 2f, center.y - radius - letter.size.height / 2f),
+                Offset(center.x - letter.size.width / 2f, center.y - direction * radius - letter.size.height / 2f),
                 alpha,
             )
         }
-        angle += widths[index] / 2
+        angle += direction * widths[index] / 2
     }
 }

@@ -194,6 +194,15 @@ private class CardFace(scope: CacheDrawScope, measurer: TextMeasurer, name: Stri
         drawWaves(Offset(size.width - margin - 13 * unit, margin + emblem / 2 - 6 * unit), unit)
 
         val middle = size.height * 0.56f
+        // The veins must not get in the way of the digits.
+        val band = digits.first().size.height * 1.15f
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color.Transparent, 0.3f to Palette.Night.copy(alpha = 0.62f), 0.7f to Palette.Night.copy(alpha = 0.62f), 1f to Color.Transparent,
+                startY = middle - band, endY = middle + band,
+            ),
+            Offset(0f, middle - band), Size(size.width, 2 * band),
+        )
         var x = margin
         digits.forEachIndexed { index, group ->
             val at = Offset(x, middle - group.size.height / 2f)

@@ -44,6 +44,7 @@
     <string name="forge_title">Forging your key</string>
     <string name="forge_text_new">Your name and your password melt into a private key that only you can make again.</string>
     <string name="forge_text_known">Your password is turning into your private key again.</string>
+    <string name="forge_text_listen">Listening whether somebody nearby has this name already…</string>
 
     <!-- Permissions -->
     <string name="intro_wings_title">Spread your wings</string>

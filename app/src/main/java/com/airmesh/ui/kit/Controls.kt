@@ -109,6 +109,8 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     Row(
         modifier
             .clip(CircleShape)
+            // Keeps the stars behind it from getting between the letters.
+            .background(Palette.Night.copy(alpha = 0.55f))
             .border(1.dp, Palette.GoldDeep.copy(alpha = 0.7f), CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .defaultMinSize(minHeight = 44.dp)

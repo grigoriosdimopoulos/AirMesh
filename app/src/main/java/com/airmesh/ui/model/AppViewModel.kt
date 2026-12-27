@@ -129,6 +129,7 @@ class EntryViewModel @Inject constructor(
         val neighbours = async { radio.listen(LISTEN_MS) }
         val identity = derive(clean)
         val known = knownAs(clean)
+        _forging.value = Forging.Running(1f, listening = true)
         when {
             // They have been here before.
             known?.code == identity.address.code -> done(Account(known.name, identity), isNew = false, certain = true)

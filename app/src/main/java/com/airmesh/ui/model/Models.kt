@@ -21,8 +21,8 @@ sealed interface Presence {
 sealed interface Forging {
     data object Idle : Forging
 
-    /** [progress] runs from 0 to 1. */
-    data class Running(val progress: Float) : Forging
+    /** The key is being made, with a [progress] from 0 to 1. Afterwards the app may still be [listening] who else has the name. */
+    data class Running(val progress: Float, val listening: Boolean = false) : Forging
 
     data class Refused(val reason: Refusal) : Forging
 

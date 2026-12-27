@@ -1,5 +1,6 @@
 package com.airmesh
 
+import com.airmesh.mesh.Address
 import com.airmesh.mesh.Identity
 import com.airmesh.mesh.IncomingMessage
 import com.airmesh.mesh.IncomingReceipt
@@ -10,6 +11,7 @@ import com.airmesh.mesh.MeshListener
 import com.airmesh.mesh.MeshPeer
 import com.airmesh.mesh.NodeId
 import com.airmesh.mesh.OutgoingMessage
+import com.airmesh.mesh.PublicCode
 import com.airmesh.mesh.ReceiptKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -17,8 +19,9 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** The phone of somebody else: a second mesh engine that talks to the one inside the app. */
-class Friend(val name: String, private val scope: CoroutineScope) : MeshListener {
-    private val identity = Identity.generate()
+class Friend(
+    val name: String, private val scope: CoroutineScope, private val identity: Identity = Identity.generate(),
+) : MeshListener {
     private val engine = MeshEngine(MemoryStore(), this)
     val inbox = CopyOnWriteArrayList<IncomingMessage>()
     val receipts = CopyOnWriteArrayList<IncomingReceipt>()
@@ -33,24 +36,35 @@ class Friend(val name: String, private val scope: CoroutineScope) : MeshListener
     }
 
     val node: NodeId get() = identity.node
+
+    /** The public key, the way people pass it on. */
+    val key: String get() = identity.address.code.toString()
     val side = LocalLink.Side(engine)
 
     fun meet(app: AirMeshApp): LocalLink {
-        val links = app.messenger.links
+        val links = app.sessions.current!!.messenger.links
         return LocalLink.between(side, LocalLink.Side(links::onUp, links::onBytes, links::onDown), scope)
     }
 
     fun meet(other: Friend): LocalLink = LocalLink.between(side, other.side, scope)
 
-    fun write(to: String, text: String): UUID {
+    /** To the owner of a public [key] who is in reach. */
+    fun write(key: String, text: String): UUID {
+        val code = PublicCode.parse(key)!!
+        return write(peers.firstNotNullOf { it.card.open(code) }, text)
+    }
+
+    /** An answer needs no public key, because every message brings what it takes. */
+    fun answer(message: IncomingMessage, text: String): UUID = write(message.from, text)
+
+    private fun write(to: Address, text: String): UUID {
         val id = UUID.randomUUID()
-        val key = peers.firstOrNull { it.name == to }?.key?.bytes
-        scope.launch { engine.send(OutgoingMessage(id, to, key, text, System.currentTimeMillis())) }
+        scope.launch { engine.send(OutgoingMessage(id, to, text, System.currentTimeMillis())) }
         return id
     }
 
     fun read(message: IncomingMessage) {
-        scope.launch { engine.markRead(listOf(message.id), message.fromNode) }
+        scope.launch { engine.markRead(listOf(message.id), message.from.node) }
     }
 
     fun type(to: String, active: Boolean) = engine.typing(peers.first { it.name == to }.node, active)

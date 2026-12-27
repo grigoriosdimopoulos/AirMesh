@@ -10,10 +10,14 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -21,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -112,7 +117,27 @@ abstract class AppTest(animations: Boolean = true) {
         pass(FRAME)
     }
 
-    protected fun field(): SemanticsNodeInteraction = compose.onNode(hasSetTextAction())
+    /** A button that may have to be scrolled to first. */
+    protected fun press(text: String) {
+        awaitText(text)
+        val button = compose.onAllNodes(hasText(text) and hasClickAction()).onFirst()
+        comeIntoView(button)
+        button.performClick()
+        pass(FRAME)
+    }
+
+    /** What the test library has for this waits for a clock that only moves in [pass]. */
+    private fun comeIntoView(thing: SemanticsNodeInteraction) {
+        val node = thing.fetchSemanticsNode()
+        if (node.boundsInRoot.height >= node.size.height - 1) return
+        val page = generateSequence(node.parent) { it.parent }.firstOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config } ?: return
+        val away = node.positionInRoot.y + node.size.height / 2f - page.boundsInRoot.center.y
+        compose.runOnUiThread { page.config[SemanticsActions.ScrollBy].action!!(0f, away) }
+        pass(700)
+    }
+
+    /** Counted from the top. */
+    protected fun field(index: Int = 0): SemanticsNodeInteraction = compose.onAllNodes(hasSetTextAction())[index]
 
     protected fun send(text: String) {
         field().performTextInput(text)
@@ -129,34 +154,89 @@ abstract class AppTest(animations: Boolean = true) {
 
     protected fun allow(vararg permissions: String) = shadowOf(app).grantPermissions(*permissions)
 
-    /** Gets through the first minute without watching it. */
-    protected fun moveInAs(name: String) {
+    /** Everything Android would ask for is granted already. */
+    protected fun allowAll() {
         allow(*RadioEnvironment.permissions.toTypedArray(), Manifest.permission.POST_NOTIFICATIONS)
         shadowOf(app.getSystemService(PowerManager::class.java)).setIgnoringBatteryOptimizations(app.packageName, true)
-        until("the app asks for a name") { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
-        pass(3_600)
-        field().performTextInput(name)
+        // Only ever happens while something else is on the screen.
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED).moveToState(Lifecycle.State.RESUMED)
+    }
+
+    /** Fills in the form for a new account and has the key forged. */
+    protected fun signUp(name: String, password: String = PASSWORD) {
+        tap(string(R.string.entry_new))
+        awaitText(string(R.string.entry_new_title))
+        pass(400)
+        field(0).performTextInput(name)
+        field(1).performTextInput(password)
+        field(2).performTextInput(password)
         pass(FRAME)
-        tap(string(R.string.intro_name_button))
-        // Everything has been granted already, so Android does not ask.
-        tap(string(R.string.intro_wings_button))
+        press(string(R.string.entry_new_button))
+    }
+
+    protected fun logIn(name: String, password: String = PASSWORD) {
+        tap(string(R.string.entry_known))
+        awaitText(string(R.string.entry_known_title))
+        pass(400)
+        field(0).performTextInput(name)
+        field(1).performTextInput(password)
+        pass(FRAME)
+        press(string(R.string.entry_known_button))
+    }
+
+    /** Gets through the first minute without watching it. */
+    protected fun moveInAs(name: String) {
+        allowAll()
+        awaitText(string(R.string.entry_new))
+        pass(4_200)
+        signUp(name)
+        awaitText(string(R.string.key_new_title))
+        pass(3_400)
+        press(string(R.string.key_new_button))
         until("the chats are there") { shows(string(R.string.chats_empty_button)) }
-        pass(900)
+        pass(1_200)
         startService()
     }
+
+    /** The public key of whoever is logged in. */
+    protected val ownKey: String get() = app.sessions.current!!.account.code.toString()
 
     protected fun openRadar() {
         tap(string(R.string.tab_radar))
         pass(700)
     }
 
-    protected fun startChatWith(name: String) {
-        openRadar()
-        compose.onNode(hasSetTextAction()).performTextInput(name)
+    /** The empty list has a button for it in the middle, any other one a small one in the corner. */
+    protected fun askForKey() = if (showsMark(R.string.chats_new)) press(R.string.chats_new) else press(string(R.string.chats_empty_button))
+
+    /** Types a public key into the sheet that asks for one. */
+    protected fun enterKey(key: String) {
+        until("the app asks for a public key") { showsMark(R.string.key_field) }
+        pass(600)
+        compose.onNodeWithContentDescription(string(R.string.key_field)).performTextInput(key)
         pass(FRAME)
-        tap(string(R.string.radar_open))
-        until("the chat is open") { shows(string(R.string.write_hint)) }
+    }
+
+    /** With somebody who has not been around yet. */
+    protected fun startChatWith(friend: Friend) {
+        askForKey()
+        enterKey(friend.key)
+        awaitText(string(R.string.key_open_chat))
         pass(500)
+        compose.onAllNodes(hasSetTextAction() and hasText(string(R.string.key_name_hint))).onFirst().performTextInput(friend.name)
+        pass(FRAME)
+        press(string(R.string.key_open_chat))
+        until("the chat is open") { shows(string(R.string.write_hint)) }
+        pass(600)
+    }
+
+    /** With somebody on the radar whose public key the app does not know yet. */
+    protected fun startChatOnRadarWith(friend: Friend, status: String = string(R.string.presence_linked)) {
+        awaitMark(R.string.radar_locked)
+        tap(status)
+        enterKey(friend.key)
+        until("the chat is open") { shows(string(R.string.write_hint)) }
+        pass(600)
     }
 
     protected fun SemanticsNodeInteraction.replace(text: String) {
@@ -169,6 +249,7 @@ abstract class AppTest(animations: Boolean = true) {
 
     protected companion object {
         const val FRAME = 16L
+        const val PASSWORD = "seven tired sailors"
     }
 }
 

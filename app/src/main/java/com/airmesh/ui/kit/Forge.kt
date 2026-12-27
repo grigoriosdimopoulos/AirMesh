@@ -35,8 +35,11 @@ import com.airmesh.ui.theme.Palette
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
+
+const val LAST_DROPS = 0.9f
 
 /** A wheel of the machine. It sits next to the one with the number [drivenBy], in the direction [at] in degrees. */
 private class Wheel(val teeth: Int, val drivenBy: Int, val at: Float, val spokes: Int, val tone: Float)
@@ -55,6 +58,7 @@ private val Wheels = listOf(
 /**
  * The workshop where a password becomes a key: wheels turn, gold flows around the ring with the
  * [progress] from 0 to 1, and when it is [done] the [letter] of the new owner is struck into the coin.
+ * The gold takes its time from [LAST_DROPS] on, because nobody knows how long that part will be.
  */
 @Composable
 fun Forge(progress: Float, done: Boolean, letter: String, modifier: Modifier = Modifier) {
@@ -62,7 +66,7 @@ fun Forge(progress: Float, done: Boolean, letter: String, modifier: Modifier = M
     val seconds = rememberSeconds(!done)
     val pulse = rememberSeconds(done)
     val tilt = LocalTilt.current
-    val flowing by animateFloatAsState(if (done) 1f else progress, spring(1f, 60f), label = "gold")
+    val flowing by animateFloatAsState(if (done) 1f else progress, if (progress < LAST_DROPS) spring(1f, 60f) else tween(3_600), label = "gold")
     val recoil = remember { Animatable(0f) }
     val strike = remember { Animatable(0f) }
     val dust = remember { sparks(80, seed = 13) }
@@ -76,7 +80,8 @@ fun Forge(progress: Float, done: Boolean, letter: String, modifier: Modifier = M
     LaunchedEffect(done) { if (done) strike.animateTo(1f, tween(1_300, easing = LinearEasing)) }
     Spacer(
         modifier.drawWithCache {
-            val ring = size.minDimension * 0.335f
+            // Leaves room for the glow, which would be cut off while the picture fades.
+            val ring = min(size.width * 0.335f, size.height * 0.27f)
             val tooth = 2 * ring / Wheels[0].teeth
             val shapes = Wheels.map { wheelShape(it, tooth) }
             val places = places(tooth)
@@ -190,7 +195,7 @@ private fun DrawScope.drawWheel(shape: Path, wheel: Wheel, tooth: Float, angle: 
 
 /** The glow of the fire below. */
 private fun DrawScope.drawHeat(ring: Float, progress: Float) {
-    val reach = ring * (1.9f + 0.5f * progress)
+    val reach = ring * (1.6f + 0.25f * progress)
     drawCircle(
         Brush.radialGradient(
             0f to Color(0xFFE08A2E).copy(alpha = 0.18f + 0.24f * progress), 0.55f to Palette.GoldDeep.copy(alpha = 0.10f + 0.08f * progress),

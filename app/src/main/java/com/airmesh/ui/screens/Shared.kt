@@ -2,11 +2,15 @@ package com.airmesh.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Transition
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -50,9 +54,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -105,6 +111,27 @@ fun Modifier.changesStage(key: String): Modifier {
     }
 }
 
+private class Page(override val transition: Transition<EnterExitState>) : AnimatedVisibilityScope
+
+/**
+ * The scope of a page that is a part of [outer]: what is on it is only there as long as both of them
+ * are. Two elements with the same key must never claim to be there at the same time, or they fight
+ * over the place forever.
+ */
+@Composable
+fun AnimatedVisibilityScope.within(outer: AnimatedVisibilityScope?): AnimatedVisibilityScope {
+    if (outer == null) return this
+    fun both(a: EnterExitState, b: EnterExitState) = when {
+        a == b -> a
+        a == EnterExitState.PostExit || b == EnterExitState.PostExit -> EnterExitState.PostExit
+        else -> EnterExitState.PreEnter
+    }
+    val state = remember { MutableTransitionState(both(transition.currentState, outer.transition.currentState)) }
+    state.targetState = both(transition.targetState, outer.transition.targetState)
+    val page = rememberTransition(state, "page")
+    return remember(page) { Page(page) }
+}
+
 /**
  * Keeps all of this above the keyboard while something in it is being typed. By itself Android only
  * looks after the field with the cursor, and the button below it disappears.
@@ -114,16 +141,17 @@ fun Modifier.changesStage(key: String): Modifier {
 fun Modifier.staysAboveKeyboard(): Modifier {
     val view = remember { BringIntoViewRequester() }
     var typing by remember { mutableStateOf(false) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
     val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
-    // Again for every step of the keyboard on its way up.
-    LaunchedEffect(typing, keyboard) {
+    // Again for every step of the keyboard on its way up, and whenever something unfolds.
+    LaunchedEffect(typing, keyboard, size) {
         if (!typing || keyboard == 0) return@LaunchedEffect
         view.bringIntoView()
         // The screen may only shrink at the end of this frame, and nothing follows the last step.
         withFrameNanos { }
         view.bringIntoView()
     }
-    return bringIntoViewRequester(view).onFocusChanged { typing = it.hasFocus }
+    return bringIntoViewRequester(view).onFocusChanged { typing = it.hasFocus }.onSizeChanged { size = it }
 }
 
 /** The staff on top of the screen. Its wings beat whenever something flies through the mesh. */

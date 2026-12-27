@@ -22,6 +22,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,14 +54,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.airmesh.R
 import com.airmesh.data.Accounts
 import com.airmesh.language.Language
@@ -74,6 +79,7 @@ import com.airmesh.ui.kit.GoldField
 import com.airmesh.ui.kit.Icons
 import com.airmesh.ui.kit.KEY_GROUPS
 import com.airmesh.ui.kit.KeyCard
+import com.airmesh.ui.kit.LAST_DROPS
 import com.airmesh.ui.kit.Landing
 import com.airmesh.ui.kit.LaurelMeter
 import com.airmesh.ui.kit.LocalCalm
@@ -176,24 +182,33 @@ fun EntryScreen(landing: Landing, arrival: Arrival, state: EntryState, actions: 
         },
         label = "step",
     ) { shown ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .imePadding()
-                // Inside of it, because coins fly out over the edge of the screen.
-                .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (shown != EntryStep.START) TopLine(shown, ::back)
-            when (shown) {
-                EntryStep.START -> Start(landing, arrival, state, actions, ::begin)
-                EntryStep.NEW -> NewForm(name, { name = limitName(it) }, state, actions) { step = EntryStep.WINGS }
-                EntryStep.KNOWN -> KnownForm(name, { name = limitName(it) }, state, actions) { step = EntryStep.WINGS }
-                EntryStep.WINGS -> WingsStep(name, state, actions) { step = EntryStep.FORGE }
-                EntryStep.FORGE -> ForgeStep(name, isNew, state, actions, ::back)
+        CompositionLocalProvider(LocalStageScope provides within(LocalStageScope.current)) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    // Inside of it, because coins fly out over the edge of the screen.
+                    .verticalScroll(rememberScrollState())
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    // The wheels of the forge reach over the edge of the screen.
+                    .padding(horizontal = if (shown == EntryStep.FORGE) 0.dp else 24.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (shown == EntryStep.START) {
+                    Start(landing, arrival, state, actions, ::begin)
+                    return@Column
+                }
+                TopLine(shown, ::back)
+                // What is left on a tall screen is spread so that the page rests a little above the middle.
+                Spacer(Modifier.weight(0.7f))
+                when (shown) {
+                    EntryStep.NEW -> NewForm(name, { name = limitName(it) }, state, actions) { step = EntryStep.WINGS }
+                    EntryStep.KNOWN -> KnownForm(name, { name = limitName(it) }, state, actions) { step = EntryStep.WINGS }
+                    EntryStep.WINGS -> WingsStep(name, state, actions) { step = EntryStep.FORGE }
+                    else -> ForgeStep(name, isNew, state, actions, ::back)
+                }
+                Spacer(Modifier.weight(1.3f))
             }
         }
     }
@@ -213,50 +228,47 @@ private fun TopLine(step: EntryStep, onBack: () -> Unit) = Box(Modifier.fillMaxW
 
 // The first page ----------------------------------------------------------------------------------
 
+/** The emblem has the middle of the upper part to itself, and everything to tap on is close to the thumb. */
 @Composable
-private fun Start(
+private fun ColumnScope.Start(
     landing: Landing, arrival: Arrival, state: EntryState, actions: EntryActions, onBegin: (new: Boolean, name: String) -> Unit,
 ) {
     val old = state.accounts.nameWithoutPassword
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        val shown = Modifier.graphicsLayer { alpha = if (arrival == Arrival.LANDED) 1f else 0f }
-        Spacer(Modifier.height(18.dp))
-        LivingEmblem(
-            remember { emptyFlow() }, with(landing) { shown.emblemPlace() }.changesStage("emblem").size(148.dp),
-        )
-        WordMark(with(landing) { shown.namePlace() }.changesStage("name"), textHeight = 34.dp)
-        MeanderLine(Modifier.padding(horizontal = 40.dp, vertical = 16.dp))
-        Entering(0, arrival) {
-            Text(
-                stringResource(R.string.intro_tagline),
-                style = MaterialTheme.typography.bodyLarge, color = Palette.Sand, textAlign = TextAlign.Center,
-            )
-        }
-        Entering(1, arrival) { LanguageChips(state.language, actions.onLanguage, Modifier.padding(top = 20.dp)) }
-        if (old != null) {
-            Entering(2, arrival) { Upgrade(old) }
-            Entering(3, arrival) {
-                GoldButton(stringResource(R.string.entry_upgrade_button), { onBegin(true, old) }, Modifier.widthIn(max = 420.dp).fillMaxWidth())
-            }
-            return@Column
-        }
-        if (state.accounts.known.isNotEmpty()) {
-            Entering(2, arrival) { Residents(state.accounts.known.map { it.name }) { onBegin(false, it) } }
-        }
-        Spacer(Modifier.height(28.dp))
-        Entering(3, arrival) {
-            GoldButton(
-                stringResource(R.string.entry_new), { onBegin(true, "") }, Modifier.widthIn(max = 420.dp).fillMaxWidth(), icon = Icons.Sparkles,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Entering(4, arrival) {
-            QuietButton(
-                stringResource(R.string.entry_known), { onBegin(false, "") },
-                Modifier.widthIn(max = 420.dp).fillMaxWidth().height(54.dp), Icons.Key,
-            )
-        }
+    val shown = Modifier.graphicsLayer { alpha = if (arrival == Arrival.LANDED) 1f else 0f }
+    val height = LocalConfiguration.current.screenHeightDp
+    val tall = height > 760 && old == null
+    val emblem = when {
+        tall -> 196.dp
+        // There are more important things on this page, and the screen is small.
+        height < 700 && (old != null || state.accounts.known.isNotEmpty()) -> 100.dp
+        else -> 140.dp
     }
+    Spacer(Modifier.weight(1f))
+    LivingEmblem(remember { emptyFlow() }, with(landing) { shown.emblemPlace() }.changesStage("emblem").size(emblem))
+    WordMark(with(landing) { shown.namePlace() }.changesStage("name"), textHeight = if (tall) 40.dp else 32.dp)
+    MeanderLine(Modifier.padding(horizontal = 40.dp, vertical = 16.dp))
+    Entering(0, arrival) {
+        Text(
+            stringResource(R.string.intro_tagline),
+            style = MaterialTheme.typography.bodyLarge, color = Palette.Sand, textAlign = TextAlign.Center,
+        )
+    }
+    Spacer(Modifier.weight(1.2f))
+    if (old != null) {
+        Entering(1, arrival) { Upgrade(old) }
+    } else if (state.accounts.known.isNotEmpty()) {
+        Entering(1, arrival) { Residents(state.accounts.known.map { it.name }) { onBegin(false, it) } }
+    }
+    Entering(2, arrival) { LanguageChips(state.language, actions.onLanguage, Modifier.padding(top = 22.dp, bottom = 20.dp)) }
+    val wide = Modifier.widthIn(max = 420.dp).fillMaxWidth()
+    if (old != null) {
+        Entering(3, arrival) { GoldButton(stringResource(R.string.entry_upgrade_button), { onBegin(true, old) }, wide, icon = Icons.Key) }
+    } else {
+        Entering(3, arrival) { GoldButton(stringResource(R.string.entry_new), { onBegin(true, "") }, wide, icon = Icons.Sparkles) }
+        Spacer(Modifier.height(12.dp))
+        Entering(4, arrival) { QuietButton(stringResource(R.string.entry_known), { onBegin(false, "") }, wide.height(54.dp), Icons.Key) }
+    }
+    Spacer(Modifier.height(10.dp))
 }
 
 /** Lets the parts of a page come up one after the other. */
@@ -280,7 +292,9 @@ fun LanguageChips(chosen: Language, onChoose: (Language) -> Unit, modifier: Modi
             val style = MaterialTheme.typography.labelLarge
             Chip(
                 language.ownName, language == chosen, { onChoose(language) },
-                style = if (language == Language.ANCIENT) style.copy(fontFamily = AncientBody) else style,
+                // Its letters are thinner and smaller than those of the others.
+                style = if (language != Language.ANCIENT) style
+                else style.copy(fontFamily = AncientBody, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp),
             )
         }
     }
@@ -288,7 +302,7 @@ fun LanguageChips(chosen: Language, onChoose: (Language) -> Unit, modifier: Modi
 
 @Composable
 private fun Upgrade(name: String) = Column(
-    Modifier.padding(top = 24.dp, bottom = 22.dp).widthIn(max = 460.dp),
+    Modifier.padding(top = 18.dp).widthIn(max = 460.dp),
     Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
 ) {
     Coin(name, size = 84.dp, metal = Metal.GOLD)
@@ -528,26 +542,41 @@ private fun ForgeStep(name: String, isNew: Boolean, state: EntryState, actions: 
 }
 
 @Composable
-private fun Workshop(name: String, isNew: Boolean, forging: Forging) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Spacer(Modifier.height(26.dp))
-    Forge(
-        progress = (forging as? Forging.Running)?.progress ?: if (forging is Forging.Done) 1f else 0f,
-        done = forging is Forging.Done,
-        letter = initialOf(name),
-        modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().height(330.dp),
-    )
-    Spacer(Modifier.height(22.dp))
-    Text(stringResource(R.string.forge_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+private fun Workshop(name: String, isNew: Boolean, forging: Forging) = Column(
+    Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    val running = forging as? Forging.Running
+    val listening = running?.listening == true
+    // A new name costs some more time, because the app asks around whether it is free.
+    val gold = if (listening) 0.97f else (running?.progress ?: 0f) * (if (isNew) 0.7f else LAST_DROPS - 0.01f)
+    Forge(gold, forging is Forging.Done, initialOf(name), Modifier.fillMaxWidth().height(410.dp))
     Text(
-        stringResource(if (isNew) R.string.forge_text_new else R.string.forge_text_known),
-        Modifier.padding(top = 8.dp).widthIn(max = 460.dp),
-        style = MaterialTheme.typography.bodyMedium, color = Palette.Sand, textAlign = TextAlign.Center,
+        stringResource(R.string.forge_title), Modifier.padding(horizontal = 24.dp),
+        style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center,
     )
+    AnimatedContent(
+        when {
+            listening -> R.string.forge_text_listen
+            isNew -> R.string.forge_text_new
+            else -> R.string.forge_text_known
+        },
+        Modifier.padding(horizontal = 24.dp, vertical = 8.dp).widthIn(max = 460.dp),
+        transitionSpec = { fadeIn(tween(420, 160)) togetherWith fadeOut(tween(200)) },
+        contentAlignment = Alignment.TopCenter,
+        label = "news",
+    ) { text ->
+        Text(
+            stringResource(text), Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.bodyMedium, color = Palette.Sand, textAlign = TextAlign.Center,
+        )
+    }
 }
 
 /** The finished key. Its digits are struck into the card one group after the other. */
 @Composable
-private fun Result(result: Forging.Done, onAccept: () -> Unit, onBack: () -> Unit) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Result(result: Forging.Done, onAccept: () -> Unit, onBack: () -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+) {
     val calm = LocalCalm.current
     val touch = LocalTouch.current
     var seen by rememberSaveable { mutableStateOf(calm) }

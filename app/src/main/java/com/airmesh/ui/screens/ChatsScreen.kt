@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -123,8 +124,10 @@ fun ChatsScreen(
             MeanderLine(Modifier.padding(horizontal = 20.dp), lively = state.searching)
             ObstacleBanner(state.obstacle, actions.onFix, Modifier.padding(horizontal = 16.dp))
             WarningBanner(state.warning, card.name, Modifier.padding(horizontal = 16.dp))
-            People(state.neighbours, card, arrival, seenBefore, actions)
-            if (state.loaded && state.lines.isEmpty()) {
+            val empty = state.loaded && state.lines.isEmpty()
+            // Alone, the own coin would look lost. The empty list has a button for the own key instead.
+            if (!empty || state.nearby > 0) People(state.neighbours, card, arrival, seenBefore, actions)
+            if (empty) {
                 Empty(actions, padding, Modifier.weight(1f))
             } else {
                 LazyColumn(Modifier.weight(1f), contentPadding = padding, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -286,7 +289,7 @@ private fun PersonCoin(
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier
-            .width(76.dp)
+            .widthIn(76.dp, if (own) 124.dp else 76.dp)
             .yields(interaction, 0.08f)
             .clickable(interaction, indication = null, onClickLabel = description, role = Role.Button, onClick = onClick)
             .padding(vertical = 5.dp),
@@ -344,7 +347,7 @@ private fun ChatCard(line: ChatLine, onClick: () -> Unit, onLongClick: () -> Uni
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    nameWithTag(line),
+                    nameWithTag(line, MaterialTheme.typography.labelLarge),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge,
                     color = Palette.Ivory,
@@ -370,9 +373,9 @@ private fun ChatCard(line: ChatLine, onClick: () -> Unit, onLongClick: () -> Uni
 }
 
 /** Two people with the same name can only be told apart by their keys. */
-private fun nameWithTag(line: ChatLine) = buildAnnotatedString {
+private fun nameWithTag(line: ChatLine, small: TextStyle) = buildAnnotatedString {
     append(line.name)
-    if (line.tag != null) withStyle(SpanStyle(Palette.Dust)) { append("  ${line.tag}…") }
+    if (line.tag != null) withStyle(small.toSpanStyle().copy(color = Palette.Dust)) { append("   ${line.tag}…") }
 }
 
 @Composable
@@ -454,9 +457,11 @@ private fun Empty(actions: ChatsActions, padding: PaddingValues, modifier: Modif
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(24.dp))
-            GoldButton(stringResource(R.string.chats_empty_button), actions.onWrite, icon = Icons.Key)
-            Spacer(Modifier.height(10.dp))
-            QuietButton(stringResource(R.string.chats_empty_radar), actions.onRadar, icon = Icons.Radar)
+            GoldButton(stringResource(R.string.chats_empty_button), actions.onWrite, Modifier.fillMaxWidth(), icon = Icons.Feather)
+            Spacer(Modifier.height(12.dp))
+            QuietButton(stringResource(R.string.key_mine), actions.onOwnKey, Modifier.fillMaxWidth(), Icons.Key)
+            Spacer(Modifier.height(12.dp))
+            QuietButton(stringResource(R.string.chats_empty_radar), actions.onRadar, Modifier.fillMaxWidth(), Icons.Radar)
         }
     }
 }

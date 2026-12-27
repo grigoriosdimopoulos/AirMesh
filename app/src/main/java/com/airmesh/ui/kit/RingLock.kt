@@ -160,7 +160,7 @@ private fun DrawScope.drawRing(
 private fun DrawScope.drawBeam(radius: Float, open: Float) {
     val fall = open.stretch(0f, 0.32f)
     if (fall <= 0f) return
-    val top = center.y - radius * 1.5f
+    val top = center.y - radius * 1.22f
     val bottom = mix(top, center.y, easeInOut(fall))
     val fade = 1 - 0.55f * open.stretch(0.5f, 1f)
     val wide = radius * 0.17f
@@ -173,7 +173,7 @@ private fun DrawScope.drawBeam(radius: Float, open: Float) {
             close()
         },
         Brush.verticalGradient(
-            0f to Color.Transparent, 0.25f to Palette.GoldLight.copy(alpha = 0.6f), 1f to Palette.Glint.copy(alpha = 0.95f),
+            0f to Color.Transparent, 0.3f to Palette.Gold.copy(alpha = 0.34f), 1f to Palette.Glint.copy(alpha = 0.95f),
             startY = top, endY = center.y,
         ),
         alpha = fade,

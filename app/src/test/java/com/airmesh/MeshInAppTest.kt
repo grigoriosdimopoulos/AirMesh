@@ -5,7 +5,6 @@ import android.app.NotificationManager
 import android.app.RemoteInput
 import android.content.Intent
 import android.os.Bundle
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
@@ -33,25 +32,32 @@ class MeshInAppTest : AppTest() {
 
     @Test
     fun `a message for somebody unknown waits until that phone comes by`() {
-        moveInAs("Hermes")
-        startChatWith("Nikos")
+        moveInAs("Odysseus")
+        val nikos = Friend("Nikos", world)
+        startChatWith(nikos)
         assertTrue(shows(string(R.string.presence_unknown)))
         send("Are you there?")
         awaitMark(R.string.state_waiting)
         pass(1_000)
 
-        val nikos = Friend("nikos", world)
+        // Somebody else with the same name gets nothing.
+        val stranger = Friend("Nikos", world)
+        stranger.meet(app)
+        until("they know each other") { stranger.peers.isNotEmpty() }
+        pass(1_000)
+        assertTrue(shows(string(R.string.presence_unknown)))
+
         nikos.meet(app)
         until("it arrived") { nikos.inbox.size == 1 }
         assertEquals("Are you there?", nikos.inbox.single().text)
-        assertTrue("Encrypted as soon as the key is known", nikos.inbox.single().sealed)
+        assertTrue(stranger.inbox.isEmpty())
         awaitMark(R.string.state_delivered)
         awaitText(string(R.string.presence_linked))
     }
 
     @Test
     fun `a message travels through a phone in between, which sees nothing of it`() {
-        moveInAs("Hermes")
+        moveInAs("Odysseus")
         openRadar()
         val ariadne = Friend("Ariadne", world)
         val markos = Friend("Markos", world)
@@ -61,9 +67,7 @@ class MeshInAppTest : AppTest() {
         pass(800)
         film("relay", 6, 160)
 
-        tap(string(R.string.presence_via, "Ariadne"))
-        awaitText(string(R.string.write_hint))
-        pass(500)
+        startChatOnRadarWith(markos, string(R.string.presence_via, "Ariadne"))
         send("Through the mesh to you")
         until("it arrived") { markos.inbox.size == 1 }
         assertEquals(listOf("Ariadne"), markos.inbox.single().path)
@@ -71,7 +75,7 @@ class MeshInAppTest : AppTest() {
         assertEquals("Ariadne carried it", 1, ariadne.carried)
         awaitMark(R.string.state_delivered)
 
-        val answer = markos.write("Hermes", "It works!")
+        val answer = markos.answer(markos.inbox.single(), "It works!")
         awaitText("It works!")
         until("he knows that it was read") { markos.knows(ReceiptKind.READ, answer) }
         tap("Through the mesh to you")
@@ -85,12 +89,12 @@ class MeshInAppTest : AppTest() {
 
     @Test
     fun `a message meets the app in the background and is answered from the notification`() {
-        moveInAs("Hermes")
+        moveInAs("Odysseus")
         val ariadne = Friend("Ariadne", world)
         ariadne.meet(app)
-        until("they know each other") { ariadne.peers.any { it.name == "Hermes" } }
+        until("they know each other") { ariadne.peers.any { it.name == "Odysseus" } }
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
-        ariadne.write("Hermes", "Where are you?")
+        ariadne.write(ownKey, "Where are you?")
 
         until("the notification is there") { alert() != null }
         assertFalse(alert()!!.isQuiet)
@@ -112,7 +116,7 @@ class MeshInAppTest : AppTest() {
         until("the notification is gone") { alert() == null }
 
         // Opening the app through the next notification leads straight to the chat.
-        ariadne.write("Hermes", "Hurry!")
+        ariadne.write(ownKey, "Hurry!")
         until("the notification is there") { alert() != null }
         val open = shadowOf(alert()!!.contentIntent).savedIntent
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
@@ -123,17 +127,17 @@ class MeshInAppTest : AppTest() {
     }
 
     @Test
-    fun `a new name reaches the others and a deleted chat is gone`() {
-        moveInAs("Hermes")
+    fun `a deleted chat is gone`() {
+        moveInAs("Odysseus")
         val ariadne = Friend("Ariadne", world)
         ariadne.meet(app)
-        until("they know each other") { ariadne.peers.any { it.name == "Hermes" } }
-        ariadne.write("Hermes", "Hello")
+        until("they know each other") { ariadne.peers.any { it.name == "Odysseus" } }
+        ariadne.write(ownKey, "Hello")
         awaitText("Hello")
         until("the notification is there") { alert() != null }
         assertTrue("Nothing covers the list that shows the message already", alert()!!.isQuiet)
         pass(700)
-        compose.onAllNodes(hasText("Ariadne")).onFirst().performTouchInput { longClick() }
+        compose.onAllNodes(hasText("Hello")).onFirst().performTouchInput { longClick() }
         awaitText(string(R.string.chat_delete_question, "Ariadne"))
         film("question", 6, 64)
         tap(string(R.string.delete))
@@ -144,18 +148,33 @@ class MeshInAppTest : AppTest() {
         film("stats", 16, 80)
         tap(string(R.string.tab_settings))
         film("settings", 16, 80)
-        tap(string(R.string.settings_rename))
-        pass(500)
-        compose.onAllNodes(hasSetTextAction()).onFirst().replace("Iris")
-        tap(string(R.string.settings_save))
-        until("she sees the new name") { ariadne.peers.any { it.name == "Iris" } }
-        film("renamed", 8, 80)
+    }
+
+    @Test
+    fun `a chat goes on without its key, but not when it comes from the time before`() {
+        moveInAs("Odysseus")
+        val ariadne = Friend("Ariadne", world)
+        ariadne.meet(app)
+        until("they know each other") { ariadne.peers.any { it.name == "Odysseus" } }
+        ariadne.write(ownKey, "You can answer right away")
+        tap("You can answer right away")
+        awaitText(string(R.string.write_hint))
+        pass(600)
+        send("No key needed")
+        until("the answer arrived") { ariadne.inbox.size == 1 }
+
+        // The key came along with the message, so nobody has compared it yet.
+        press("Ariadne")
+        awaitText(string(R.string.key_unconfirmed))
+        pass(900)
+        press(string(R.string.key_confirm))
+        awaitText(string(R.string.key_confirmed))
     }
 
     @Test
     fun `everything is still there after a restart`() {
-        moveInAs("Hermes")
-        startChatWith("Nikos")
+        moveInAs("Odysseus")
+        startChatWith(Friend("Nikos", world))
         send("Keep this")
         awaitMark(R.string.state_waiting)
         pass(1_000)
@@ -173,8 +192,8 @@ class MeshInAppTest : AppTest() {
 
     @Test
     fun `nobody has to wait for the end of the intro`() {
-        moveInAs("Hermes")
-        startChatWith("Nikos")
+        moveInAs("Odysseus")
+        startChatWith(Friend("Nikos", world))
         send("Keep this")
         press(R.string.back)
         pass(700)
