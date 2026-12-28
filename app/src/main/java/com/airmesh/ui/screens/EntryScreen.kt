@@ -16,6 +16,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +37,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -54,7 +58,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
@@ -185,12 +193,13 @@ fun EntryScreen(landing: Landing, arrival: Arrival, state: EntryState, actions: 
         label = "step",
     ) { shown ->
         CompositionLocalProvider(LocalStageScope provides within(LocalStageScope.current)) {
+            val scroll = rememberScrollState()
             Column(
                 Modifier
                     .fillMaxSize()
                     .imePadding()
                     // Inside of it, because coins fly out over the edge of the screen.
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scroll)
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     // The wheels of the forge reach over the edge of the screen.
@@ -212,9 +221,37 @@ fun EntryScreen(landing: Landing, arrival: Arrival, state: EntryState, actions: 
                 }
                 Spacer(Modifier.weight(1.3f))
             }
+            ClockShade(scroll)
         }
     }
 }
+
+/**
+ * The keyboard pushes the page up under the clock of Android. There it fades into the night instead
+ * of getting mixed up with it.
+ */
+@Composable
+private fun ClockShade(scroll: ScrollState) {
+    val clock = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // As large as the page, because that is what everything on it is told to be. Only its upper edge is painted.
+    Spacer(
+        Modifier.fillMaxSize().drawBehind {
+            val pushed = (scroll.value / SHADE_BELOW.toPx()).coerceIn(0f, 1f)
+            if (pushed == 0f) return@drawBehind
+            val height = (clock + SHADE_BELOW).toPx()
+            drawRect(
+                Brush.verticalGradient(
+                    0f to Palette.Night, clock.toPx() / height to Palette.Night.copy(alpha = 0.86f), 1f to Color.Transparent,
+                    endY = height,
+                ),
+                size = Size(size.width, height),
+                alpha = pushed,
+            )
+        },
+    )
+}
+
+private val SHADE_BELOW = 22.dp
 
 /** The name of the app in small, and the way back. */
 @Composable
