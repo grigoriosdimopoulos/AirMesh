@@ -216,10 +216,18 @@ class Phone:
         shown = hidden(text) if secret else text
         self.tap(field)
         if erase:
-            self.sh("input keyevent KEYCODE_MOVE_END" + " KEYCODE_DEL" * erase)
+            self.erase(erase)
         before = self.labels().count(shown)
         self.type(text)
         self.wait(lambda: self.labels().count(shown) > before, 30, f'does not have "{text}" in the field "{field}"')
+
+    def erase(self, count):
+        """Removes this many characters from the end of the field that has just been tapped."""
+        # A field only knows where its cursor is once it has been drawn again. Keys that come sooner
+        # are answered with the place the finger has put it, which may be in the middle of the text.
+        self.sh("input keyevent KEYCODE_MOVE_END")
+        time.sleep(1)
+        self.sh("input keyevent" + " KEYCODE_DEL" * count)
 
     def scroll_to(self, wanted):
         """Down to something on a page that is higher than the screen."""
@@ -296,7 +304,7 @@ class Phone:
 
     def type_key(self, key):
         self.tap(KEY_FIELD)
-        self.sh("input keyevent KEYCODE_MOVE_END" + " KEYCODE_DEL" * len(key))
+        self.erase(len(key))
         self.type(key)
 
     def write_to(self, key, name=""):
