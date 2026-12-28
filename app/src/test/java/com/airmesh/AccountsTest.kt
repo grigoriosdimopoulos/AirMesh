@@ -11,9 +11,12 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModelProvider
 import com.airmesh.mesh.Beacon
 import com.airmesh.mesh.Identity
 import com.airmesh.mesh.NodeId
+import com.airmesh.ui.model.EntryViewModel
+import com.airmesh.ui.model.Forging
 import com.airmesh.ui.shoot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,6 +128,27 @@ class AccountsTest : AppTest() {
 
         pass(700)
         field(0).replace("Kalypso")
+        press(string(R.string.entry_new_button))
+        awaitText(string(R.string.key_new_title))
+    }
+
+    @Test
+    fun `whoever turns back at the forge can come again`() {
+        allowAll()
+        awaitText(string(R.string.entry_new))
+        pass(4_200)
+        signUp("Ariadne")
+        val entry = ViewModelProvider(compose.activity)[EntryViewModel::class.java]
+        until("the forge has been lit") { entry.forging.value is Forging.Running }
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        awaitText(string(R.string.entry_new_title))
+        // The key that nobody waits for any more must not look like one that is still being made.
+        repeat(20) {
+            pass(100)
+            Thread.sleep(20)
+            assertEquals(Forging.Idle, entry.forging.value)
+        }
+
         press(string(R.string.entry_new_button))
         awaitText(string(R.string.key_new_title))
     }

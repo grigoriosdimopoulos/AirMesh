@@ -27,12 +27,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -175,7 +177,12 @@ class EntryViewModel @Inject constructor(
     private suspend fun derive(name: String): Identity {
         val password = password
         return withContext(Dispatchers.Default) {
-            Identity.of(name, password) { _forging.value = Forging.Running(it) }
+            Identity.of(name, password) { share ->
+                // It cannot be interrupted from outside, and once nobody waits for the key any more,
+                // neither its memory nor its news are wanted.
+                ensureActive()
+                _forging.update { if (it is Forging.Running) Forging.Running(share) else it }
+            }
         }
     }
 
