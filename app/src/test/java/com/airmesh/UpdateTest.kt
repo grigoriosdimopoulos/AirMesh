@@ -58,8 +58,9 @@ class UpdateTest : AppTest() {
         assertFalse(shows(string(R.string.chat_locked_text)))
         send("With the new key")
         ariadne.meet(app)
-        until("it arrived") { ariadne.inbox.isNotEmpty() }
-        assertEquals("What was still on its way arrives as well", listOf("Are you there?", "With the new key"), ariadne.inbox.map { it.text })
+        // What was still on its way arrives as well.
+        until("both have arrived") { ariadne.inbox.size == 2 }
+        assertEquals(listOf("Are you there?", "With the new key"), ariadne.inbox.map { it.text })
         awaitMark(R.string.state_delivered)
     }
 

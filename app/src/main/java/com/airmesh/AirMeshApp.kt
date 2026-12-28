@@ -19,6 +19,7 @@ class AirMeshApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        OldAndroid.forgiveClosedWindows()
         // The service needs them right away.
         Channels.create(speech.context)
         scope.launch { sessions.run() }
