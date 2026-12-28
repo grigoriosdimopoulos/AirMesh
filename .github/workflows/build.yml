@@ -65,7 +65,8 @@ jobs:
     name: ${{ matrix.title || matrix.phones == 1 && 'One phone' || matrix.phones == 2 && 'Two phones in one room' || 'Three phones' }}, Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}
     needs: apk
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Two phones with all animations take 48 minutes when everything goes well.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
