@@ -13,18 +13,29 @@ internal object Scrypt {
     private const val HMAC = "HmacSHA256"
     private const val STEPS_PER_REPORT = 1_024
 
+    /** What the rest of the app keeps for itself while a key is made. */
+    private const val RESERVE = 16L shl 20
+
+    /** With less memory than one part in this many, the wait would be too long to be of any use. */
+    private const val WIDEST_GAP = 16
+
     /**
      * Fills 128 * [blockSize] * [cost] bytes of memory and reads them again, [lanes] times in a row.
-     * [cost] has to be a power of two. [onProgress] hears a share between 0 and 1.
+     * [cost] has to be a power of two. [onProgress] hears a share between 0 and 1, and whatever it
+     * throws ends the work.
+     *
+     * Where there are fewer than [spare] bytes to be had, it makes do with a part of the memory and
+     * takes longer instead. The result is the same. [allocate] is where the memory comes from.
      */
     fun derive(
         password: ByteArray, salt: ByteArray, cost: Int, blockSize: Int, lanes: Int, length: Int,
+        spare: Long = spareMemory(), allocate: (Int) -> IntArray = ::IntArray,
         onProgress: (Float) -> Unit = {},
     ): ByteArray {
         require(cost > 1 && cost and (cost - 1) == 0) { "$cost is not a power of two" }
         val laneBytes = 128 * blockSize
         val blocks = expand(password, salt, lanes * laneBytes)
-        val mixer = Mixer(cost, blockSize)
+        val mixer = Mixer(cost, blockSize, spare, allocate)
         for (lane in 0 until lanes) mixer.mix(blocks, lane * laneBytes) { onProgress((lane + it) / lanes) }
         return expand(password, blocks, length)
     }
@@ -43,24 +54,64 @@ internal object Scrypt {
         return output.toByteArray().copyOf(length)
     }
 
-    /** The part that takes time and memory. Works on little-endian words. */
-    private class Mixer(private val cost: Int, private val blockSize: Int) {
+    /** As much as can be taken without leaving the rest of the app short of memory. */
+    private fun spareMemory(): Long {
+        val runtime = Runtime.getRuntime()
+        val free = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+        return maxOf(free - RESERVE, free / 2)
+    }
+
+    /**
+     * The part that takes time and memory. Works on little-endian words.
+     *
+     * It has [cost] states to remember, one after the other. Where that is more than the phone can
+     * spare, it only keeps one out of every [gap] and works out the ones in between again whenever
+     * they are asked for.
+     */
+    private class Mixer(private val cost: Int, private val blockSize: Int, spare: Long, allocate: (Int) -> IntArray) {
         private val words = 32 * blockSize
-        private val memory = IntArray(cost * words)
+        private val gap: Int
+        private val memory: IntArray
         private val chain = IntArray(16)
         private var state = IntArray(words)
         private var next = IntArray(words)
+        private var past = IntArray(words)
+
+        init {
+            val widest = minOf(WIDEST_GAP, cost)
+            var gap = 1
+            while (gap < widest && 4L * (cost / gap) * words > spare) gap *= 2
+            var memory: IntArray? = null
+            while (memory == null) {
+                memory = try {
+                    allocate(cost / gap * words)
+                } catch (full: OutOfMemoryError) {
+                    // There was less than it looked like.
+                    if (gap >= widest) throw full
+                    gap *= 2
+                    null
+                }
+            }
+            this.gap = gap
+            this.memory = memory
+        }
 
         fun mix(bytes: ByteArray, offset: Int, onProgress: (Float) -> Unit) {
             for (i in 0 until words) state[i] = readWord(bytes, offset + 4 * i)
             for (step in 0 until cost) {
-                state.copyInto(memory, step * words)
+                if (step % gap == 0) state.copyInto(memory, step / gap * words)
                 shuffle()
                 if (step % STEPS_PER_REPORT == 0) onProgress(0.5f * step / cost)
             }
             for (step in 0 until cost) {
-                val from = (state[words - 16] and (cost - 1)) * words
-                for (i in 0 until words) state[i] = state[i] xor memory[from + i]
+                val wanted = state[words - 16] and (cost - 1)
+                if (gap == 1) {
+                    val from = wanted * words
+                    for (i in 0 until words) state[i] = state[i] xor memory[from + i]
+                } else {
+                    val then = recall(wanted)
+                    for (i in 0 until words) state[i] = state[i] xor then[i]
+                }
                 shuffle()
                 if (step % STEPS_PER_REPORT == 0) onProgress(0.5f + 0.5f * step / cost)
             }
@@ -69,13 +120,29 @@ internal object Scrypt {
         }
 
         private fun shuffle() {
-            state.copyInto(chain, 0, words - 16, words)
-            for (block in 0 until 2 * blockSize) {
-                salsa(chain, state, 16 * block)
-                // Blocks with an even number go to the first half, the others to the second one.
-                chain.copyInto(next, 16 * (block / 2 + (block and 1) * blockSize))
-            }
+            shuffle(state, next)
             state = next.also { next = state }
+        }
+
+        /** The state of an earlier [step], from the last one before it that has been kept. */
+        private fun recall(step: Int): IntArray {
+            val kept = step / gap * words
+            memory.copyInto(past, 0, kept, kept + words)
+            repeat(step % gap) {
+                shuffle(past, next)
+                past = next.also { next = past }
+            }
+            return past
+        }
+
+        /** Mixes the blocks of [from] with each other. The result goes [to] another place. */
+        private fun shuffle(from: IntArray, to: IntArray) {
+            from.copyInto(chain, 0, words - 16, words)
+            for (block in 0 until 2 * blockSize) {
+                salsa(chain, from, 16 * block)
+                // Blocks with an even number go to the first half, the others to the second one.
+                chain.copyInto(to, 16 * (block / 2 + (block and 1) * blockSize))
+            }
         }
     }
 

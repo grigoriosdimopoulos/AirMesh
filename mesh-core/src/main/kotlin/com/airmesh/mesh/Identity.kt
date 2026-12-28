@@ -115,7 +115,7 @@ class Identity private constructor(
                 blockSize = 8,
                 lanes = 3,
                 length = Curve.SEED_BYTES + Address.ENTRY_BYTES,
-                onProgress,
+                onProgress = onProgress,
             )
             val secret = Curve.secretFrom(material.copyOf(Curve.SEED_BYTES))
             val publicKey = Curve.publicKeyOf(secret)

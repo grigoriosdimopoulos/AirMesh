@@ -142,5 +142,52 @@ class IdentityTest {
         )
     }
 
+    @Test
+    fun `scrypt gives the same with less memory and takes less of it`() {
+        fun derive(cost: Int, blockSize: Int, lanes: Int, spare: Long, taken: MutableList<Int>, most: Int = Int.MAX_VALUE) =
+            Scrypt.derive(
+                "password".toByteArray(), "NaCl".toByteArray(), cost, blockSize, lanes, 64, spare,
+                allocate = { size ->
+                    if (size > most) throw OutOfMemoryError("$size words")
+                    IntArray(size).also { taken += size }
+                },
+            )
+        val whole = 1_024 * 256
+        val plenty = mutableListOf<Int>()
+        val expected = derive(1_024, 8, 16, Long.MAX_VALUE, plenty)
+        assertEquals(listOf(whole), plenty)
+        // Every part of the memory down to the smallest one that is still worth it.
+        for ((spare, part) in listOf(4L * whole to 1, 4L * whole - 1 to 2, 4L * whole / 3 to 4, 4L * whole / 8 to 8, 0L to 16)) {
+            val taken = mutableListOf<Int>()
+            assertContentEquals(expected, derive(1_024, 8, 16, spare, taken), "with $spare bytes")
+            assertEquals(listOf(whole / part), taken, "with $spare bytes")
+        }
+        // It looked like enough, but it was not there.
+        for (part in listOf(2, 4, 16)) {
+            val taken = mutableListOf<Int>()
+            assertContentEquals(expected, derive(1_024, 8, 16, Long.MAX_VALUE, taken, most = whole / part), "one in $part")
+            assertEquals(listOf(whole / part), taken)
+        }
+        assertFailsWith<OutOfMemoryError> { derive(1_024, 8, 16, Long.MAX_VALUE, mutableListOf(), most = whole / 32) }
+        // Something small that has less to remember than there are parts.
+        val small = derive(4, 1, 1, Long.MAX_VALUE, mutableListOf())
+        val one = mutableListOf<Int>()
+        assertContentEquals(small, derive(4, 1, 1, 0, one))
+        assertEquals(listOf(32), one)
+    }
+
+    @Test
+    fun `scrypt stops when nobody waits for it any more`() {
+        var heard = 0
+        assertFailsWith<IllegalStateException> {
+            Scrypt.derive(ByteArray(0), ByteArray(0), 16_384, 8, 1, 64) {
+                heard++
+                check(it < 0.25f) { "enough" }
+            }
+        }
+        // It tells how far it is every 1024 steps, and a quarter of the way is 8192 of them.
+        assertEquals(9, heard)
+    }
+
     private fun hex(text: String) = text.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 }
