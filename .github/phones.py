@@ -235,7 +235,7 @@ class Phone:
 
     # Accounts --------------------------------------------------------------------------------
 
-    def sign_up(self, name=None):
+    def sign_up(self, name=None, password=PASSWORD):
         """Fills in the form for a new account."""
         self.await_("I am new here", seconds=90)
         # During the intro a tap only skips ahead.
@@ -245,11 +245,11 @@ class Phone:
         self.await_("Your name and password")
         time.sleep(2)
         self.fill("Your name", name or self.name)
-        self.choose_password()
+        self.choose_password(password)
 
-    def choose_password(self):
-        self.fill("Password", PASSWORD, secret=True)
-        self.fill("Password once more", PASSWORD, secret=True)
+    def choose_password(self, password=PASSWORD):
+        self.fill("Password", password, secret=True)
+        self.fill("Password once more", password, secret=True)
         self.picture("name")
         self.tap("Forge my key")
 

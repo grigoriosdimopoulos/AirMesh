@@ -24,15 +24,26 @@ step("Installing", vital=True)(install)
 step("The first minute with the app", vital=True)(lambda: first_minute(nikos))
 
 
+# With the password of Nikos it would be his account, and welcome on a second phone. Somebody else
+# who likes the name comes with another password. It differs in length, which tells the two fields apart
+# while they are filled in again.
+GUESS = "amber41cliffs"
+
+
 @step("Nobody can take the name of somebody who is near", vital=True)
 def _():
     print("   ", ariadne.name, ariadne.open())
-    ariadne.sign_up(name="nikos")
+    ariadne.sign_up(name="nikos", password=GUESS)
     ariadne.allow(until=re.compile("Somebody near you is already called nikos.+"))
     ariadne.picture("taken")
     ariadne.fill("nikos", "Ariadne", erase=5)
+    for _ in range(2):
+        ariadne.fill(hidden(GUESS), PASSWORD, secret=True, erase=len(GUESS))
+    ariadne.picture("name-again")
     ariadne.tap("Forge my key")
     ariadne.take_off()
+    if ariadne.key == nikos.key:
+        raise NotThere(f"Both have the key {nikos.key}")
     return f"Nikos is {nikos.key} and Ariadne is {ariadne.key}"
 
 
