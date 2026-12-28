@@ -1,6 +1,7 @@
 package com.airmesh
 
 import android.app.Application
+import android.util.Log
 import com.airmesh.language.Speech
 import com.airmesh.mesh.Sessions
 import com.airmesh.notification.Channels
@@ -19,6 +20,8 @@ class AirMeshApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Whatever goes wrong later, this tells a phone that is short of memory from a mistake of the app.
+        Log.i("AirMesh", "Up to ${Runtime.getRuntime().maxMemory() shr 20} MB of memory")
         OldAndroid.forgiveClosedWindows()
         // The service needs them right away.
         Channels.create(speech.context)
