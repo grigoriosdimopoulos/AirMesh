@@ -29,7 +29,7 @@ internal object Scrypt {
      */
     fun derive(
         password: ByteArray, salt: ByteArray, cost: Int, blockSize: Int, lanes: Int, length: Int,
-        spare: Long = spareMemory(), allocate: (Int) -> IntArray = ::IntArray,
+        spare: Long = spareMemory(128L * blockSize * cost), allocate: (Int) -> IntArray = ::IntArray,
         onProgress: (Float) -> Unit = {},
     ): ByteArray {
         require(cost > 1 && cost and (cost - 1) == 0) { "$cost is not a power of two" }
@@ -54,11 +54,21 @@ internal object Scrypt {
         return output.toByteArray().copyOf(length)
     }
 
-    /** As much as can be taken without leaving the rest of the app short of memory. */
-    private fun spareMemory(): Long {
+    /**
+     * As much as can be taken without leaving the rest of the app short of memory. What nobody uses
+     * any more, like the memory of the last key, only counts as free once it has been cleared away.
+     * So that is done before there is said to be less than [wanted].
+     */
+    private fun spareMemory(wanted: Long): Long {
         val runtime = Runtime.getRuntime()
-        val free = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
-        return maxOf(free - RESERVE, free / 2)
+        fun spare(): Long {
+            val free = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+            return maxOf(free - RESERVE, free / 2)
+        }
+        val atFirst = spare()
+        if (atFirst >= wanted) return atFirst
+        runtime.gc()
+        return spare()
     }
 
     /**
