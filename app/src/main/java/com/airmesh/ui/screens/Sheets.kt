@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -27,15 +29,19 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -44,6 +50,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -72,17 +81,27 @@ import com.airmesh.ui.kit.stretch
 import com.airmesh.ui.model.Bubble
 import com.airmesh.ui.model.ConversationState
 import com.airmesh.ui.theme.Palette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.sin
 
 /** A panel that slides in from below. [content] gets a function that closes it with its animation. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GoldSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit) {
+    if (!keyboardHasLeft()) return
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    var leaving by remember { mutableStateOf(false) }
+    KeptUp(sheet) { leaving }
     ModalBottomSheet(
-        onDismiss,
+        {
+            leaving = true
+            onDismiss()
+        },
         sheetState = sheet,
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
         containerColor = Palette.Obsidian,
@@ -103,6 +122,7 @@ fun GoldSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(close: (t
                     .padding(start = 22.dp, end = 22.dp, bottom = 24.dp),
             ) {
                 content { then ->
+                    leaving = true
                     scope.launch { sheet.hide() }.invokeOnCompletion {
                         onDismiss()
                         then()
@@ -112,6 +132,65 @@ fun GoldSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(close: (t
         }
     }
 }
+
+/**
+ * Whether the keyboard of the page below is out of the way. Until then it is sent away, and the
+ * sheet waits.
+ *
+ * The window of a sheet is told about a keyboard that is on its way out as if it would stay, so the
+ * sheet rises above it. A third of a second later Android takes that back in one step, which is
+ * about the time the sheet needs to arrive, and a sheet that is moved at that moment is lost: see
+ * [KeptUp].
+ */
+@Composable
+private fun keyboardHasLeft(): Boolean {
+    val density = LocalDensity.current
+    val keyboard = WindowInsets.ime
+    var left by remember { mutableStateOf(keyboard.getBottom(density) == 0) }
+    if (left) return true
+    val hands = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
+    LaunchedEffect(Unit) {
+        focus.clearFocus()
+        hands?.hide()
+        // Not every keyboard tells when it is gone.
+        withTimeoutOrNull(KEYBOARD_LEAVES_MS) { snapshotFlow { keyboard.getBottom(density) }.first { it == 0 } }
+        left = true
+    }
+    return false
+}
+
+/**
+ * Brings a sheet back that Material has lost.
+ *
+ * When the room for a sheet changes in the very frame in which it arrives, because a keyboard comes
+ * or goes or because what it shows grows, Material 1.3 leaves it where it was and takes it for
+ * closed. It can no longer be dragged or tapped away, and at the next change it drops out of sight
+ * without telling anybody. Its window stays, with nothing in it, and takes every touch. The same
+ * happens to a sheet on its way out, which then counts as open and is never taken away.
+ *
+ * So a sheet that lies still without being open, and that nobody has closed, is opened again.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KeptUp(sheet: SheetState, leaving: () -> Boolean) {
+    LaunchedEffect(sheet) {
+        // Where it is belongs to it: as long as it moves, somebody is taking care of it.
+        snapshotFlow { listOf(sheet.currentValue, sheet.targetValue, sheet.hasExpandedState, runCatching { sheet.requireOffset() }.getOrNull()) }
+            .collectLatest {
+                val open = sheet.currentValue == SheetValue.Expanded && sheet.targetValue == SheetValue.Expanded
+                // Before it has been measured it is nowhere yet.
+                if (open || !sheet.hasExpandedState) return@collectLatest
+                delay(LOST_AFTER_MS)
+                // Not in here: this is started again with every step the sheet takes. And when a finger
+                // holds the sheet, the finger wins and this ends without a trace.
+                if (!leaving()) launch { sheet.show() }
+            }
+    }
+}
+
+private const val KEYBOARD_LEAVES_MS = 500L
+private const val LOST_AFTER_MS = 250L
 
 /**
  * The sheet is a window of its own. On a phone with a bright theme Android would put a white bar

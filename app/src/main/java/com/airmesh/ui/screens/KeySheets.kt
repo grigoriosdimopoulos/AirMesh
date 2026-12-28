@@ -87,12 +87,12 @@ fun KeySheet(
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     LaunchedEffect(digits) { found = check(digits) }
-    LaunchedEffect(Unit) {
-        // Once the sheet has arrived, otherwise the keyboard and the sheet get into each other's way.
-        delay(420)
-        if (digits.isEmpty()) focus.requestFocus()
-    }
     GoldSheet(onDismiss) { close ->
+        LaunchedEffect(Unit) {
+            // Once the sheet has arrived, otherwise the keyboard and the sheet get into each other's way.
+            delay(420)
+            if (digits.isEmpty()) focus.requestFocus()
+        }
         val right = found as? KeyCheck.Right
         val unknown = right != null && right.name == null && target == KeyTarget.Anybody
         LaunchedEffect(right != null, unknown) {

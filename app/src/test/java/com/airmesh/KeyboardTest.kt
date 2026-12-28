@@ -1,20 +1,33 @@
 package com.airmesh
 
+import android.app.Dialog
+import android.os.Looper
+import androidx.annotation.StringRes
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.airmesh.ui.shoot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowDialog
+import java.time.Duration
+import kotlin.math.roundToInt
 
 /** The keyboard covers a good part of the screen. What is needed while typing has to stay above it. */
 class KeyboardTest : AppTest() {
@@ -83,19 +96,120 @@ class KeyboardTest : AppTest() {
         assertVisible(compose.onNode(hasSetTextAction() and hasText("Ariadne")))
     }
 
-    private fun openKeyboard() {
-        compose.runOnUiThread {
-            val insets = WindowInsetsCompat.Builder()
-                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 72, 0, 0))
-                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, KEYBOARD))
-                .setVisible(WindowInsetsCompat.Type.ime(), true)
-                .build()
-            // A sheet lies in a window of its own, and Android tells both of them.
-            val sheet = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window
-            for (window in listOfNotNull(compose.activity.window, sheet)) ViewCompat.dispatchApplyWindowInsets(window.decorView, insets)
+    /** Typing, and then a tap on the name above: the keyboard goes first, the sheet comes after it. */
+    @Test
+    fun aSheetWaitsUntilTheKeyboardHasLeft() {
+        moveInAs("Nikos")
+        startChatWith(Friend("Ariadne", world))
+        field().performClick()
+        openKeyboard()
+        press("Ariadne")
+        pass(200)
+        assertNull("The sheet did not wait for the keyboard", sheet())
+        field().assertIsNotFocused()
+        keyboard(0)
+        awaitText(string(R.string.chat_delete))
+        pass(900)
+        compose.shoot("story/keyboard-sheet", 0.4f)
+        closeSheet()
+
+        // A keyboard that never tells that it is gone does not keep the sheet away for good.
+        field().performClick()
+        openKeyboard()
+        press("Ariadne")
+        pass(700)
+        assertNotNull("The sheet is still waiting", sheet())
+    }
+
+    /**
+     * Android tells the window of a sheet about a keyboard that is leaving as if it stayed, and takes
+     * that back in one step a moment later. Whichever frame that step falls into, the sheet has to
+     * end up where it belongs, also when its room changes once more right afterwards.
+     */
+    @Test
+    fun aSheetIsNotLostWhenTheKeyboardLeavesWhileItArrives() {
+        moveInAs("Nikos")
+        startChatWith(Friend("Ariadne", world))
+        press("Ariadne")
+        awaitText(string(R.string.chat_delete))
+        pass(900)
+        val home = placeOf(R.string.chat_delete)
+        closeSheet()
+
+        for (again in listOf(false, true)) for (leaving in 0..34) {
+            press("Ariadne")
+            until("the sheet is a window") { sheet() != null }
+            repeat(70) { frame ->
+                // Again and again, because a window that is new is told at first that there is no keyboard.
+                if (frame < leaving) keyboard(KEYBOARD_BELOW, sheet())
+                if (frame == leaving) keyboard(0, sheet())
+                if (again && frame == leaving + 2) keyboard(KEYBOARD_BELOW / 3, sheet())
+                if (again && frame == leaving + 3) keyboard(0, sheet())
+                // The frame first and what it leaves to be laid out, the way a phone does it.
+                compose.mainClock.advanceTimeByFrame()
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME))
+            }
+            assertNotNull("The sheet has closed", sheet())
+            val moved = if (again) "left in frame $leaving and came back for a moment" else "left in frame $leaving"
+            assertEquals("The keyboard $moved", home, placeOf(R.string.chat_delete))
+            closeSheet()
         }
+    }
+
+    /** The same on the way out: a sheet that is sent away is gone afterwards, or back in its place, but nothing in between. */
+    @Test
+    fun aSheetIsNotLostWhenAKeyboardComesWhileItLeaves() {
+        moveInAs("Nikos")
+        startChatWith(Friend("Ariadne", world))
+        press("Ariadne")
+        awaitText(string(R.string.chat_delete))
+        pass(900)
+        val home = placeOf(R.string.chat_delete)
+        closeSheet()
+
+        for (coming in 0..34) {
+            press("Ariadne")
+            awaitText(string(R.string.chat_delete))
+            pass(900)
+            compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+            repeat(70) { frame ->
+                if (frame == coming) sheet()?.let { keyboard(KEYBOARD_BELOW, it) }
+                compose.mainClock.advanceTimeByFrame()
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME))
+            }
+            if (sheet() == null) continue
+            // The keyboard is still there, and the sheet stands on it.
+            assertEquals("The keyboard came in frame $coming", home - KEYBOARD_BELOW, placeOf(R.string.chat_delete))
+            closeSheet()
+        }
+    }
+
+    private fun openKeyboard() {
+        keyboard(KEYBOARD)
         pass(600)
     }
+
+    /** As tall as this from now on, for the app and for a sheet that is open, or only for [only]. */
+    private fun keyboard(height: Int, only: Dialog? = null) = compose.runOnUiThread {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 72, 0, 0))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, height))
+            .setVisible(WindowInsetsCompat.Type.ime(), height > 0)
+            .build()
+        // A sheet lies in a window of its own, and Android tells both of them.
+        val windows = if (only != null) listOf(only.window) else listOf(compose.activity.window, sheet()?.window)
+        for (window in windows.filterNotNull()) ViewCompat.dispatchApplyWindowInsets(window.decorView, insets)
+    }
+
+    private fun sheet(): Dialog? = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }
+
+    private fun closeSheet() {
+        compose.runOnUiThread { sheet()!!.onBackPressed() }
+        until("the sheet is gone") { sheet() == null }
+        pass(300)
+    }
+
+    private fun placeOf(@StringRes text: Int) = compose.onNodeWithText(string(text)).fetchSemanticsNode().positionInWindow.y.roundToInt()
 
     /** All of it, not only the upper half. */
     private fun assertVisible(thing: SemanticsNodeInteraction) {
@@ -109,5 +223,8 @@ class KeyboardTest : AppTest() {
     private companion object {
         /** Three pixels are one dp here. Real ones take between 260 and 340 dp. */
         const val KEYBOARD = 330 * 3
+
+        /** A low one, so that the sheet with everything about a person still fits above it. */
+        const val KEYBOARD_BELOW = 200 * 3
     }
 }
