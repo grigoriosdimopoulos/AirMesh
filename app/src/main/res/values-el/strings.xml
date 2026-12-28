@@ -104,7 +104,7 @@
     <string name="presence_away">Τελευταία φορά %1$s</string>
     <string name="presence_unknown">Δεν έχετε συναντηθεί ακόμα</string>
     <string name="presence_typing">γράφει…</string>
-    <string name="and_others">%1$s και άλλοι %2$d</string>
+    <string name="and_others">%1$s και %2$d ακόμα</string>
 
     <!-- Chats -->
     <string name="chats_nearby_none">Ψάχνω για παρέα</string>
@@ -203,7 +203,7 @@
     </plurals>
     <string name="stats_people">Άνθρωποι στον δρόμο σου</string>
     <string name="stats_people_empty">Εδώ εμφανίζονται όσοι συναντάς.</string>
-    <string name="stats_person">%1$d στάλθηκαν · %2$d ελήφθησαν · %3$d μεταφέρθηκαν</string>
+    <string name="stats_person">Στάλθηκαν %1$d · Ελήφθησαν %2$d · Μεταφέρθηκαν %3$d</string>
     <string-array name="ranks">
         <item>Μαθητευόμενος</item>
         <item>Δρομέας</item>

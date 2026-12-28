@@ -109,7 +109,7 @@
     <string name="presence_away">Ὤφθη %1$s</string>
     <string name="presence_unknown">Οὔπω ἀπηντήσατε ἀλλήλοις</string>
     <string name="presence_typing">γράφει…</string>
-    <string name="and_others">%1$s καὶ ἄλλοι %2$d</string>
+    <string name="and_others">%1$s καὶ ἔτι %2$d</string>
 
     <!-- Chats -->
     <string name="chats_nearby_none">Ζητῶ ἑταίρους</string>
