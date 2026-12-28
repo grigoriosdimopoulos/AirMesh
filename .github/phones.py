@@ -222,12 +222,15 @@ class Phone:
         self.wait(lambda: self.labels().count(shown) > before, 30, f'does not have "{text}" in the field "{field}"')
 
     def erase(self, count):
-        """Removes this many characters from the end of the field that has just been tapped."""
-        # A field only knows where its cursor is once it has been drawn again. Keys that come sooner
-        # are answered with the place the finger has put it, which may be in the middle of the text.
+        """Empties the field that has just been tapped. It has this many characters."""
+        # The finger has put the cursor into the text, and a field only knows that once it has been
+        # drawn again. A key that comes sooner is answered from where the cursor was before, which is
+        # the end, and from there the way to the end is no move at all.
+        time.sleep(1)
         self.sh("input keyevent KEYCODE_MOVE_END")
         time.sleep(1)
-        self.sh("input keyevent" + " KEYCODE_DEL" * count)
+        # Whatever is behind the cursor all the same goes as well.
+        self.sh("input keyevent" + " KEYCODE_DEL" * count + " KEYCODE_FORWARD_DEL" * count)
 
     def scroll_to(self, wanted):
         """Down to something on a page that is higher than the screen."""
@@ -528,6 +531,9 @@ def start():
         if RENDERER:
             phone.sh(f"setprop debug.hwui.renderer {RENDERER}")
         phone.picture("started")
+        # An emulator that was too slow to say so at its start gives every app 16 MB and no more.
+        print(f"    Memory for an app of {phone.name}: {phone.sh('getprop dalvik.vm.heapgrowthlimit') or 'no limit'}"
+              f" of {phone.sh('getprop dalvik.vm.heapsize') or 'nothing'}", flush=True)
     return ", ".join(f"{phone.name} has Android {phone.sh('getprop ro.build.version.release')}" for phone in phones)
 
 
