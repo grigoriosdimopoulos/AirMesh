@@ -56,6 +56,8 @@ class Phone:
     old_log = old_crash = ""
     # What can be switched on the screen as it was read last, and whether it is on.
     switches = {}
+    # What everything on that screen lies in, from the outside in, as Android describes it.
+    lies_in = {}
     # Seconds that went by with the tool that reads the screen getting no answer.
     silent = 0.0
 
@@ -118,24 +120,31 @@ class Phone:
             return None
         found = []
         switches = {}
+        lies_in = {}
 
-        def collect(node, around):
+        def collect(node, around, switch, path=()):
             bounds = [int(number) for number in re.findall(r"-?\d+", node.get("bounds"))]
             # The tool of Android 13 cuts off the end of the screen, and what lies in there
             # completely loses its place. The upper part of what it belongs to is still there.
             if not any(bounds):
                 bounds = around
+            # A row that switches something says so itself, and what it switches is said by what lies in it.
+            if node.get("checkable") == "true":
+                switch = node.get("checked") == "true"
+            kind = (node.get("class") or "?").split(".")[-1]
+            path += (kind + "".join(f" {said}" for said in ("checkable", "checked", "clickable", "selected") if node.get(said) == "true"),)
             for label in (node.get("text"), node.get("content-desc")):
                 if label:
                     found.append((label, bounds))
-                    if node.get("checkable") == "true":
-                        switches[label] = node.get("checked") == "true"
+                    lies_in[label] = path
+                    if switch is not None:
+                        switches[label] = switch
             for child in node:
-                collect(child, bounds)
+                collect(child, bounds, switch, path)
 
         for node in hierarchy:
-            collect(node, [0, 0, 0, 0])
-        self.switches = switches
+            collect(node, [0, 0, 0, 0], None)
+        self.switches, self.lies_in = switches, lies_in
         for label, _ in found:
             if HANGS.fullmatch(label):
                 print(f"    {self.name} says that {label}", flush=True)
@@ -160,6 +169,13 @@ class Phone:
             if wanted.fullmatch(label) if isinstance(wanted, re.Pattern) else label == wanted:
                 return on
         return None
+
+    def around(self, wanted):
+        """What the thing with this label lies in on the screen as it was read last, for whoever has to find out why it was not understood."""
+        return [
+            " > ".join(path[-4:]) for label, path in self.lies_in.items()
+            if (wanted.fullmatch(label) if isinstance(wanted, re.Pattern) else label == wanted)
+        ]
 
     def await_(self, *wanted, seconds=60):
         """Where the first one of these appears. The time without an answer does not count, up to a limit."""

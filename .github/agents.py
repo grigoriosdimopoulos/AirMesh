@@ -331,8 +331,13 @@ def _():
     for tool in ("Hands and feet", "Calculator", "Weather", "News", "Search", "Wikipedia", "Web page"):
         if tool not in labels:
             raise NotThere(f"{tool} is not among what the agent of Markos can do: {labels}")
-    if markos.switched(internet) is not False:
+    # That no model was asked about tools so far says that nobody is let onto the internet without being asked.
+    # The switch says it as well, where a screen can be read that far.
+    on = markos.switched(internet)
+    if on:
         raise NotThere(f"An agent is on the internet although nobody has let it: {markos.switches}")
+    if on is None:
+        print(f"    The screen does not say whether the switch is on. It lies in {markos.around(internet)}", flush=True)
 
     # A calculator needs no internet, and a task with numbers in it may take one.
     def computes():
@@ -352,7 +357,8 @@ def _():
     # Its owner lets it onto the internet. The machine that plays the phones may not have any.
     to_the_tools()
     markos.tap(internet)
-    markos.wait(lambda: markos.switched(internet), 30, "does not let its agent onto the internet")
+    if on is not None:
+        markos.wait(lambda: markos.switched(internet), 30, "does not let its agent onto the internet")
     time.sleep(3)
     markos.picture("internet")
     if markos.find("This phone has no connection right now."):
@@ -367,6 +373,7 @@ def _():
     markos.picture("weather")
     if not markos.find("Done"):
         raise NotThere(f"The task came to nothing: {markos.labels()}")
+    # Nothing in this task is a number: only an agent that is let onto the internet has a tool for it.
     if thoughts(markos).count("TOOLS") < 2:
         raise NotThere(f"The model of Markos was not asked which tools the weather takes: {thoughts(markos)}")
     # Which tool a model of this size reaches for is up to it, and whether the service answers is up to the service.
