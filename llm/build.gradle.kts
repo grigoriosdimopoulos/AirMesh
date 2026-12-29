@@ -188,6 +188,10 @@ tasks.test {
     inputs.property("model", model)
     val step = libraryStep
     inputs.property("step", step)
+    // What the library is made of: a change to the bridge alone has to run the tests again as well.
+    inputs.dir(layout.projectDirectory.dir("src/main/cpp")).withPropertyName("bridge").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property("llama", llamaCommit)
+    inputs.property("plain", plainLibrary)
     // A model that is good enough to judge its answers, for the trials in Lab.kt.
     val lab = providers.gradleProperty("airmesh.llm.lab")
     val labOnly = providers.gradleProperty("airmesh.llm.lab.only")

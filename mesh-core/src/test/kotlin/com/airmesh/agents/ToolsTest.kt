@@ -323,6 +323,39 @@ class ToolsTest {
         assertTrue(mixed.endsWith("If what was found does not answer the task, say what is missing and answer from what you know."), mixed)
     }
 
+    /**
+     * A page can be written so that reading it takes more than a phone has, and a phone can be made so
+     * that a tool cannot even begin. That is the end of the tool for this task, and of nothing else.
+     */
+    @Test
+    fun `whatever happens to a tool, the agent goes on`() = town {
+        val anna = citizen("Anna")
+        val ben = citizen("Ben")
+        val page = ScriptedTool("page", online = true, fetches = true)
+        val search = ScriptedTool("search", online = true)
+        page.answer = { throw StackOverflowError() }
+        search.answer = { throw ExceptionInInitializerError(IllegalArgumentException("a pattern that this phone does not read")) }
+        anna.hands = listOf(page, search)
+        ben.hands = listOf(ScriptedTool("search", online = true).apply { allowed = false })
+        ben.hire(anna)
+        anna.wants("page: example.org\nsearch: Atlantis")
+        val id = anna.agency.start("What does example.org say about Atlantis?")
+        delay(5_000)
+        assertEquals(Stage.DONE, anna.task(id).stage)
+        assertEquals(listOf(Deed.Outcome.FAILED, Deed.Outcome.FAILED), anna.task(id).deeds.map { it.outcome })
+        assertTrue("page: example.org\nIt did not work.\n\nsearch: Atlantis\nIt did not work.\n\n" in anna.script.thoughts.last().text)
+
+        // The same when the tool is used for somebody else: they hear that it did not work, and both go on.
+        ben.wants("search: Atlantis")
+        val asked = ben.agency.start("Where was Atlantis?")
+        delay(8_000)
+        assertEquals(Stage.DONE, ben.task(asked).stage)
+        assertEquals(listOf(Deed.Outcome.FAILED), ben.task(asked).deeds.map { it.outcome })
+        val next = anna.agency.start("And now?")
+        delay(3_000)
+        assertEquals(Stage.DONE, anna.task(next).stage)
+    }
+
     @Test
     fun `a model that cannot say what it needs does without`() = town {
         val anna = citizen("Anna")

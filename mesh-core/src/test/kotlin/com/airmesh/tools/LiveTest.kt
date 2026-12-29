@@ -88,9 +88,33 @@ class LiveTest {
 
     @Test
     fun `a page as its words`() {
+        // From its first sentence on: neither the languages it is written in nor what its marks keep.
         val page = found("page", "https://en.wikipedia.org/wiki/Olive_oil")
-        assertTrue("Olive oil" in page && "<" !in page.take(400), page.take(600))
+        assertTrue(page.startsWith("Olive oil") && "olives" in page.take(700), page.take(700))
+        listOf("<", "{\"", "View history", "Deutsch").forEach { assertTrue(it !in page, "\"$it\" is in: $page") }
+        val greek = found("page", "el.wikipedia.org/wiki/Ελαιόλαδο")
+        assertTrue("ελαι" in greek.take(700).lowercase() && "<" !in greek, greek.take(700))
         val small = found("page", "https://example.com/")
         assertTrue("Example Domain" in small, small)
+    }
+
+    /**
+     * No two newspapers are made alike, and some turn away whoever is no person. What comes of their
+     * first pages is printed for whoever wants to judge it, and has to be words where anything came.
+     */
+    @Test
+    fun `the first pages of newspapers, and a page of a handbook`() {
+        var read = 0
+        // And a page of a handbook, which is one long text under a few menus.
+        listOf("https://www.bbc.com/news", "https://www.kathimerini.gr/", "https://www.ertnews.gr/", "https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview").forEach { address ->
+            val text = try {
+                found("page", address)
+            } catch (e: AssertionError) {
+                return@forEach println("    ! ${e.message}")
+            }
+            read++
+            assertTrue(text.length > 200 && "<" !in text.take(400) && "{\"" !in text, text.take(400))
+        }
+        assertTrue(read > 0, "none of them could be read")
     }
 }

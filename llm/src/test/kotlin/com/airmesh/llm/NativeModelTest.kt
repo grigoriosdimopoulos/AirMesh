@@ -68,6 +68,55 @@ class NativeModelTest {
         assertTrue(more.text.isNotBlank())
     }
 
+    // What every question of one kind begins with: long enough to be worth remembering.
+    private val colours = Turn(Speaker.RULES, "You choose a colour for what you are told. " + "Blue is for water, green for plants, red for fire and yellow for the sun. ".repeat(8))
+
+    @Test
+    fun `a question that is asked apart keeps its long beginning while others are answered`() {
+        val apart = Wish(maxTokens = 4, temperature = 0f, apart = true)
+        val first = model.answer(listOf(colours, Turn(Speaker.PERSON, "The sea")), apart)
+        assertTrue(first.promptTokens > 120, "${first.promptTokens}")
+        ask("What is the capital of France?")
+        ask("Name a colour of the rainbow.")
+        val again = model.answer(listOf(colours, Turn(Speaker.PERSON, "A forest")), apart)
+        assertTrue(again.reusedTokens > first.promptTokens - 12, "${again.reusedTokens} of ${first.promptTokens} tokens were known")
+
+        // Asked among the others, it is read anew every time.
+        val among = Wish(maxTokens = 4, temperature = 0f)
+        model.answer(listOf(colours, Turn(Speaker.PERSON, "The sea")), among)
+        ask("What is the capital of France?")
+        val anew = model.answer(listOf(colours, Turn(Speaker.PERSON, "A forest")), among)
+        assertTrue(anew.reusedTokens < 12, "${anew.reusedTokens} tokens were known")
+    }
+
+    @Test
+    fun `what is remembered apart gives way when an answer needs its place, and not before`() {
+        val small = Models.open(contextTokens = 512)
+        try {
+            assertEquals(512, small.contextTokens)
+            val apart = Wish(maxTokens = 4, temperature = 0f, apart = true)
+            val first = small.answer(listOf(colours, Turn(Speaker.PERSON, "The sea")), apart)
+            assertTrue(first.promptTokens in 150..300, "${first.promptTokens}")
+
+            // An answer that may be long and is short: there is room for it next to what is remembered.
+            val word = small.answer(listOf(Turn(Speaker.PERSON, "Say yes.")), Wish(maxTokens = 400, temperature = 0f, shape = "root ::= \"yes\""))
+            assertEquals("yes", word.text)
+            val kept = small.answer(listOf(colours, Turn(Speaker.PERSON, "A forest")), apart)
+            assertTrue(kept.reusedTokens > first.promptTokens - 12, "${kept.reusedTokens} of ${first.promptTokens} tokens were known")
+
+            // One that is as long as it may be takes the room, and is none the shorter for what was there.
+            val song = small.answer(listOf(Turn(Speaker.PERSON, "Sing.")), Wish(maxTokens = 400, temperature = 0f, shape = "root ::= (\"la \")+"))
+            assertEquals(End.CUT_OFF, song.end)
+            assertEquals(400, song.newTokens)
+            assertTrue(song.text.startsWith("la la la "), song.text.take(40))
+            val anew = small.answer(listOf(colours, Turn(Speaker.PERSON, "The sea")), apart)
+            assertTrue(anew.reusedTokens < 12, "${anew.reusedTokens} tokens were known")
+            assertTrue(anew.text.isNotBlank())
+        } finally {
+            small.close()
+        }
+    }
+
     @Test
     fun `rules are told apart from the question`() {
         val answer = model.answer(

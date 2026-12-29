@@ -55,31 +55,33 @@ class Calculator : Tool {
         private const val SHOWN_DIGITS = 12
 
         /** A number as people write it, with whatever sets its thousands and its fractions apart: 1.350 and 26,2 are one each. */
-        private val number = Regex("\\d+(?:[.,]\\d+)*")
+        private val number = Regex("[0-9]+(?:[.,][0-9]+)*")
 
         /** What says next to one number alone that something is to be computed with it. */
         private const val SIGNS = "%√^!²³"
 
         private val words = listOf(
-            Regex("(?iU)\\b(to the power of|raised to|εις την|υψωμένο στην?)\\b") to "^",
-            Regex("(?iU)\\b(squared|στο τετράγωνο|στο τετραγωνο)\\b") to "^2",
-            Regex("(?iU)\\b(cubed|στον κύβο|στον κυβο)\\b") to "^3",
-            Regex("(?iU)\\b(the )?(square root of|τετραγωνική ρίζα του|τετραγωνική ρίζα|ρίζα του|ρίζα)\\b") to "sqrt",
-            Regex("(?iU)\\b(multiplied by|times|επί|επι|φορές)\\b") to "*",
-            Regex("(?iU)\\b(divided by|over|δια|διά)\\b") to "/",
-            Regex("(?iU)\\b(plus|συν)\\b") to "+",
-            Regex("(?iU)\\b(minus|πλην|μείον|μειον)\\b") to "-",
-            Regex("(?iU)\\b(percent|τοις εκατό|τοις εκατο)\\b") to "%",
-            Regex("(?iU)\\b(of|του|της|από)\\b") to "*",
+            wholeWords("to the power of|raised to|εις την|υψωμένο στην?") to "^",
+            wholeWords("squared|στο τετράγωνο|στο τετραγωνο") to "^2",
+            wholeWords("cubed|στον κύβο|στον κυβο") to "^3",
+            wholeWords("(?:the )?(?:square root of|τετραγωνική ρίζα του|τετραγωνική ρίζα|ρίζα του|ρίζα)") to "sqrt",
+            wholeWords("multiplied by|times|επί|επι|φορές") to "*",
+            wholeWords("divided by|over|δια|διά") to "/",
+            wholeWords("plus|συν") to "+",
+            wholeWords("minus|πλην|μείον|μειον") to "-",
+            wholeWords("percent|τοις εκατό|τοις εκατο") to "%",
+            wholeWords("of|του|της|από") to "*",
         )
-        private val grouped = Regex("(?<![\\d.,])\\d{1,3}(,\\d{3})+(?![\\d,])")
-        private val european = Regex("(?<![\\d.,])\\d{1,3}(\\.\\d{3})+,\\d+(?![\\d.,])")
-        private val comma = Regex("(?<=\\d),(?=\\d)")
-        private val between = Regex("(?<=[\\d)])\\s*[x×·∙⋅]\\s*(?=[\\d(])")
-        private val word = Regex("(?U)[\\p{L}][\\p{L}\\d]*")
+
+        // Digits are named one by one here: what else counts as one is something that phones and the machines of the tests do not agree on.
+        private val grouped = Regex("(?<![0-9.,])[0-9]{1,3}(,[0-9]{3})+(?![0-9,])")
+        private val european = Regex("(?<![0-9.,])[0-9]{1,3}(\\.[0-9]{3})+,[0-9]+(?![0-9.,])")
+        private val comma = Regex("(?<=[0-9]),(?=[0-9])")
+        private val between = Regex("(?<=[0-9)])\\s*[x×·∙⋅]\\s*(?=[0-9(])")
+        private val word = Regex("\\p{L}[\\p{L}\\p{Nd}]*")
 
         /** The e in 3e6, which is no word. */
-        private val power = Regex("(?<=\\d)e(?=[+-]?\\d)")
+        private val power = Regex("(?<=[0-9])e(?=[+-]?[0-9])")
         private val known = setOf("sqrt", "cbrt", "abs", "round", "floor", "ceil", "min", "max", "ln", "log", "log10", "log2", "exp", "pi", "π", "e", "mod")
 
         /** What a model wrote, as the signs that a sum is written in. */

@@ -132,9 +132,9 @@ class Weather(private val web: Web) : Tool {
         private val dayInGreek = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.forLanguageTag("el"))
 
         /** What a model adds to the name of a place when it repeats the question. */
-        private val filler = Regex(
-            "(?iU)\\b(the|weather|forecast|today|tomorrow|tonight|now|this|next|week|weekend|in|at|for|" +
-                "καιρός|καιρό|καιρού|πρόγνωση|σήμερα|αύριο|απόψε|τώρα|στην|στη|στον|στο|στα|στους|στις|για|την|τη|τον|το)\\b",
+        private val filler = wholeWords(
+            "the|weather|forecast|today|tomorrow|tonight|now|this|next|week|weekend|in|at|for|" +
+                "καιρός|καιρό|καιρού|πρόγνωση|σήμερα|αύριο|απόψε|τώρα|στην|στη|στον|στο|στα|στους|στις|για|την|τη|τον|το",
         )
 
         private fun named(date: String?, greek: Boolean): String = try {

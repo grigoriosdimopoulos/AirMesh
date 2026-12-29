@@ -156,22 +156,32 @@ internal fun Any?.number(): Double? = this as? Double
 internal object Html {
     private const val FLAGS = "(?is)"
 
+    /**
+     * The rest of a mark after its name, to where it closes. What a mark gives a value to can hold
+     * anything between its quotes, also the sign that closes marks: encyclopedias keep whole tables
+     * there. Nothing in it is tried a second way and it is read in as few steps as it has values, so
+     * that no page takes long or more memory than a phone gives, however it is written.
+     */
+    private const val REST = "(?:[^>=]++|=\\s*+(?:\"[^\"]*+\"|'[^']*+'|[^\\s>]*+))*+>"
+
     /** What nobody reads: programs, looks, and what a page has around what it is about. */
-    private val unread = Regex("$FLAGS<(script|style|noscript|svg|template|iframe|head|nav|footer|aside|form|button|select|figure)\\b[^>]*>.*?</\\1\\s*>")
+    private val unread = Regex("$FLAGS<(script|style|noscript|svg|template|iframe|head|nav|footer|aside|form|button|select|figure)\\b$REST.*?</\\1\\s*>")
     private val comment = Regex("$FLAGS<!--.*?-->")
 
     /** A program or a look that does not say where it ends is one to the end of the page. */
-    private val open = Regex("$FLAGS<(script|style)\\b[^>]*>.*")
-    private val title = Regex("$FLAGS<title\\b[^>]*>(.*?)</title\\s*>")
-    private val article = Regex("$FLAGS<article\\b[^>]*>(.*?)</article\\s*>")
-    private val main = Regex("$FLAGS<main\\b[^>]*>(.*?)</main\\s*>")
-    private val body = Regex("$FLAGS<body\\b[^>]*>(.*)")
-    private val item = Regex("(?i)<li\\b[^>]*>")
-    private val breaks = Regex("(?i)<br\\s*/?>|</(p|div|li|h[1-6]|tr|section|article|title|blockquote|pre|ul|ol|table|dd|dt|header)\\s*>")
-    private val tag = Regex("$FLAGS<[a-zA-Z/!?][^>]*>")
+    private val open = Regex("$FLAGS<(script|style)\\b$REST.*")
+    private val title = Regex("$FLAGS<title\\b$REST(.*?)</title\\s*>")
+    private val article = Regex("$FLAGS<article\\b$REST(.*?)</article\\s*>")
+    private val main = Regex("$FLAGS<main\\b$REST(.*?)</main\\s*>")
+    private val body = Regex("$FLAGS<body\\b$REST(.*)")
+    private val paragraph = Regex("$FLAGS<p\\b$REST(.*?)</p\\s*>")
+    private val heading = Regex("$FLAGS<h[1-3]\\b$REST(.*?)</h[1-3]\\s*>")
+    private val item = Regex("(?i)<li\\b$REST")
+    private val breaks = Regex("(?i)<br\\b$REST|</(p|div|li|h[1-6]|tr|section|article|title|blockquote|pre|ul|ol|table|dd|dt|header)\\s*>")
+    private val tag = Regex("<[a-zA-Z/!?]$REST")
 
     /** What stands in the middle of a sentence, and of a word: a link, a word in bold. */
-    private val inline = Regex("(?i)</?(a|b|i|u|em|strong|span|small|sup|sub|mark|abbr|cite|code|font|time|q|s|del|ins|bdi|bdo|wbr)\\b[^>]*>")
+    private val inline = Regex("(?i)</?(a|b|i|u|em|strong|span|small|sup|sub|mark|abbr|cite|code|font|time|q|s|del|ins|bdi|bdo|wbr)\\b$REST")
     private val entity = Regex("&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,10});")
     private val blank = Regex("[ \\t\\u00A0\\u200B\\u200C\\uFEFF]+")
 
@@ -196,11 +206,39 @@ internal object Html {
      */
     fun text(html: String): String {
         val clean = open.replace(unread.replace(comment.replace(html, " "), " "), " ")
-        val articles = article.findAll(clean).joinToString("\n") { lines(it.groupValues[1]) }
-        if (articles.length >= ENOUGH) return articles
-        val middle = main.find(clean)?.groupValues?.get(1)?.let { lines(it) }.orEmpty()
-        if (middle.length >= ENOUGH) return middle
-        return lines(body.find(clean)?.groupValues?.get(1) ?: clean)
+        val articles = article.findAll(clean).joinToString("\n") { it.groupValues[1] }
+        if (lines(articles).length >= ENOUGH) return told(articles)
+        val middle = main.find(clean)?.groupValues?.get(1).orEmpty()
+        if (lines(middle).length >= ENOUGH) return told(middle)
+        return told(body.find(clean)?.groupValues?.get(1) ?: clean)
+    }
+
+    /**
+     * The words of [html] from where it gets to the point. Pages begin with what leads elsewhere:
+     * menus, the same in other languages, tables of numbers. What a page tells begins with its first
+     * sentences, and what stands above them is what it is called. Whoever reads only the beginning
+     * of a page, as a small model does, has to begin there.
+     */
+    private fun told(html: String): String {
+        val start = sentences(html)
+        if (start <= 0) return lines(html)
+        val before = html.substring(0, start)
+        val after = lines(html.substring(start))
+        // Where nearly everything stands above the sentences, as on the first page of a newspaper, that is the page.
+        if (after.length * 4 < lines(before).length) return lines(html)
+        val name = heading.findAll(before).lastOrNull() ?: return after
+        // Who wrote it and when is worth a line. A list of everything else there is to read is not.
+        val between = lines(before.substring(name.range.last + 1)).takeIf { it.length <= BYLINE }.orEmpty()
+        return listOf(plain(name.groupValues[1]), between, after).filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
+    /** Where the sentences of [html] begin: at the first paragraph that is some, with more close by. Below zero without any. */
+    private fun sentences(html: String): Int {
+        val all = paragraph.findAll(html).map { it.range.first to plain(it.groupValues[1]).length }.toList()
+        val first = all.indices.firstOrNull { at ->
+            all[at].second >= SENTENCE && all.subList(at, minOf(all.size, at + NEAR)).sumOf { if (it.second >= SENTENCE) it.second else 0 } >= PROSE
+        }
+        return first?.let { all[it].first } ?: -1
     }
 
     private fun lines(html: String): String {
@@ -229,6 +267,12 @@ internal object Html {
 
     /** So much text makes a piece of a page the piece that the page is about. */
     private const val ENOUGH = 400
+
+    /** A paragraph of this length says something, and so much of that in paragraphs that follow each other is what a page tells. */
+    private const val SENTENCE = 100
+    private const val NEAR = 4
+    private const val PROSE = 300
+    private const val BYLINE = 200
 }
 
 /** News and search results as services hand them out to programs. */
@@ -249,6 +293,16 @@ internal object Feed {
         return Html.plain(Html.decoded(text))
     }
 }
+
+/**
+ * Any of [alternatives] as whole words, in capitals or not, in any alphabet.
+ *
+ * Android reads patterns with another program than the machines that the tests run on, and the two
+ * agree on less than it seems. Where a word of letters that are not Latin ends, each of them decides
+ * by itself, and the sign that makes one of them look at all alphabets is one that the other refuses
+ * to read. Said like this, both read the same.
+ */
+internal fun wholeWords(alternatives: String): Regex = Regex("(?iu)(?<![\\p{L}\\p{N}_])(?:$alternatives)(?![\\p{L}\\p{N}_])")
 
 /** Words without what makes the same word look different: accents and capitals. */
 internal fun folded(text: String): String =

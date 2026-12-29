@@ -108,16 +108,9 @@ class HandsTest {
 
     // Weather -----------------------------------------------------------------------------------
 
-    private val elati = """{"results":[
-        {"id":1,"name":"Ελάτη","latitude":39.5,"longitude":21.5333,"elevation":905.0,"country_code":"GR","country":"Ελλάδα","admin1":"Θεσσαλία","admin2":"Π.Ε. Τρικάλων","admin3":"Δήμος Πύλης"},
-        {"id":2,"name":"Ελάτη","latitude":40.05,"longitude":21.8,"elevation":720.0,"country":"Ελλάδα","admin1":"Δυτική Μακεδονία","admin2":"Π.Ε. Κοζάνης"},
-        {"id":3,"name":"Ελάτη","latitude":37.8,"longitude":20.75,"elevation":20.0,"country":"Ελλάδα","admin1":"Ιόνια Νησιά","admin2":"Π.Ε. Ζακύνθου"}
-    ],"generationtime_ms":0.7}"""
+    private val elati = Answers.elati
 
-    private val forecast = """{"latitude":39.5,"longitude":21.5,"timezone":"Europe/Athens","elevation":905.0,
-        "current":{"time":"2026-12-29T09:15","interval":900,"temperature_2m":2.6,"apparent_temperature":-0.8,"relative_humidity_2m":86,"precipitation":0.3,"weather_code":71,"wind_speed_10m":11.6},
-        "daily":{"time":["2026-12-29","2026-12-30","2026-12-31"],"weather_code":[73,3,0],"temperature_2m_max":[4.6,6.2,8.9],"temperature_2m_min":[-1.4,-2.0,-3.5],
-        "precipitation_sum":[4.25,0.0,0.0],"precipitation_probability_max":[90,35,null],"wind_speed_10m_max":[19.0,12.1,44.4]}}"""
+    private val forecast = Answers.forecast
 
     @Test
     fun `the weather of a village, in words`() {
@@ -189,15 +182,7 @@ class HandsTest {
 
     // News --------------------------------------------------------------------------------------
 
-    private val news = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel>
-        <generator>NFE/5.0</generator><title>Κυριότερες ειδήσεις - Google Ειδήσεις</title><link>https://news.google.com/?hl=el</link><language>el</language>
-        <item><title>Χιόνια στα ορεινά &amp; κρύο σε όλη τη χώρα - Η Εφημερίδα</title><link>https://news.google.com/rss/articles/CBMiAAA?oc=5</link><guid isPermaLink="false">1</guid>
-        <pubDate>Tue, 29 Dec 2026 06:40:00 GMT</pubDate><description>&lt;a href="https://news.google.com/rss/articles/CBMiAAA?oc=5" target="_blank"&gt;Χιόνια στα ορεινά&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;Η Εφημερίδα&lt;/font&gt;</description>
-        <source url="https://www.example.gr">Η Εφημερίδα</source></item>
-        <item><title><![CDATA[Τι αλλάζει στα διόδια από την 1η Ιανουαρίου - Το Κανάλι]]></title><link>https://news.google.com/rss/articles/CBMiBBB?oc=5</link>
-        <pubDate>Mon, 28 Dec 2026 18:05:00 GMT</pubDate><source url="https://www.example.com">Το Κανάλι</source></item>
-        <item><title></title><link>https://news.google.com/rss/articles/empty</link></item>
-        </channel></rss>"""
+    private val news = Answers.news
 
     @Test
     fun `the news of today, with who wrote them and when`() {
@@ -238,22 +223,7 @@ class HandsTest {
 
     // Search ------------------------------------------------------------------------------------
 
-    private val duck = """<html><body><div class="serp__results">
-        <div class="result results_links results_links_deep result--ad"><h2 class="result__title">
-          <a rel="nofollow" class="result__a" href="https://duckduckgo.com/y.js?ad_domain=shop.example&amp;ad_provider=x">Buy ferries now</a></h2>
-          <a class="result__snippet" href="https://duckduckgo.com/y.js?x">An advertisement.</a></div>
-        <div class="result results_links results_links_deep web-result "><div class="links_main links_deep result__body">
-          <h2 class="result__title">
-            <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.ferries.example%2Fpiraeus%2Dnaxos%3Fday%3Dtoday&amp;rut=abc">Piraeus &ndash; Naxos <b>ferry</b> timetable</a>
-          </h2>
-          <div class="result__extras"><a class="result__url" href="//duckduckgo.com/l/?uddg=x">www.ferries.example/piraeus-naxos</a></div>
-          <a class="result__snippet" href="//duckduckgo.com/l/?uddg=x">The last <b>ferry</b> leaves Piraeus at 17:30 &amp; arrives at 22:45.</a>
-        </div></div>
-        <div class="result results_links results_links_deep web-result "><div class="links_main links_deep result__body">
-          <h2 class="result__title"><a href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fnaxos.example%2Fhow&amp;rut=def" class="result__a" rel="nofollow">How to get to Naxos</a></h2>
-        </div></div>
-        <div class="result"><h2 class="result__title"><a class="result__a" href="//duckduckgo.com/l/?uddg=http%3A%2F%2Fold.example%2F">Not encrypted</a></h2></div>
-        </div></body></html>"""
+    private val duck = Answers.duck
 
     @Test
     fun `a search finds pages, and says where they are`() {
@@ -271,10 +241,8 @@ class HandsTest {
 
     @Test
     fun `when one search engine turns a phone away, the next one is asked`() {
-        val rss = """<?xml version="1.0" encoding="utf-8" ?><rss version="2.0"><channel><title>Bing: x</title>
-            <item><title>Ferry timetable</title><link>https://www.ferries.example/</link><description>All <strong>ferries</strong> of today.</description><pubDate>Tue, 29 Dec 2026 06:40:00 GMT</pubDate></item>
-            </channel></rss>"""
-        val wiki = """{"batchcomplete":true,"query":{"search":[{"ns":0,"title":"Νάξος (πόλη)","pageid":7,"snippet":"Η <span class=\"searchmatch\">Νάξος</span> είναι η πρωτεύουσα του νησιού"}]}}"""
+        val rss = Answers.bing
+        val wiki = Answers.naxos
 
         val second = CannedWeb("duckduckgo" to "<html><body>If this error persists, please let us know: anomaly</body></html>", "bing.com" to rss, "wikipedia" to wiki)
         assertEquals("1. Ferry timetable — All ferries of today. (https://www.ferries.example/)", use(Search(second), "ferries"))
@@ -301,10 +269,7 @@ class HandsTest {
 
     @Test
     fun `the encyclopedia in the language of the question, or in English`() {
-        val greek = """{"batchcomplete":true,"query":{"pages":[
-            {"pageid":2,"ns":0,"title":"Κυβερνείο Καποδίστρια","index":2,"extract":"Το Κυβερνείο…"},
-            {"pageid":1,"ns":0,"title":"Ιωάννης Καποδίστριας","index":1,"extract":"Ο Ιωάννης Καποδίστριας (1776–1831) ήταν Έλληνας διπλωμάτης και πολιτικός, πρώτος Κυβερνήτης της Ελλάδας.\n"},
-            {"pageid":3,"ns":0,"title":"Καποδίστριας (σχέδιο)","index":3}]}}"""
+        val greek = Answers.kapodistrias
         val web = CannedWeb("el.wikipedia" to greek)
         assertEquals(
             "Ιωάννης Καποδίστριας (https://el.wikipedia.org/wiki/%CE%99%CF%89%CE%AC%CE%BD%CE%BD%CE%B7%CF%82_%CE%9A%CE%B1%CF%80%CE%BF%CE%B4%CE%AF%CF%83%CF%84%CF%81%CE%B9%CE%B1%CF%82)\n" +
@@ -326,18 +291,7 @@ class HandsTest {
 
     // Pages -------------------------------------------------------------------------------------
 
-    private val page = """<!DOCTYPE html><html lang="el"><head><meta charset="utf-8"><title>Χιόνια στα ορεινά &ndash; Η Εφημερίδα</title>
-        <script>var secret = "<p>not text</p>";</script><style>p { color: red }</style></head>
-        <body><nav><ul><li><a href="/">Αρχική</a></li><li><a href="/sports">Αθλητικά</a></li></ul></nav>
-        <!-- <p>a comment</p> -->
-        <main><article><header><h1>Χιόνια στα ορεινά</h1></header>
-        <p>Χιόνια έπεσαν από το πρωί στα ορεινά της <a href="/thessaly">Θεσσαλίας</a>, όπου το θερμόμετρο έδειξε &minus;3&deg;C. Οι δρόμοι προς τα χωριά της Πίνδου είναι ανοιχτοί
-        μόνο με αλυσίδες, και η Τροχαία ζητά από τους οδηγούς να μη ξεκινούν χωρίς λόγο.</p>
-        <ul><li>Ελάτη: 20 εκατοστά</li><li>Περτούλι: 35&nbsp;εκατοστά</li></ul>
-        <p>Ο καιρός βελτιώνεται από την Πέμπτη, λέει η Μετεωρολογική Υπηρεσία, με ήλιο και παγετό τα πρωινά σε όλα τα ορεινά της χώρας. &#x1F328; &#169; &amp;amp;</p>
-        <figure><img src="x.jpg"><figcaption>Φωτογραφία</figcaption></figure>
-        </article></main>
-        <aside>Διαβάστε επίσης</aside><footer>Όροι χρήσης</footer><script src="a.js"></script></body></html>"""
+    private val page = Answers.page
 
     @Test
     fun `a page as its words and nothing else`() {
@@ -362,6 +316,58 @@ class HandsTest {
             }
         assertEquals("This is not an address. Give one like example.org/news.", refused(Reader(web), "the news of today").message)
         assertTrue(web.asked.size == 1, "And nothing is fetched for what is no address")
+    }
+
+    @Test
+    fun `a page is read from where it gets to the point`() {
+        val web = CannedWeb("wikipedia.org" to Answers.article, "example.org/report" to Answers.report, "example.org" to Answers.front)
+        // Not the languages it is written in, not the table of numbers before its first sentence, and nothing of what its marks keep.
+        assertEquals(
+            """
+            Olive oil - Wikipedia
+            Olive oil
+            Olive oil is a vegetable oil obtained by pressing whole olives, the fruit of Olea europaea, a traditional tree crop of the Mediterranean Basin, and extracting the oil.[1]
+            It is commonly used in cooking for frying foods, as a condiment, or as a salad dressing. It can also be found in some cosmetics, medicines, soaps, and fuels for traditional oil lamps.
+            History
+            Olive oil has long been a common ingredient in Mediterranean cuisine.
+            """.trimIndent(),
+            use(Reader(web), "https://en.wikipedia.org/wiki/Olive_oil"),
+        )
+        // A page that does not say where its middle is: what it is called, who wrote it and when, and what it tells.
+        assertEquals(
+            """
+            Snow in the mountains | The Paper
+            Snow in the mountains
+            By A. Writer, 29 December 2026
+            Snow has been falling since the morning in the mountains of Thessaly, where it was three degrees below zero at noon. The roads to the villages are open only to cars with chains.
+            The weather gets better from Thursday on, says the weather service, with sun during the day and frost in the mornings in all the mountains of the country.
+            Read on
+            Where the snow ploughs are
+            """.trimIndent(),
+            use(Reader(web), "example.org/report"),
+        )
+        // The first page of a newspaper is what stands above the sentences at its end.
+        val front = use(Reader(web), "example.org")
+        assertTrue(front.startsWith("The Paper\nHome Sport\nWhat happened, number 1\nIn a few words, number 1.\nWhat happened, number 2\n"), front.take(200))
+    }
+
+    @Test
+    fun `what marks keep between their quotes is not what a page says`() {
+        assertEquals("Fat 13%\ngo on\nend", use(Reader(CannedWeb("example" to Answers.marks)), "example.org"))
+    }
+
+    @Test
+    fun `no page takes long to read, however it is written`() {
+        // As much as is read of any page: more in its marks than in its words, and signs that open marks and close none.
+        val rows = (1..2_000).joinToString("") { "<div class=\"row\" data-row='{\"wt\":\"> $it <br />\",\"more\":\"${"x".repeat(200)}\"}'><p>Paragraph $it says nothing new.</p></div>" }
+        val odd = " I <heart you, and 2 <3 too: " + "it's a=b, don't \"ask\" ".repeat(4_000)
+        val page = "<html><head><title>Long</title></head><body>$rows$odd".take(Web.MOST)
+        assertEquals(Web.MOST, page.length)
+        val began = System.nanoTime()
+        val text = use(Reader(CannedWeb("example" to page)), "example.org")
+        val took = (System.nanoTime() - began) / 1_000_000
+        assertTrue(text.startsWith("Long\nParagraph 1 says nothing new.\nParagraph 2 says nothing new.\n"), text.take(120))
+        assertTrue(took < 5_000, "it took $took ms")
     }
 
     @Test

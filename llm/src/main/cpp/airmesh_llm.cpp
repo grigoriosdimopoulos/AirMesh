@@ -271,6 +271,10 @@ struct Engine {
             if (stop.load()) return STOPPED;
             choose_threads();
             const int32_t now = std::min(most, count - done);
+            // Both lanes share the room there is, and this conversation comes first. What the other one
+            // remembers goes when its place is needed and not before: most answers are far shorter
+            // than they may be.
+            if ((int32_t) held[lane].size() + now + held_by_others() > (int32_t) llama_n_ctx(context)) forget_others();
             llama_batch_ext_clear(batch);
             for (int32_t i = 0; i < now; ++i) {
                 const int32_t index = llama_batch_ext_add_token(batch, lane, tokens[done + i]);
@@ -424,8 +428,6 @@ jint start(JNIEnv * env, Engine * engine, jintArray roles, jobjectArray contents
     const int32_t room = (int32_t) llama_n_ctx(engine->context);
     engine->prompt_tokens = (int32_t) tokens.size();
     if (tokens.empty() || engine->prompt_tokens + 8 > room) return engine->outcome = TOO_LONG;
-    // Both lanes share the room there is. This conversation comes first.
-    if (engine->prompt_tokens + (int32_t) most + engine->held_by_others() > room) engine->forget_others();
     engine->left = std::min((int32_t) most, room - engine->prompt_tokens);
 
     std::vector<llama_token> & held = engine->held[engine->lane];

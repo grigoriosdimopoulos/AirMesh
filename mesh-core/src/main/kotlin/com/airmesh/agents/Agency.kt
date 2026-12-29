@@ -738,7 +738,8 @@ class Agency(
             (e.message ?: "It did not work.") to Deed(call.tool, call.input, e.outcome, by)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Also what is no fault of the tool: a page can be written so that reading it takes more than a phone has.
             "It did not work." to Deed(call.tool, call.input, Deed.Outcome.FAILED, by)
         }
     }
@@ -776,7 +777,7 @@ class Agency(
             Parcel.Used(lend.id, e.outcome, e.message ?: "It did not work.")
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Parcel.Used(lend.id, Deed.Outcome.FAILED, "It did not work.")
         }
         change { post.send(derived("used", lend.id), lend.to, used) }

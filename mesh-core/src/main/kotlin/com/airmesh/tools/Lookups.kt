@@ -5,6 +5,7 @@ import com.airmesh.agents.Places
 import com.airmesh.agents.Tool
 import com.airmesh.agents.ToolException
 import java.net.URLDecoder
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -16,6 +17,7 @@ class News(
     private val web: Web,
     private val locale: () -> Locale = Locale::getDefault,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    private val clock: () -> Instant = Instant::now,
 ) : Tool {
     override val name = "news"
     override val about = "what is in the news today. Give a subject, or the word today for all the news."
@@ -35,7 +37,7 @@ class News(
         if (items.isEmpty()) {
             throw ToolException(Deed.Outcome.NOTHING, if (subject.isEmpty()) "No news was found." else "No news about \"$subject\" was found.")
         }
-        val today = ZonedDateTime.now(zone()).toLocalDate()
+        val today = clock().atZone(zone()).toLocalDate()
         return items.mapIndexed { index, item ->
             // "What happened - The Paper" is how every one of them is called.
             val title = if (item.source.isNotEmpty()) item.title.removeSuffix(" - ${item.source}") else item.title
@@ -55,9 +57,9 @@ class News(
         private val date = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
 
         /** What says "the news" and names nothing that they are about. */
-        private val filler = Regex(
-            "(?iU)\\b(the|news|headlines?|today['’]s|todays|today|latest|top|all|of|from|about|what|is|in|" +
-                "ειδήσεις|ειδησεις|νέα|νεα|σήμερα|σημερα|τίτλοι|τελευταία|επικαιρότητα|όλα|τα|οι|της|για|τι)\\b",
+        private val filler = wholeWords(
+            "the|news|headlines?|today['’]s|todays|today|latest|top|all|of|from|about|what|is|in|" +
+                "ειδήσεις|ειδησεις|νέα|νεα|σήμερα|σημερα|τίτλοι|τελευταία|επικαιρότητα|όλα|τα|οι|της|για|τι",
         )
 
         private val countries = mapOf(
