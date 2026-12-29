@@ -13,9 +13,12 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "llama.h"
+
+#include "airmesh_threads.h"
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -41,7 +44,13 @@ enum Fact : jint {
     NEW_TOKENS = 3,
     OUTCOME = 4,
     TRAINED_TOKENS = 5,
+    THREADS = 6,       // With how many threads it computed last.
+    CORES = 7,         // And how many cores it was allowed to use then.
 };
+
+// So many tokens are read in one go. More would not be faster, and it would take longer until the
+// model notices that it has to stop or that there are fewer cores for it than before.
+const int32_t STEP_TOKENS = 128;
 
 std::once_flag g_started;
 std::mutex g_error_lock;
@@ -81,6 +90,13 @@ struct Engine {
     // What the context remembers, in order. A conversation that goes on starts with the same tokens,
     // and those do not have to be computed again.
     std::vector<llama_token> held;
+
+    // With how many threads to compute if somebody said so, with how many it is done right now, and how
+    // many cores there were to choose from. See airmesh_threads.h.
+    int32_t told_threads = 0;
+    int32_t threads = 0;
+    int32_t cores = 0;
+    std::vector<int32_t> strengths;
 
     std::atomic<bool> stop{false};
     bool ready = false;
@@ -150,11 +166,26 @@ struct Engine {
         return token;
     }
 
+    // Before every step of the work, because how many cores there are for it changes while it is done.
+    void choose_threads() {
+        std::vector<bool> allowed = airmesh::cores_for_now();
+        const bool told = !allowed.empty();
+        // A machine that does not tell which cores there are for a program leaves it all of them.
+        if (!told) allowed.assign((size_t) std::max(1u, std::thread::hardware_concurrency()), true);
+        cores = (int32_t) std::count(allowed.begin(), allowed.end(), true);
+        const int32_t with = told_threads > 0 ? told_threads : airmesh::threads_for(told ? strengths : std::vector<int32_t>(), allowed);
+        if (with != threads) {
+            llama_set_n_threads(context, with, with);
+            threads = with;
+        }
+    }
+
     // Computes the tokens that follow the ones the context holds. Only the last one is asked what comes next.
     jint take(const llama_token * tokens, int32_t count) {
-        const int32_t most = (int32_t) llama_n_batch(context);
+        const int32_t most = std::min((int32_t) llama_n_batch(context), STEP_TOKENS);
         for (int32_t done = 0; done < count;) {
             if (stop.load()) return STOPPED;
+            choose_threads();
             const int32_t now = std::min(most, count - done);
             llama_batch_ext_clear(batch);
             for (int32_t i = 0; i < now; ++i) {
@@ -349,14 +380,19 @@ JNIEXPORT jlong JNICALL Java_com_airmesh_llm_Jni_open(JNIEnv * env, jclass, jbyt
         with.n_ctx = (uint32_t) room;
         with.n_batch = (uint32_t) std::min(room, 512);
         with.n_ubatch = with.n_batch;
-        with.n_threads = threads;
-        with.n_threads_batch = threads;
+        // How many it really are is chosen before every step: see Engine::choose_threads.
+        with.n_threads = std::max(1, threads);
+        with.n_threads_batch = with.n_threads;
         with.no_perf = true;
         engine->context = llama_init_from_model(engine->model, with);
         if (engine->context == nullptr) {
             delete engine;
             return 0;
         }
+        engine->told_threads = threads;
+        engine->threads = with.n_threads;
+        if (threads <= 0) engine->strengths = airmesh::strengths_of_cores();
+        engine->choose_threads();
         engine->vocab = llama_model_get_vocab(engine->model);
         engine->batch = llama_batch_ext_init(engine->context);
         llama_set_abort_callback(engine->context, [](void * data) { return static_cast<Engine *>(data)->stop.load(); }, engine);
@@ -403,8 +439,21 @@ JNIEXPORT jint JNICALL Java_com_airmesh_llm_Jni_fact(JNIEnv *, jclass, jlong han
         case NEW_TOKENS: return engine->new_tokens;
         case OUTCOME: return engine->outcome;
         case TRAINED_TOKENS: return llama_model_n_ctx_train(engine->model);
+        case THREADS: return engine->threads;
+        case CORES: return engine->cores;
         default: return 0;
     }
+}
+
+// With how many threads a model would compute on cores that are so strong, when it may use these of them.
+JNIEXPORT jint JNICALL Java_com_airmesh_llm_Jni_threads(JNIEnv * env, jclass, jintArray strengths, jbooleanArray allowed) {
+    std::vector<jint> strong((size_t) env->GetArrayLength(strengths));
+    if (!strong.empty()) env->GetIntArrayRegion(strengths, 0, (jsize) strong.size(), strong.data());
+    std::vector<jboolean> may((size_t) env->GetArrayLength(allowed));
+    if (!may.empty()) env->GetBooleanArrayRegion(allowed, 0, (jsize) may.size(), may.data());
+    std::vector<bool> cores(may.size());
+    for (size_t core = 0; core < may.size(); ++core) cores[core] = may[core] == JNI_TRUE;
+    return airmesh::threads_for(std::vector<int32_t>(strong.begin(), strong.end()), cores);
 }
 
 JNIEXPORT jint JNICALL Java_com_airmesh_llm_Jni_count(JNIEnv * env, jclass, jlong handle, jbyteArray text) {

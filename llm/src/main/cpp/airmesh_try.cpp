@@ -4,7 +4,7 @@
 // It is there to try the libraries of the app where there is a processor like the ones in phones, but
 // no Android around it: see .github/workflows/build.yml. The app does not contain it.
 //
-//     airmesh_try <model.gguf> <threads> [<tokens to write for the speed, or 0 for no such trial>]
+//     airmesh_try <model.gguf> <threads, or 0 for as many as fit> [<tokens to write for the speed, or 0 for no such trial>]
 
 #include <algorithm>
 #include <chrono>
@@ -13,9 +13,12 @@
 #include <cstring>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "llama.h"
+
+#include "airmesh_threads.h"
 
 namespace {
 
@@ -44,6 +47,26 @@ struct Trial {
     const llama_vocab * vocab;
     llama_batch_ext * batch;
     llama_pos held = 0;
+    // The same as in the app: see Engine::choose_threads in airmesh_llm.cpp.
+    int32_t told_threads = 0;
+    int32_t threads = 0;
+    int32_t cores = 0;
+    std::vector<int32_t> strengths;
+    // So many tokens are read in one go.
+    int32_t step = 128;
+
+    void choose_threads() {
+        std::vector<bool> allowed = airmesh::cores_for_now();
+        const bool told = !allowed.empty();
+        // A machine that does not tell which cores there are for a program leaves it all of them.
+        if (!told) allowed.assign((size_t) std::max(1u, std::thread::hardware_concurrency()), true);
+        cores = (int32_t) std::count(allowed.begin(), allowed.end(), true);
+        const int32_t with = told_threads > 0 ? told_threads : airmesh::threads_for(told ? strengths : std::vector<int32_t>(), allowed);
+        if (with != threads) {
+            llama_set_n_threads(context, with, with);
+            threads = with;
+        }
+    }
 
     // The question the way this model was taught to read one, in tokens.
     std::vector<llama_token> asked(const char * question) const {
@@ -60,8 +83,9 @@ struct Trial {
     }
 
     void read(const llama_token * tokens, int32_t count) {
-        const int32_t most = (int32_t) llama_n_batch(context);
+        const int32_t most = std::min((int32_t) llama_n_batch(context), step);
         for (int32_t done = 0; done < count;) {
+            choose_threads();
             const int32_t now = std::min(most, count - done);
             llama_batch_ext_clear(batch);
             for (int32_t i = 0; i < now; ++i) {
@@ -117,11 +141,13 @@ struct Trial {
 
 int main(int argc, char ** argv) {
     if (argc < 3) {
-        std::fprintf(stderr, "usage: %s <model.gguf> <threads> [<tokens to write for the speed>]\n", argv[0]);
+        std::fprintf(stderr, "usage: %s <model.gguf> <threads, or 0> [<tokens to write for the speed>]\n", argv[0]);
         return 2;
     }
-    const int threads = std::max(1, std::atoi(argv[2]));
+    const int threads = std::max(0, std::atoi(argv[2]));
     const int most = argc > 3 ? std::atoi(argv[3]) : 96;
+    // Only to find out what a step should be: so many tokens are read in one go.
+    const int step = argc > 4 ? std::max(1, std::atoi(argv[4])) : 128;
     // Whoever reads along gets every line when it is written, and not all of them at the end.
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     try {
@@ -140,13 +166,24 @@ int main(int argc, char ** argv) {
         with.n_ctx = 2048;
         with.n_batch = 512;
         with.n_ubatch = 512;
-        with.n_threads = threads;
-        with.n_threads_batch = threads;
+        with.n_threads = std::max(1, threads);
+        with.n_threads_batch = with.n_threads;
         with.no_perf = true;
         trial.context = llama_init_from_model(trial.model, with);
         if (trial.context == nullptr) throw std::runtime_error("there is no room for the model");
         trial.vocab = llama_model_get_vocab(trial.model);
         trial.batch = llama_batch_ext_init(trial.context);
+        trial.told_threads = threads;
+        trial.threads = with.n_threads;
+        trial.step = step;
+        if (threads <= 0) {
+            trial.strengths = airmesh::strengths_of_cores();
+            trial.choose_threads();
+            std::string strong;
+            for (const int32_t strength : trial.strengths) strong += (strong.empty() ? "" : " ") + std::to_string(strength);
+            std::printf("THREADS %d on the %d cores it may use, which are this strong: %s\n",
+                        trial.threads, trial.cores, strong.empty() ? "nobody tells" : strong.c_str());
+        }
 
         std::string text;
         double reading = 0, writing = 0;
@@ -166,7 +203,7 @@ int main(int argc, char ** argv) {
                 write_best = std::max(write_best, counts.second / writing);
             }
             std::printf("SPEED threads=%d reads %.1f tokens/s, writes %.1f tokens/s (best of 3, %d read, %d written)\n",
-                        threads, read_best, write_best, counts.first, counts.second);
+                        trial.threads, read_best, write_best, counts.first, counts.second);
         }
         llama_batch_ext_free(trial.batch);
         llama_free(trial.context);

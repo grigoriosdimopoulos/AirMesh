@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,6 +46,7 @@ import com.airmesh.R
 import com.airmesh.agents.Mind
 import com.airmesh.agents.Stage
 import com.airmesh.agents.Standing
+import com.airmesh.agents.Tempo
 import com.airmesh.ui.kit.Coin
 import com.airmesh.ui.kit.Constellation
 import com.airmesh.ui.kit.CrewStar
@@ -282,6 +284,7 @@ private fun MyAgent(state: AgentsState, gift: String, onGift: (String) -> Unit, 
             }
             QuietButton(stringResource(R.string.agent_models), onModels)
         }
+        state.mind.tempo?.let { TempoText(it) }
         HorizontalDivider(color = Palette.Hairline)
         Text(
             stringResource(R.string.agent_gift),
@@ -295,6 +298,35 @@ private fun MyAgent(state: AgentsState, gift: String, onGift: (String) -> Unit, 
             style = MaterialTheme.typography.bodySmall, color = Palette.Sand,
         )
     }
+
+/**
+ * How the last thought of the model went on this phone. For whoever wonders why an answer took as long
+ * as it did, and so that a picture of the screen tells somebody else.
+ */
+@Composable
+private fun TempoText(tempo: Tempo) {
+    @Composable
+    fun seconds(ms: Long) = (ms / 100).let { stringResource(R.string.tempo_seconds, it / 10, it % 10) }
+    val pace = tempo.pace
+    val rate = if (pace.writeMs > 0) pace.written * 10_000L / pace.writeMs else 0L
+    val lines = listOfNotNull(
+        stringResource(
+            R.string.tempo_thought, pace.read, seconds(pace.readMs), pace.written, seconds(pace.writeMs),
+            stringResource(R.string.tempo_rate, rate / 10, rate % 10),
+        ),
+        // Which build of the library computes is the same word in every language.
+        stringResource(
+            R.string.tempo_threads, pace.threads, pace.cores,
+            tempo.library.orEmpty().removePrefix("airmesh_llm").trim('_').ifEmpty { "plain" },
+        ),
+        tempo.wakeMs?.let { stringResource(R.string.tempo_woke, seconds(it)) },
+    )
+    Text(
+        lines.joinToString("\n"),
+        Modifier.padding(bottom = 12.dp).testTag("tempo"),
+        style = MaterialTheme.typography.bodySmall, color = Palette.Sand,
+    )
+}
 
 /** What became of a task, at a glance. */
 @Composable

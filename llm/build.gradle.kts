@@ -191,12 +191,14 @@ tasks.test {
     // A model that is good enough to judge its answers, for the trials in Lab.kt.
     val lab = providers.gradleProperty("airmesh.llm.lab")
     val labOnly = providers.gradleProperty("airmesh.llm.lab.only")
+    val labRaw = providers.gradleProperty("airmesh.llm.lab.raw")
     doFirst {
         systemProperty("airmesh.llm.library", library.get())
         systemProperty("airmesh.llm.model", model.get())
         systemProperty("airmesh.llm.step", step.get())
         lab.orNull?.let { systemProperty("airmesh.llm.lab", it) }
         labOnly.orNull?.let { systemProperty("airmesh.llm.lab.only", it) }
+        labRaw.orNull?.let { systemProperty("airmesh.llm.lab.raw", it) }
     }
     maxHeapSize = "1g"
     testLogging.showStandardStreams = lab.isPresent

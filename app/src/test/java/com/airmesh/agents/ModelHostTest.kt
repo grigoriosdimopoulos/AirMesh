@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.airmesh.AirMeshApp
 import com.airmesh.llm.Library
 import com.airmesh.llm.ModelException
+import com.airmesh.llm.Pace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -372,20 +373,28 @@ class ModelHostTest {
     }
 
     @Test
-    fun `the model computes on the fast cores and leaves two to everything else`() {
-        fun cores(vararg kinds: Pair<Int, Long>) = kinds.flatMap { (count, speed) -> List(count) { speed } }
-        // One very fast core, three fast ones and four small ones.
-        assertEquals(4, ModelHost.threads(8, cores(1 to 3_200_000L, 3 to 2_800_000L, 4 to 2_000_000L)))
-        // Two fast and six small ones that are not much slower.
-        assertEquals(6, ModelHost.threads(8, cores(2 to 2_200_000L, 6 to 1_800_000L)))
-        assertEquals(2, ModelHost.threads(8, cores(2 to 2_400_000L, 6 to 1_600_000L)))
-        // One core that leaves all the others far behind does not compute alone.
-        assertEquals(2, ModelHost.threads(8, cores(1 to 3_000_000L, 7 to 1_800_000L)))
-        // Four of a kind: with a thread on each of them, the screen would hold the model up.
-        assertEquals(2, ModelHost.threads(4, cores(4 to 1_800_000L)))
-        assertEquals(1, ModelHost.threads(2, cores(2 to 1_800_000L)))
-        assertEquals(1, ModelHost.threads(1, cores(1 to 1_800_000L)))
-        // A phone that does not tell, like an emulator.
-        assertEquals(listOf(1, 1, 2, 4, 4), listOf(1, 2, 4, 8, 16).map { ModelHost.threads(it, null) })
+    fun `the host tells how the last thought of the model went`() = runBlocking {
+        put("gemma.gguf")
+        put("other.gguf", "Qwen3 0.6B")
+        settings.chooseModel("gemma.gguf")
+        val host = host()
+        host.start()
+        assertNull("Nothing was thought yet", host.mind.value.tempo)
+
+        minds.pace = Pace(read = 109, readMs = 2_100, written = 33, writeMs = 3_400, threads = 4, cores = 8)
+        host.brain()!!.think(thought)
+        val first = host.mind.value.tempo!!
+        assertEquals(minds.pace, first.pace)
+        assertTrue("How long the model took to get into the memory", first.wakeMs!! >= 0)
+
+        minds.pace = Pace(read = 12, readMs = 300, written = 5, writeMs = 600, threads = 2, cores = 4)
+        host.brain()!!.think(thought)
+        assertEquals(minds.pace, host.mind.value.tempo!!.pace)
+        assertEquals("The model was read once, and that took as long as it took", first.wakeMs, host.mind.value.tempo!!.wakeMs)
+        assertEquals(Mind.State.AWAKE, host.mind.value.state)
+
+        // Another model has not thought anything yet.
+        host.choose("other.gguf")
+        assertNull(host.mind.value.tempo)
     }
 }

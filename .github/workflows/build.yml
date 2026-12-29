@@ -187,6 +187,31 @@ jobs:
           else
             echo "::notice::The processor of this machine does not multiply matrices of small numbers, so the library for those that do was not tried."
           fi
+      # Android takes cores away from an app whose screen is off or that is not the one in front. A model
+      # with more threads than there are cores for them takes fifty times as long, so it has to notice by
+      # itself how many it may use: see airmesh_threads.h.
+      - name: With fewer cores, fewer threads
+        run: |
+          set -o pipefail
+          model=smollm2-135m-q4_k_m.gguf
+          # With how many threads on how many cores, as the program says it.
+          chosen() {
+            "$@" > answer.txt || { cat answer.txt; exit 1; }
+            grep -q "ANSWER.*Paris" answer.txt
+            sed -n 's/^THREADS \([0-9]*\) on the \([0-9]*\) cores.*/\1 on \2/p' answer.txt
+          }
+          # Two cores are left to everything else, and there are never more than four threads.
+          fitting() { echo "$(( $1 - 2 < 1 ? 1 : $1 - 2 > 4 ? 4 : $1 - 2 )) on $1"; }
+          grep THREADS <(./airmesh_try $model 0 0)
+          all=$(chosen ./airmesh_try $model 0 0)
+          two=$(chosen taskset -c 0,1 ./airmesh_try $model 0 0)
+          one=$(chosen taskset -c 0 ./airmesh_try $model 0 0)
+          echo "all cores: $all; two cores: $two; one core: $one"
+          [ "$all" = "$(fitting $(nproc))" ] || { echo "::error::With all cores it should be $(fitting $(nproc))"; exit 1; }
+          [ "$two" = "1 on 2" ] || { echo "::error::With two cores it should be one thread"; exit 1; }
+          [ "$one" = "1 on 1" ] || { echo "::error::With one core it should be one thread"; exit 1; }
+          # And it is as fast as two cores can be, where a model with four threads would not come to an end.
+          timeout 120 taskset -c 0,1 ./airmesh_try_dot $model 0 96 | grep SPEED
       # The small model shows that everything works. How long a phone thinks is a question for a model of
       # the size that phones run, which is most of a gigabyte to fetch: with [speed] in the message of a commit.
       - name: And with a model of the size that phones run

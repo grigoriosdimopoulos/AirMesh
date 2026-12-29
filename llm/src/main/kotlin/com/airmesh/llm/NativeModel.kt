@@ -30,7 +30,20 @@ enum class End {
     STOPPED,
 }
 
-class Answer(val text: String, val end: End, val promptTokens: Int, val reusedTokens: Int, val newTokens: Int)
+class Answer(
+    val text: String,
+    val end: End,
+    val promptTokens: Int,
+    /** How many of the [promptTokens] the model still had in mind from the conversation before. */
+    val reusedTokens: Int,
+    val newTokens: Int,
+    /** How long reading the conversation took, and how long writing the answer. */
+    val readMs: Long = 0,
+    val writeMs: Long = 0,
+    /** With how many threads the model computed in the end, and how many cores it was allowed to use then. */
+    val threads: Int = 0,
+    val cores: Int = 0,
+)
 
 class ModelException(val reason: Reason, message: String) : Exception(message) {
     enum class Reason {
@@ -81,6 +94,7 @@ class NativeModel private constructor(private val handle: Long) : AutoCloseable 
             check(!closed) { "the model is closed" }
             Jni.stop(handle, false)
             if (!goOn()) return Answer("", End.STOPPED, 0, 0, 0)
+            val begin = System.nanoTime()
             val started = Jni.start(
                 handle,
                 IntArray(turns.size) { turns[it].by.ordinal },
@@ -90,7 +104,8 @@ class NativeModel private constructor(private val handle: Long) : AutoCloseable 
                 wish.shape?.toByteArray(Charsets.UTF_8),
                 wish.seed,
             )
-            if (started != RUNNING) return ended("", started)
+            val read = System.nanoTime()
+            if (started != RUNNING) return ended("", started, (read - begin) / 1_000_000, 0)
 
             val letters = Letters()
             val text = StringBuilder()
@@ -104,10 +119,10 @@ class NativeModel private constructor(private val handle: Long) : AutoCloseable 
                 add(letters.feed(Jni.next(handle) ?: break))
             }
             letters.end()
-            ended(text.toString(), Jni.fact(handle, OUTCOME))
+            ended(text.toString(), Jni.fact(handle, OUTCOME), (read - begin) / 1_000_000, (System.nanoTime() - read) / 1_000_000)
         }
 
-    private fun ended(text: String, outcome: Int): Answer {
+    private fun ended(text: String, outcome: Int, readMs: Long, writeMs: Long): Answer {
         val end = when (outcome) {
             FINISHED -> End.FINISHED
             CUT_OFF -> End.CUT_OFF
@@ -119,7 +134,10 @@ class NativeModel private constructor(private val handle: Long) : AutoCloseable 
             BAD_SHAPE -> throw ModelException(ModelException.Reason.BAD_SHAPE, "the grammar makes no sense")
             else -> throw ModelException(ModelException.Reason.FAILED, lastError())
         }
-        return Answer(text, end, Jni.fact(handle, PROMPT_TOKENS), Jni.fact(handle, REUSED_TOKENS), Jni.fact(handle, NEW_TOKENS))
+        return Answer(
+            text, end, Jni.fact(handle, PROMPT_TOKENS), Jni.fact(handle, REUSED_TOKENS), Jni.fact(handle, NEW_TOKENS),
+            readMs, writeMs, Jni.fact(handle, THREADS), Jni.fact(handle, CORES),
+        )
     }
 
     /** Ends the answer that is being written, from any thread. */
@@ -152,6 +170,11 @@ class NativeModel private constructor(private val handle: Long) : AutoCloseable 
         private const val REUSED_TOKENS = 2
         private const val NEW_TOKENS = 3
         private const val OUTCOME = 4
+        private const val THREADS = 6
+        private const val CORES = 7
+
+        /** Lets the model find out by itself, again and again, with how many threads it computes best. */
+        const val AS_MANY_AS_FIT = 0
 
         /** The build of llama.cpp that computes here, once there is one. */
         @Volatile
@@ -190,12 +213,26 @@ class NativeModel private constructor(private val handle: Long) : AutoCloseable 
         /**
          * Reads the model in [path] into memory, which takes seconds. [contextTokens] is how much it should be
          * able to hold at once, as far as it was made for that much.
+         *
+         * With [AS_MANY_AS_FIT] for [threads], the model computes with as many as the cores are good for
+         * that it may use at the moment, and looks again before every step: a phone takes cores away from
+         * an app whose screen is off.
          */
-        fun open(path: String, contextTokens: Int, threads: Int): NativeModel {
+        fun open(path: String, contextTokens: Int, threads: Int = AS_MANY_AS_FIT): NativeModel {
             load()
             val handle = Jni.open(path.toByteArray(Charsets.UTF_8), contextTokens, threads)
             if (handle == 0L) throw ModelException(ModelException.Reason.UNREADABLE, lastError())
             return NativeModel(handle)
+        }
+
+        /**
+         * With how many threads a model computes when it may use the cores that are [allowed] and each
+         * of them gets as much done as its number in [strengths] says, compared to the others. No
+         * strengths at all for a machine that does not tell.
+         */
+        fun threads(strengths: List<Int>, allowed: List<Boolean>): Int {
+            load()
+            return Jni.threads(strengths.toIntArray(), allowed.toBooleanArray())
         }
 
         private fun lastError(): String =
@@ -212,6 +249,7 @@ internal object Jni {
     @JvmStatic external fun describe(handle: Long): ByteArray
     @JvmStatic external fun template(handle: Long): ByteArray
     @JvmStatic external fun fact(handle: Long, which: Int): Int
+    @JvmStatic external fun threads(strengths: IntArray, allowed: BooleanArray): Int
     @JvmStatic external fun count(handle: Long, text: ByteArray): Int
     @JvmStatic external fun stop(handle: Long, stop: Boolean)
     @JvmStatic external fun start(

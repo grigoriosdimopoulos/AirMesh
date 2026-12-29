@@ -124,6 +124,11 @@ def libraries(phone):
     return set(re.findall(r"AirMeshModel.*computed by (\w+)", phone.log()))
 
 
+def paces(phone):
+    """With how many threads on how many cores the model of a phone has computed, thought by thought."""
+    return [(int(threads), int(cores)) for threads, cores in re.findall(r"with (\d+) threads on (\d+) cores", phone.log())]
+
+
 def gives_task(phone, text, before=lambda: None):
     """Writes a task into the sheet for it and sends it off. [before] changes what the sheet suggests."""
     phone.scroll_to("New task", back=True)
@@ -218,8 +223,17 @@ def _():
     for phone in (ariadne, nikos, markos):
         if libraries(phone) - {"airmesh_llm"} or not libraries(markos):
             raise NotThere(f"{phone.name} computed with {libraries(phone)}, and Markos with {libraries(markos)}")
+    # A model with more threads than there are cores for them takes fifty times as long, so it looks at
+    # what the phone leaves it before every step. Two cores stay free for everything else.
+    for phone in (ariadne, nikos, markos):
+        for threads, cores in paces(phone):
+            if not 1 <= threads <= max(1, min(4, cores - 2)):
+                raise NotThere(f"The model of {phone.name} computed with {threads} threads on {cores} cores")
+    if not paces(markos):
+        raise NotThere("The app of Markos has not noted with how many threads its model computed")
     return (
         f"It took {took:.0f} s. The models were asked for {asked}. "
+        f"Markos computed with {paces(markos)[-1][0]} threads on {paces(markos)[-1][1]} cores. "
         f"The app of Ariadne has {memory(ariadne)} MB with the model in its memory"
     )
 

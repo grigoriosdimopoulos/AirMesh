@@ -286,6 +286,11 @@
     <string name="mind_thinking">Νοεῖ…</string>
     <string name="mind_awake">Ἕτοιμος</string>
     <string name="mind_broken">Οὐκ ἀναγιγνώσκεται</string>
+    <string name="tempo_thought">Ἡ ὑστάτη νόησις: ἀνέγνω %1$d ψηφῖδας ἐν %2$s, ἔγραψε %3$d ἐν %4$s (%5$s)</string>
+    <string name="tempo_seconds">%1$d,%2$d δ.</string>
+    <string name="tempo_rate">%1$d,%2$d ἑκάστου δευτέρου</string>
+    <string name="tempo_threads">Νήματα: %1$d · πυρῆνες: %2$d · %3$s</string>
+    <string name="tempo_woke">Ὁ νοῦς ἠγέρθη ἐν %1$s</string>
     <string name="agent_fallen">Ὁ %1$s βαρύτερος ἦν τῇδε τῇ δέλτῳ καὶ ἀπετέθη. Ἑλοῦ ἐλάττονα νοῦν.</string>
     <string name="agent_gift">Τί εὖ ποιεῖ</string>
     <string name="agent_gift_hint">ὀψοποιία, ἱστορία, λογισμοί…</string>

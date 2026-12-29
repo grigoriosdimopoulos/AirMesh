@@ -63,10 +63,50 @@ class Lab {
     private fun Credit.drawn(indent: String = "    "): String =
         "$indent$name · ${model ?: "no model"} · ${ms / 1000} s\n" + helpers.joinToString("") { it.drawn("$indent  ") }
 
+    /**
+     * What a model really writes when it is asked the questions in `-Pairmesh.llm.lab.raw=<one|another>` or `=@<file>`
+     * the way somebody is who has the task alone: every mark of it, how much of it, and how long it took.
+     */
+    @Test
+    fun raw() {
+        val path = System.getProperty("airmesh.llm.lab")
+        val questions = System.getProperty("airmesh.llm.lab.raw")
+        Assume.assumeTrue("no model to try", path != null && questions != null)
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+        val engine = Models.open(File(path), contextTokens = 4_096, threads = threads)
+        try {
+            say("Model: ${File(path).name} — ${engine.description}, $threads threads")
+            say("Its template:")
+            engine.template.lines().forEach { say("    $it") }
+            // Letters that are not Latin do not survive the way here, so they come in a file, one question a line.
+            val asked = if (questions.startsWith("@")) File(questions.drop(1)).readLines(Charsets.UTF_8) else questions.split('|')
+            for (question in asked.filter { it.isNotBlank() }) {
+                val thought = com.airmesh.agents.Briefs.alone(question.trim(), "")
+                say()
+                say("═══ ${question.trim()} ═══")
+                val started = System.nanoTime()
+                val answer = engine.answer(
+                    listOf(Turn(Speaker.RULES, thought.rules), Turn(Speaker.PERSON, thought.text)),
+                    Wish(maxTokens = thought.maxTokens, temperature = thought.temperature, seed = 1),
+                )
+                val seconds = (System.nanoTime() - started) / 1e9
+                say("  as it is written, ${answer.end}: ${answer.promptTokens} tokens read, ${answer.newTokens} written in ${"%.1f".format(seconds)} s")
+                answer.text.lines().forEach { say("    │$it") }
+                val again = System.nanoTime()
+                val heard = runBlocking { ModelBrain(engine, "it").think(thought) }
+                say("  as the agent hears it, after ${"%.1f".format((System.nanoTime() - again) / 1e9)} s:")
+                heard.lines().forEach { say("    │$it") }
+            }
+        } finally {
+            engine.close()
+            File("build/raw-${File(path).name}.txt").apply { parentFile?.mkdirs() }.writeText(out.toString())
+        }
+    }
+
     @Test
     fun trials() {
         val path = System.getProperty("airmesh.llm.lab")
-        Assume.assumeTrue("no model to try", path != null)
+        Assume.assumeTrue("no model to try", path != null && System.getProperty("airmesh.llm.lab.raw") == null)
         val only = System.getProperty("airmesh.llm.lab.only")?.split(',')?.map { it.trim().toInt() }
         // A trial runs alone, so it may use what the machine has.
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)

@@ -8,6 +8,7 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.airmesh.llm.Pace
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import java.io.ByteArrayOutputStream
@@ -160,15 +161,19 @@ class TestMinds(val brain: ScriptedBrain = ScriptedBrain("Mind", thinkMs = 250))
     /** What reading the next model ends with, instead of a model. */
     @Volatile var failure: Throwable? = null
 
-    override fun open(file: File, label: String, contextTokens: Int, threads: Int): OpenMind {
+    /** What a model says about how its last thought went. */
+    @Volatile var pace: Pace? = null
+
+    override fun open(file: File, label: String, contextTokens: Int): OpenMind {
         failure?.let { throw it }
         check(file.isFile) { "$file is not there" }
-        check(threads >= 1)
         opened += file.name
         contexts += contextTokens
         synchronized(this) { inMemory++ }
         return object : OpenMind, Brain by brain {
             private var closed = false
+
+            override val pace: Pace? get() = this@TestMinds.pace
 
             override suspend fun think(thought: Thought, onText: (String) -> Unit): String {
                 check(!closed) { "the model has left the memory" }

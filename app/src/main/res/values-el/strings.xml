@@ -288,6 +288,11 @@
     <string name="mind_thinking">Σκέφτεται…</string>
     <string name="mind_awake">Έτοιμο</string>
     <string name="mind_broken">Δεν διαβάζεται</string>
+    <string name="tempo_thought">Τελευταία σκέψη: διάβασε %1$d tokens σε %2$s, έγραψε %3$d σε %4$s (%5$s)</string>
+    <string name="tempo_seconds">%1$d,%2$d δ.</string>
+    <string name="tempo_rate">%1$d,%2$d το δευτερόλεπτο</string>
+    <string name="tempo_threads">Νήματα: %1$d · πυρήνες: %2$d · %3$s</string>
+    <string name="tempo_woke">Το μοντέλο φορτώθηκε σε %1$s</string>
     <string name="agent_fallen">Το μοντέλο %1$s ήταν πολύ βαρύ για αυτό το κινητό και μπήκε στην άκρη. Διάλεξε ένα μικρότερο.</string>
     <string name="agent_gift">Σε τι είναι καλός</string>
     <string name="agent_gift_hint">μαγειρική, ιστορία, κώδικας…</string>

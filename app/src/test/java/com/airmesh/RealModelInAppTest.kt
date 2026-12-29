@@ -26,9 +26,8 @@ class RealModelInAppTest : AgentsAppTest() {
     fun `a real model thinks for the user and for the mesh of somebody else`() {
         // A phone finds the engine inside the app. Here it is the one that was built for this machine.
         NativeModel.load(checkNotNull(System.getProperty("airmesh.llm.library")))
-        // With one thread, because the machine is busy with the other tests: see ModelHost.threads.
-        val native = NativeMinds(PhoneProcessor(app))
-        host.minds = Minds { file, label, tokens, _ -> native.open(file, label, tokens, 1) }
+        // With one thread, because the machine is busy with the other tests: see airmesh_threads.h.
+        host.minds = NativeMinds(PhoneProcessor(app)).apply { threads = 1 }
         moveInAs("Odysseus")
         val zoe = Colleague("Zoe", world)
         befriend(zoe)
@@ -50,6 +49,12 @@ class RealModelInAppTest : AgentsAppTest() {
 
         // And the agent of somebody else gets a real answer out of this phone.
         press(R.string.back)
+        // Whoever wonders why that took as long as it did can read it: what was read and written, and with what.
+        val tempo = host.mind.value.tempo!!
+        assertTrue("$tempo", tempo.pace.read > 0 && tempo.pace.written > 0 && tempo.pace.writeMs > 0 && tempo.pace.cores > 0)
+        assertEquals("$tempo", 1, tempo.pace.threads)
+        assertTrue("$tempo", tempo.wakeMs!! > 0)
+        awaitText(string(R.string.tempo_threads, 1, tempo.pace.cores, "plain"), substring = true)
         runBlocking { zoe.agency.invite(session.identity.address, "Odysseus") }
         until("Zoe has asked") { runBlocking { dao.lead(zoe.node.toString()) } != null }
         scrollTo(string(R.string.serve_invited, "Zoe"))

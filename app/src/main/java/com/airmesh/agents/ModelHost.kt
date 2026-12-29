@@ -14,6 +14,7 @@ import com.airmesh.llm.Library
 import com.airmesh.llm.ModelBrain
 import com.airmesh.llm.ModelException
 import com.airmesh.llm.NativeModel
+import com.airmesh.llm.Pace
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,27 +35,45 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** A model that is in memory. */
-interface OpenMind : Brain, AutoCloseable
+interface OpenMind : Brain, AutoCloseable {
+    /** How its last thought went, if it says. */
+    val pace: Pace? get() = null
+}
 
 /** Reads models into memory. */
 fun interface Minds {
     /** Takes seconds. Throws when the file is not a model that this phone can run. */
-    fun open(file: File, label: String, contextTokens: Int, threads: Int): OpenMind
+    fun open(file: File, label: String, contextTokens: Int): OpenMind
 }
 
 /** Computes with llama.cpp, which is part of the app in a build for every kind of processor. */
 class NativeMinds @Inject constructor(private val processor: PhoneProcessor) : Minds {
-    override fun open(file: File, label: String, contextTokens: Int, threads: Int): OpenMind {
+    /**
+     * With how many threads the models compute. On a phone they find that out themselves, again and
+     * again, because Android does not leave an app the same cores all the time.
+     */
+    var threads = NativeModel.AS_MANY_AS_FIT
+
+    override fun open(file: File, label: String, contextTokens: Int): OpenMind {
         NativeModel.load(wanted = processor.library())
         val engine = NativeModel.open(file.path, contextTokens, threads)
-        return object : OpenMind, Brain by ModelBrain(engine, label) {
+        val brain = ModelBrain(engine, label)
+        return object : OpenMind, Brain by brain {
+            override val pace: Pace? get() = brain.pace
             override fun close() = engine.close()
         }
     }
 }
 
+/**
+ * How the last thought of the model went on this phone: what it read and wrote, how long that took and
+ * on how many threads, with which build of llama.cpp, and how long the model took to get into the
+ * memory if it had to.
+ */
+data class Tempo(val pace: Pace, val library: String?, val wakeMs: Long?)
+
 /** What the model of this phone is doing. */
-data class Mind(val model: ModelFile?, val state: State = State.ASLEEP) {
+data class Mind(val model: ModelFile?, val state: State = State.ASLEEP, val tempo: Tempo? = null) {
     enum class State {
         /** Not in memory. It is read when there is something to think about. */
         ASLEEP,
@@ -102,6 +121,9 @@ class ModelHost @Inject constructor(
     private val thinking = Mutex()
     private var open: Pair<String, OpenMind>? = null
     private var doze: Job? = null
+
+    /** How long the model that is in the memory took to get there. */
+    private var wokeIn: Long? = null
 
     /** Exists while the model computes. If it is there when the app starts, the app did not survive that. */
     private val canary = File(context.noBackupFilesDir, "thinking")
@@ -192,7 +214,15 @@ class ModelHost @Inject constructor(
                 val begin = SystemClock.elapsedRealtime()
                 val answer = mind.think(thought, onText)
                 // How long and how much, never what: that is nobody's business but the user's.
-                Log.i(TAG, "${thought.asked} took ${SystemClock.elapsedRealtime() - begin} ms and has ${answer.length} characters")
+                val pace = mind.pace
+                val how = pace?.let {
+                    ", read ${it.read} tokens in ${it.readMs} ms and wrote ${it.written} in ${it.writeMs} ms with ${it.threads} threads on ${it.cores} cores"
+                }.orEmpty()
+                Log.i(TAG, "${thought.asked} took ${SystemClock.elapsedRealtime() - begin} ms and has ${answer.length} characters$how")
+                if (pace != null) {
+                    val tempo = Tempo(pace, NativeModel.library?.file, wokeIn)
+                    _mind.value.let { if (it.model?.file == file.file) _mind.value = it.copy(tempo = tempo) }
+                }
                 settings.modelWorked()
                 answer
             } catch (e: BrainException) {
@@ -217,7 +247,7 @@ class ModelHost @Inject constructor(
             val begin = SystemClock.elapsedRealtime()
             val room = if (file.fit == Fit.EASY) CONTEXT_TOKENS else SMALL_CONTEXT_TOKENS
             val mind = try {
-                withContext(Dispatchers.IO) { minds.open(shelf.path(file.file), file.label, room, threads()) }
+                withContext(Dispatchers.IO) { minds.open(shelf.path(file.file), file.label, room) }
             } catch (e: ModelException) {
                 show(file, Mind.State.BROKEN)
                 throw BrainException("the model cannot be read", e)
@@ -230,7 +260,8 @@ class ModelHost @Inject constructor(
                 throw BrainException("this phone cannot run models", e)
             }
             val by = NativeModel.library?.let { ", computed by ${it.file}" }.orEmpty()
-            Log.i(TAG, "${file.label} is in the memory after ${SystemClock.elapsedRealtime() - begin} ms, with room for $room tokens and ${threads()} threads$by")
+            wokeIn = SystemClock.elapsedRealtime() - begin
+            Log.i(TAG, "${file.label} is in the memory after $wokeIn ms, with room for $room tokens$by")
             open = file.file to mind
             return mind
         }
@@ -245,31 +276,5 @@ class ModelHost @Inject constructor(
         private const val AWAKE_MS = 5 * 60_000L
         private const val MAX_THINKING_MS = 20 * 60_000L
         private const val MAX_DEATHS = 2
-
-        /** How many threads compute on this phone. */
-        fun threads(): Int {
-            val cores = Runtime.getRuntime().availableProcessors()
-            val speeds = (0 until cores).mapNotNull { core ->
-                runCatching { File("/sys/devices/system/cpu/cpu$core/cpufreq/cpuinfo_max_freq").readText().trim().toLong() }.getOrNull()
-            }
-            return threads(cores, speeds.takeIf { it.size == cores })
-        }
-
-        /**
-         * How many threads compute on a phone with so many [cores]. [speeds] are the highest frequencies
-         * of all of them, or null when the phone does not tell.
-         *
-         * The small cores of a phone slow the fast ones down when they take part, so only those count that
-         * are nearly as fast as the fastest. And two cores stay free for everything else: the threads of
-         * llama.cpp wait for each other without ever resting, so one that has to share its core with the
-         * screen or the radio holds up all the others. With four threads on four busy cores, an answer
-         * took fifty times as long as with one.
-         */
-        internal fun threads(cores: Int, speeds: List<Long>?): Int {
-            if (speeds.isNullOrEmpty()) return (cores / 2).coerceIn(1, 4)
-            val most = (cores - 2).coerceIn(1, 6)
-            val fastest = speeds.max()
-            return speeds.count { it * 10 >= fastest * 7 }.coerceIn(minOf(2, most), most)
-        }
     }
 }

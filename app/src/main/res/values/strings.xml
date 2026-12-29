@@ -289,6 +289,11 @@
     <string name="mind_thinking">Thinking…</string>
     <string name="mind_awake">Ready</string>
     <string name="mind_broken">Could not be read</string>
+    <string name="tempo_thought">Last thought: read %1$d tokens in %2$s, wrote %3$d in %4$s (%5$s)</string>
+    <string name="tempo_seconds">%1$d.%2$d s</string>
+    <string name="tempo_rate">%1$d.%2$d a second</string>
+    <string name="tempo_threads">Threads: %1$d · cores: %2$d · %3$s</string>
+    <string name="tempo_woke">The model was loaded in %1$s</string>
     <string name="agent_fallen">%1$s was too heavy for this phone and was put away. Choose a smaller model.</string>
     <string name="agent_gift">What it is good at</string>
     <string name="agent_gift_hint">cooking, history, code…</string>

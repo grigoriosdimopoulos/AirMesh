@@ -13,6 +13,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
+/**
+ * How fast a model was with one thought: how many tokens it had to read and how many it wrote, how long
+ * each took, and with how many threads it computed on how many cores that it was allowed to use.
+ */
+data class Pace(val read: Int, val readMs: Long, val written: Int, val writeMs: Long, val threads: Int = 0, val cores: Int = 0)
+
 /** Lets an agent think with a model that is in the memory of this phone. */
 class ModelBrain(
     private val engine: NativeModel,
@@ -22,6 +28,10 @@ class ModelBrain(
 ) : Brain {
     /** Such a model thinks aloud before it answers unless it is asked not to. */
     private val thinksAloud = "enable_thinking" in engine.template || "<think>" in engine.template
+
+    /** How the last thought went that was thought to its end. */
+    @Volatile var pace: Pace? = null
+        private set
 
     override suspend fun think(thought: Thought, onText: (String) -> Unit): String {
         val wish = Wish(
@@ -58,6 +68,9 @@ class ModelBrain(
             }
         }
         voice.end().let { if (it.isNotEmpty()) onText(it) }
+        pace = Pace(
+            answer.promptTokens - answer.reusedTokens, answer.readMs, answer.newTokens, answer.writeMs, answer.threads, answer.cores,
+        )
         val text = voice.text.trim()
         if (text.isEmpty()) throw BrainException(if (voice.thought) "the model thought and did not answer" else "the model said nothing")
         return if (answer.end == End.CUT_OFF && thought.lines == 0) rounded(text) else text
