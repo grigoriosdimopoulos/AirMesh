@@ -90,6 +90,15 @@ object Rehearsal {
         )
         note("pages, asked where") { pages.asked.joinToString("\n") }
 
+        // A first page as newspapers send them, as it arrives: in pieces, and with more programs than words.
+        note("a page without what it runs") {
+            val sieve = Sieve()
+            val bytes = heavy().toByteArray()
+            for (from in bytes.indices step 4_099) sieve.take(bytes.copyOfRange(from, minOf(bytes.size, from + 4_099)))
+            val said = String(sieve.kept())
+            "${bytes.size} -> ${sieve.size}\n" + runBlocking { Reader(CannedWeb("example.org" to said)).use("example.org/heavy") }
+        }
+
         val tools = Hands.all(pages, { greek }, { athens })
         note("the tools") { tools.joinToString("\n") { "${it.name}: ${it.about} ${it.shown} online=${it.online} leads=${it.leads} fetches=${it.fetches}" } }
         listOf(
@@ -143,6 +152,12 @@ object Rehearsal {
     private fun long(): String = "<html><head><title>Long</title></head><body>" +
         (1..1_500).joinToString("") { "<div class=\"row\" data-row='{\"wt\":\"> $it <br />\",\"more\":\"${"x".repeat(200)}\"}'><p>Paragraph $it of a very long page says nothing new.</p></div>" } +
         "</body></html>"
+
+    /** A first page with 800,000 letters of what browsers run before its first word. */
+    private fun heavy(): String = "<html><head><title>Η Εφημερίδα</title><STYLE>" + "p > b { margin: 0 } ".repeat(15_000) + "</style ><script async>" +
+        "var a = '<p>όχι αυτό</p>'; ".repeat(18_000) + "</SCRIPT><!-- " + "σχόλιο <script> ".repeat(4_000) + "--></head><body><h1>Χιόνια στα ορεινά</h1>" +
+        "<script type=\"application/json\">{\"a\":\"<p>ούτε αυτό</p>\"}</script><p>Χιονίζει από το πρωί στα ορεινά της Θεσσαλίας, και οι δρόμοι προς τα χωριά " +
+        "είναι ανοιχτοί μόνο για όσους έχουν αλυσίδες.</p><style>p { color: red }</style><p>Ο καιρός καλυτερεύει από την Πέμπτη.</p></body></html>"
 
     /** Something that is no page, however it calls itself: signs that open marks and never close them. */
     private fun odd(): String = "<html><body><p>Before.</p> I <heart you, and 2 <3 too: " + "it's a=b, don't \"ask\" ".repeat(8_000) + "</body></html>"

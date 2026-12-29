@@ -33,7 +33,8 @@ interface Web {
     fun open(): Boolean
 
     /**
-     * What is at [address], as text of [most] bytes at most.
+     * What is at [address], as text of [most] bytes at most. Of a page, that is what it says: the
+     * programs, looks and comments that it comes with are no part of it.
      *
      * @throws ToolException
      */
@@ -181,18 +182,22 @@ class HttpWeb(
         val said = connection.contentType.orEmpty()
         val kind = said.substringBefore(';').trim().lowercase()
         if (!readable(kind)) throw ToolException(Deed.Outcome.REFUSED, "What is at ${url.host} is not text ($kind).")
+        // Of a page, only what it says is kept. Many begin with more programs than a phone would read at all.
+        val sieve = if (kind == "text/html" || kind == "application/xhtml+xml") Sieve() else null
         val bytes = ByteArrayOutputStream()
+        var came = 0
         connection.inputStream.let { if (connection.contentEncoding.equals("gzip", ignoreCase = true)) GZIPInputStream(it) else it }.use { stream ->
             val buffer = ByteArray(16_384)
-            while (bytes.size() < most) {
+            while ((sieve?.size ?: bytes.size()) < most && came < LOOKED_THROUGH) {
                 // A server that sends a letter every few seconds would keep the phone busy for hours.
                 if (System.nanoTime() > deadline) throw ToolException(Deed.Outcome.FAILED, "${url.host} took too long to answer.")
-                val count = stream.read(buffer, 0, minOf(buffer.size, most - bytes.size()))
+                val count = stream.read(buffer, 0, if (sieve == null) minOf(buffer.size, most - bytes.size()) else buffer.size)
                 if (count < 0) break
-                bytes.write(buffer, 0, count)
+                came += count
+                if (sieve == null) bytes.write(buffer, 0, count) else sieve.take(buffer, count)
             }
         }
-        val raw = bytes.toByteArray()
+        val raw = sieve?.kept()?.let { if (it.size > most) it.copyOf(most) else it } ?: bytes.toByteArray()
         return Page(url.toString(), kind, String(raw, charset(said, raw)))
     }
 
@@ -201,6 +206,9 @@ class HttpWeb(
         private const val CONNECT_MS = 8_000
         private const val READ_MS = 8_000
         private const val TOTAL_MS = 20_000L
+
+        /** So much of a page is looked through for what it says. Sent, it is a fraction of that: pages travel packed. */
+        private const val LOOKED_THROUGH = 4_000_000
 
         private fun readable(kind: String) = kind.isEmpty() || kind.startsWith("text/") || kind.endsWith("json") || kind.endsWith("xml")
 
@@ -248,5 +256,137 @@ class HttpWeb(
                 else -> true
             }
         }
+    }
+}
+
+/**
+ * Lets through what a page says and holds back what only a browser has a use for: its programs, its
+ * looks and its comments. Newspapers send half a million letters of those before their first word,
+ * and whoever stops reading after so many, as a phone has to, would never get to it.
+ *
+ * A page goes through as it arrives, before anybody knows which letters it is written in: the marks
+ * that are looked for are the same bytes in every way of writing that pages are written in.
+ */
+internal class Sieve {
+    private val through = ByteArrayOutputStream()
+    private var state = SAYING
+
+    /** What may turn out to be the beginning of something that is held back. */
+    private val maybe = ByteArray(LONGEST)
+    private var held = 0
+
+    /** How much of the mark that ends what is held back has come. */
+    private var ending = 0
+
+    /** How much has been let through. */
+    val size: Int get() = through.size() + held
+
+    fun take(bytes: ByteArray, count: Int = bytes.size) {
+        for (at in 0 until count) take(bytes[at])
+    }
+
+    /** What was let through. A program that never ended is one to the end of the page, as it is for browsers. */
+    fun kept(): ByteArray {
+        if (state == SAYING) through.write(maybe, 0, held)
+        held = 0
+        return through.toByteArray()
+    }
+
+    private fun take(byte: Byte) {
+        when (state) {
+            SAYING -> say(byte)
+            COMMENT -> when {
+                byte == DASH -> ending++
+                byte == CLOSE && ending >= 2 -> back()
+                else -> ending = 0
+            }
+            LEAVING -> if (byte == CLOSE) back()
+            else -> {
+                val end = if (state == PROGRAM) PROGRAM_ENDS else LOOK_ENDS
+                when {
+                    ending == end.size && byte == CLOSE -> back()
+                    ending == end.size && apart(byte) -> state = LEAVING
+                    ending < end.size && lower(byte) == end[ending] -> ending++
+                    else -> ending = if (byte == OPEN) 1 else 0
+                }
+            }
+        }
+    }
+
+    private fun say(byte: Byte) {
+        if (held == 0) {
+            if (byte == OPEN) maybe[held++] = byte else through.write(byte.toInt())
+            return
+        }
+        maybe[held++] = byte
+        when {
+            begins(COMMENT_BEGINS) -> if (held == COMMENT_BEGINS.size) {
+                // Two dashes are behind it already: a comment may end right where it began.
+                hold(COMMENT, 2)
+            }
+            begins(PROGRAM_BEGINS) || begins(LOOK_BEGINS) -> Unit
+            // A name goes on until something else comes: <scripts> is nothing that browsers know.
+            held == PROGRAM_BEGINS.size + 1 && apart(byte) && begins(PROGRAM_BEGINS, held - 1) -> hold(PROGRAM, 0)
+            held == LOOK_BEGINS.size + 1 && apart(byte) && begins(LOOK_BEGINS, held - 1) -> hold(LOOK, 0)
+            else -> {
+                // It was nothing. Only its last letter can be the beginning of something else.
+                through.write(maybe, 0, held - 1)
+                held = 0
+                say(byte)
+            }
+        }
+    }
+
+    private fun begins(mark: ByteArray, count: Int = held): Boolean {
+        if (count > mark.size) return false
+        for (at in 0 until count) if (lower(maybe[at]) != mark[at]) return false
+        return true
+    }
+
+    private fun hold(what: Int, behind: Int) {
+        held = 0
+        state = what
+        ending = behind
+    }
+
+    private fun back() {
+        state = SAYING
+        ending = 0
+        // Words on both sides of what was taken out stay two words.
+        through.write(' '.code)
+    }
+
+    private fun lower(byte: Byte): Byte = if (byte in UPPER_A..UPPER_Z) (byte + 32).toByte() else byte
+
+    /** What a name of a mark ends with. */
+    private fun apart(byte: Byte) = byte == CLOSE || byte == SLASH || byte == SPACE || byte in TAB..RETURN
+
+    private companion object {
+        const val SAYING = 0
+        const val COMMENT = 1
+        const val PROGRAM = 2
+        const val LOOK = 3
+
+        /** Behind the name of the mark that ends a program or a look, before the mark itself is over. */
+        const val LEAVING = 4
+
+        const val OPEN = '<'.code.toByte()
+        const val CLOSE = '>'.code.toByte()
+        const val DASH = '-'.code.toByte()
+        const val SLASH = '/'.code.toByte()
+        const val SPACE = ' '.code.toByte()
+        const val TAB = '\t'.code.toByte()
+        const val RETURN = '\r'.code.toByte()
+        const val UPPER_A = 'A'.code.toByte()
+        const val UPPER_Z = 'Z'.code.toByte()
+
+        val COMMENT_BEGINS = "<!--".toByteArray(Charsets.US_ASCII)
+        val PROGRAM_BEGINS = "<script".toByteArray(Charsets.US_ASCII)
+        val LOOK_BEGINS = "<style".toByteArray(Charsets.US_ASCII)
+        val PROGRAM_ENDS = "</script".toByteArray(Charsets.US_ASCII)
+        val LOOK_ENDS = "</style".toByteArray(Charsets.US_ASCII)
+
+        /** The longest beginning, and what shows that it is one. */
+        val LONGEST = PROGRAM_BEGINS.size + 1
     }
 }

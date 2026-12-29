@@ -176,6 +176,7 @@ internal object Html {
     private val body = Regex("$FLAGS<body\\b$REST(.*)")
     private val paragraph = Regex("$FLAGS<p\\b$REST(.*?)</p\\s*>")
     private val heading = Regex("$FLAGS<h[1-3]\\b$REST(.*?)</h[1-3]\\s*>")
+    private val table = Regex("$FLAGS<table\\b$REST.*?</table\\s*>")
     private val item = Regex("(?i)<li\\b$REST")
     private val breaks = Regex("(?i)<br\\b$REST|</(p|div|li|h[1-6]|tr|section|article|title|blockquote|pre|ul|ol|table|dd|dt|header)\\s*>")
     private val tag = Regex("<[a-zA-Z/!?]$REST")
@@ -223,12 +224,18 @@ internal object Html {
         val start = sentences(html)
         if (start <= 0) return lines(html)
         val before = html.substring(0, start)
-        val after = lines(html.substring(start))
+        // What a page has in tables waits until it has said what it tells: whoever reads only its beginning
+        // is to get sentences and not rows of numbers. A table with sentences in it is how old pages are laid out.
+        val tables = ArrayList<String>()
+        val telling = table.replace(html.substring(start)) { found ->
+            if (paragraph.findAll(found.value).any { plain(it.groupValues[1]).length >= SENTENCE }) found.value else " ".also { tables += found.value }
+        }
+        val after = listOf(lines(telling), lines(tables.joinToString("\n"))).filter { it.isNotEmpty() }.joinToString("\n")
         // Where nearly everything stands above the sentences, as on the first page of a newspaper, that is the page.
         if (after.length * 4 < lines(before).length) return lines(html)
         val name = heading.findAll(before).lastOrNull() ?: return after
-        // Who wrote it and when is worth a line. A list of everything else there is to read is not.
-        val between = lines(before.substring(name.range.last + 1)).takeIf { it.length <= BYLINE }.orEmpty()
+        // Who wrote it and when is worth a line. Lists of what else there is to read are not, and neither is a long text of any kind.
+        val between = lines(before.substring(name.range.last + 1)).lines().filterNot { it.startsWith(ITEM) }.joinToString("\n").takeIf { it.length <= BYLINE }.orEmpty()
         return listOf(plain(name.groupValues[1]), between, after).filter { it.isNotEmpty() }.joinToString("\n")
     }
 
@@ -242,7 +249,7 @@ internal object Html {
     }
 
     private fun lines(html: String): String {
-        val marked = breaks.replace(item.replace(html.replace('\n', ' ').replace('\r', ' '), "\n- "), "\n")
+        val marked = breaks.replace(item.replace(html.replace('\n', ' ').replace('\r', ' '), "\n$ITEM"), "\n")
         val text = decoded(tag.replace(inline.replace(marked, ""), " "))
         val out = ArrayList<String>()
         text.lineSequence().map { blank.replace(it, " ").trim() }.forEach { line ->
@@ -264,6 +271,9 @@ internal object Html {
 
     private fun letter(code: Int?): String? =
         code?.takeIf { Character.isValidCodePoint(it) && it != 0 && it !in 0xD800..0xDFFF }?.let { String(Character.toChars(it)) }
+
+    /** What a line of a list begins with. */
+    private const val ITEM = "- "
 
     /** So much text makes a piece of a page the piece that the page is about. */
     private const val ENOUGH = 400

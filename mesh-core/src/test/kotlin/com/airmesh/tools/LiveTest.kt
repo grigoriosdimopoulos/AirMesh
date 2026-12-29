@@ -104,17 +104,22 @@ class LiveTest {
      */
     @Test
     fun `the first pages of newspapers, and a page of a handbook`() {
+        val poor = ArrayList<String>()
         var read = 0
-        // And a page of a handbook, which is one long text under a few menus.
-        listOf("https://www.bbc.com/news", "https://www.kathimerini.gr/", "https://www.ertnews.gr/", "https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview").forEach { address ->
+        listOf(
+            "https://www.bbc.com/news", "https://www.kathimerini.gr/", "https://www.ertnews.gr/", "https://www.in.gr/", "https://www.naftemporiki.gr/",
+            // And a page of a handbook, which is one long text under a few menus.
+            "https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview",
+        ).forEach { address ->
             val text = try {
                 found("page", address)
             } catch (e: AssertionError) {
                 return@forEach println("    ! ${e.message}")
             }
             read++
-            assertTrue(text.length > 200 && "<" !in text.take(400) && "{\"" !in text, text.take(400))
+            if (text.length < 200 || "<" in text.take(400) || "{\"" in text) poor += "$address: ${text.take(300)}"
         }
         assertTrue(read > 0, "none of them could be read")
+        assertTrue(poor.isEmpty(), poor.joinToString("\n"))
     }
 }

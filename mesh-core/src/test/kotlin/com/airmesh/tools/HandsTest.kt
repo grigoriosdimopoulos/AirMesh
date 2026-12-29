@@ -322,6 +322,7 @@ class HandsTest {
     fun `a page is read from where it gets to the point`() {
         val web = CannedWeb("wikipedia.org" to Answers.article, "example.org/report" to Answers.report, "example.org" to Answers.front)
         // Not the languages it is written in, not the table of numbers before its first sentence, and nothing of what its marks keep.
+        // The table between its sentences comes after them.
         assertEquals(
             """
             Olive oil - Wikipedia
@@ -330,6 +331,9 @@ class HandsTest {
             It is commonly used in cooking for frying foods, as a condiment, or as a salad dressing. It can also be found in some cosmetics, medicines, soaps, and fuels for traditional oil lamps.
             History
             Olive oil has long been a common ingredient in Mediterranean cuisine.
+            Largest producers Tonnes
+            Spain 766,400
+            Italy 288,900
             """.trimIndent(),
             use(Reader(web), "https://en.wikipedia.org/wiki/Olive_oil"),
         )

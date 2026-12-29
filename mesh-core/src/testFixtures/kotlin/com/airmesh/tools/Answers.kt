@@ -92,8 +92,11 @@ object Answers {
     <div role="note" class="hatnote navigation-not-searchable">For the character in the comics, see <a href="/wiki/Olive_Oyl">Olive Oyl</a>.</div>
     <table class="infobox"><tbody><tr><th colspan="2" class="infobox-above">Olive oil</th></tr>
     <tr><th>Fat composition</th><td><span typeof="mw:Transclusion" data-mw='{"parts":[{"template":{"target":{"wt":"Infobox oil"},"params":{"sat":{"wt":"[[Palmitic acid]]: 13.0%<br />[[Stearic acid]]: 1.5%"},"unsat":{"wt":"> 85%"}}}}]}'>Saturated fats 14%</span></td></tr>
+    <tr><th>Food energy per 100 g</th><td>3,700 kJ (880 kcal)</td></tr><tr><th>Melting point</th><td>−6.0 °C (21.2 °F)</td></tr><tr><th>Boiling point</th><td>299 °C (570 °F)</td></tr>
+    <tr><th>Specific gravity at 20 °C</th><td>0.911</td></tr><tr><th>Viscosity at 20 °C</th><td>84 cP</td></tr><tr><th>Refractive index</th><td>1.4677–1.4705 (virgin and refined)</td></tr>
     <tr><th>Smoke point</th><td>190–215 °C</td></tr></tbody></table>
     <p id="mwCg"><b>Olive oil</b> is a vegetable oil obtained by pressing whole olives, the fruit of <i>Olea europaea</i>, a traditional tree crop of the Mediterranean Basin, and extracting the oil.<sup class="reference"><a href="#cite_note-1">[1]</a></sup></p>
+    <table class="wikitable"><tbody><tr><th>Largest producers</th><th>Tonnes</th></tr><tr><td>Spain</td><td>766,400</td></tr><tr><td>Italy</td><td>288,900</td></tr></tbody></table>
     <p>It is commonly used in cooking for frying foods, as a condiment, or as a salad dressing. It can also be found in some cosmetics, medicines, soaps, and fuels for traditional oil lamps.</p>
     <h2 id="History">History</h2><p>Olive oil has long been a common ingredient in Mediterranean cuisine.</p></div></main>
     <div id="footer-info">Text is available under a free licence.</div></body></html>"""

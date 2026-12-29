@@ -60,6 +60,12 @@ class HttpWebTest {
                 path == "/meta" -> exchange.send(200, "<html><head><meta charset=\"ISO-8859-7\"></head>Καλησπέρα".toByteArray(Charset.forName("ISO-8859-7")), "text/html")
                 path == "/untyped" -> exchange.send(200, "plain".toByteArray(), type = null)
                 path == "/big" -> exchange.send(200, ByteArray(700_000) { 'a'.code.toByte() }, "text/plain")
+                path == "/heavy" -> exchange.send(200, HEAVY.toByteArray())
+                path == "/heavy-greek" -> exchange.send(200, HEAVY.toByteArray(Charset.forName("windows-1253")), "text/html; charset=windows-1253")
+                path == "/wide" -> exchange.send(200, HEAVY.toByteArray(Charsets.UTF_16LE), "text/html; charset=UTF-16LE")
+                path == "/long" -> exchange.send(200, ("<p>" + "λόγια ".repeat(150_000) + "</p>").toByteArray())
+                path == "/endless" -> exchange.send(200, ("<html><script>" + "x = 1;".repeat(900_000) + "</script><p>late</p></html>").toByteArray())
+                path == "/data" -> exchange.send(200, "{\"a\":\"<script>x</script><!-- y -->\"}".toByteArray(), "application/json")
                 path == "/picture" -> exchange.send(200, byteArrayOf(1, 2, 3), "image/png")
                 path == "/json" -> exchange.send(200, "{\"a\":1}".toByteArray(), "application/json")
                 path == "/feed" -> exchange.send(200, "<rss/>".toByteArray(), "application/rss+xml; charset=utf-8")
@@ -116,6 +122,74 @@ class HttpWebTest {
         assertEquals(10_000, read("/big", most = 10_000).text.length)
         assertEquals(Web.MOST, read("/big").text.length)
         assertEquals(Web.MOST, read("/big", most = Int.MAX_VALUE).text.length, "Never more than the most, whoever asks")
+    }
+
+    @Test
+    fun `of a page, what it says is read and not what it runs`() {
+        // A first page as newspapers send them: 800,000 letters before the first word.
+        assertTrue(HEAVY.indexOf("<body>") > Web.MOST)
+        val said = "<html><head><title>Η Εφημερίδα</title>   </head><body><p>Το πρώτο νέο.</p> <p>Το δεύτερο.</p></body></html>"
+        assertEquals(said, read("/heavy").text)
+        assertEquals(said, read("/heavy-greek").text, "Whatever letters it is written in")
+        // Written with two bytes for every letter, nothing is found in it and nothing is lost of it.
+        assertEquals(HEAVY.take(Web.MOST / 2), read("/wide").text)
+
+        // The most is the most of what is kept, and not of what came.
+        assertEquals(said, read("/heavy", most = 1_000).text)
+        assertEquals("<html><head><title>Η Εφημερίδα", read("/heavy", most = 40).text)
+        assertTrue(read("/long").text.toByteArray().size in Web.MOST - 3..Web.MOST + 3)
+
+        // Nobody looks for words without end.
+        assertEquals("<html>", read("/endless").text)
+        // What is no page is what it is.
+        assertEquals("{\"a\":\"<script>x</script><!-- y -->\"}", read("/data").text)
+    }
+
+    @Test
+    fun `programs, looks and comments are held back as browsers know them`() {
+        fun sieved(page: String, piece: Int = page.length.coerceAtLeast(1)): String {
+            val sieve = Sieve()
+            page.toByteArray().toList().chunked(piece).forEach { sieve.take(it.toByteArray()) }
+            return String(sieve.kept())
+        }
+        val cases = listOf(
+            "plain words" to "plain words",
+            "a <b>bold</b> word" to "a <b>bold</b> word",
+            "one<script>var a = '<p>no</p>';</script>two" to "one two",
+            "one<SCRIPT type=\"text/javascript\" src=x.js></ScRiPt >two" to "one two",
+            "one<style media=all>p > b { color: red }</style\n>two" to "one two",
+            "one<!-- <script> -->two<!-- </script> -->three" to "one two three",
+            // A comment ends where browsers end it, also right where it began.
+            "one<!-->two<!--->three<!---->four<!-- a -- b --->five" to "one two three four five",
+            "one<!- two" to "one<!- two",
+            // Only the names that browsers know.
+            "<scripts>one</scripts><style-guide>two</style-guide><stylish>" to "<scripts>one</scripts><style-guide>two</style-guide><stylish>",
+            // A program is over at the first mark that says so, whatever stands around it.
+            "<script>a = \"</script>\"; b</script>c" to " \"; b</script>c",
+            "<script>a = '</scripts>' + '</scrip' + '<</script>'</script>b" to " '</script>b",
+            "<script>if (a </script) b" to "",
+            "<script/>one</script>two" to " two",
+            // One that never ends is one to the end of the page.
+            "one<script>two" to "one",
+            "one<style>two</styl" to "one",
+            "one<!-- two --" to "one",
+            // What only begins like one is kept as it is.
+            "one<" to "one<", "one<s" to "one<s", "one<scrip" to "one<scrip", "one<script" to "one<script", "one<<<script>x</script>two" to "one<< two",
+            "a < b and b <s c <st d <!x" to "a < b and b <s c <st d <!x",
+            "" to "",
+        )
+        for ((page, said) in cases) {
+            assertEquals(said, sieved(page), page)
+            // However it is cut into pieces on its way.
+            for (piece in 1..9) assertEquals(said, sieved(page, piece), "$page in pieces of $piece")
+        }
+        // And it counts what it keeps.
+        val sieve = Sieve()
+        sieve.take("one<script>".toByteArray())
+        assertEquals(3, sieve.size)
+        sieve.take("x</script>two<sc".toByteArray())
+        assertEquals(10, sieve.size)
+        assertEquals("one two<sc", String(sieve.kept()))
     }
 
     @Test
@@ -200,5 +274,12 @@ class HttpWebTest {
         withTimeout(3_000) { reading.join() }
         assertTrue(reading.isCancelled)
         assertTrue((System.nanoTime() - started) / 1_000_000 < 3_000, "The line was cut, and nobody waited for the server")
+    }
+
+    private companion object {
+        /** A first page as newspapers send them. */
+        val HEAVY = "<html><head><title>Η Εφημερίδα</title><style>" + "p { margin: 0 } ".repeat(18_000) + "</style><script>" +
+            "var a = '<b>όχι</b>'; ".repeat(22_000) + "</script><!-- " + "σχόλιο ".repeat(9_000) + "--></head><body><p>Το πρώτο νέο.</p>" +
+            "<script type=\"application/json\">{\"a\":\"<p>\"}</script><p>Το δεύτερο.</p></body></html>"
     }
 }
