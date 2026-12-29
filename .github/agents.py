@@ -25,6 +25,8 @@ TASK = "Plan a day in Athens"
 # What the app puts in front of a parcel for agents, for a phone whose app is too old to know them.
 NOTICE = "for the agent of the app"
 OVER = re.compile("Done|Came to nothing|Cancelled")
+# How far down the page of a task goes: it has no tabs below it, only the keys of Android.
+PAGE = 0.95
 
 ariadne = Phone("emulator-5554", "Ariadne")
 nikos = Phone("emulator-5556", "Nikos")
@@ -80,6 +82,8 @@ def brings_model(phone):
 def befriends(phone, other):
     """A chat is what it takes to ask somebody for their agent."""
     phone.tap("Chats")
+    # A message that has just come in is shown on top of the screen for a moment, where the button is.
+    time.sleep(6)
     phone.write_to(other.key)
     phone.write(f"Hello {other.name}")
     phone.await_("Delivered", "Read")
@@ -122,7 +126,12 @@ def gives_task(phone, text, before=lambda: None):
     phone.await_("Who works on it")
     time.sleep(2)
     phone.fill("What should the mesh do?", text)
+    if not phone.keyboard():
+        raise NotThere(f"{phone.name} has no keyboard to write with")
     phone.hide_keyboard()
+    # Going back is for the keyboard alone. The sheet stays, and so does what was written.
+    if not phone.find(text) or not phone.find("Who works on it"):
+        raise NotThere(f"Going back with the keyboard up took the task away that was being written: {phone.labels()}")
     before()
     phone.tap("Start")
     phone.await_("Task")
@@ -164,7 +173,7 @@ def _():
 def _():
     def with_patience():
         # Emulators without a graphics card think slowly.
-        ariadne.await_("Helpers may share")
+        ariadne.await_(saying("Helpers may share"))
         ariadne.tap("1 hour")
         time.sleep(1)
         ariadne.picture("task-new")
@@ -187,7 +196,7 @@ def _():
         raise NotThere(f"The task came to nothing: {ariadne.labels()}")
     ariadne.await_("Answer")
     # The answer of three models is long, and those who wrote it come after it.
-    ariadne.scroll_to("Markos", swipes=60)
+    ariadne.scroll_to("Markos", swipes=60, low=PAGE)
     time.sleep(1)
     ariadne.picture("credits")
     labels = ariadne.labels()
@@ -216,8 +225,8 @@ def _():
     nikos.await_("For Ariadne")
     time.sleep(1)
     nikos.picture("in-between")
-    nikos.scroll_to("Who does what", swipes=60)
-    nikos.scroll_to("Markos", swipes=60)
+    nikos.scroll_to("Who does what", swipes=60, low=PAGE)
+    nikos.scroll_to("Markos", swipes=60, low=PAGE)
     nikos.picture("in-between-parts")
     nikos.leave_chat()
 

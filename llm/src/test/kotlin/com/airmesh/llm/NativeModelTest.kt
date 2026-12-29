@@ -184,4 +184,17 @@ class NativeModelTest {
             all.close()
         }
     }
+
+    /** A phone computes with several threads. Here only this test does, and briefly: see [Models.THREADS]. */
+    @Test
+    fun `several threads come to the same answer as one`() {
+        val question = listOf(Turn(Speaker.PERSON, "What is the capital of France?"))
+        val few = Wish(maxTokens = 12, temperature = 0f)
+        val several = Models.open(contextTokens = 512, threads = 3)
+        try {
+            assertEquals(model.answer(question, few).text, several.answer(question, few).text)
+        } finally {
+            several.close()
+        }
+    }
 }

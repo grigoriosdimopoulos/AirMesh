@@ -1,6 +1,10 @@
 package com.airmesh.ui.screens
 
 import android.os.Build
+import android.view.View
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -34,8 +38,10 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +118,7 @@ fun GoldSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(close: (t
         },
     ) {
         DarkBars()
+        KeyboardGoesFirst()
         SpeakingOn {
             Column(
                 Modifier
@@ -191,6 +198,40 @@ private fun KeptUp(sheet: SheetState, leaving: () -> Boolean) {
 
 private const val KEYBOARD_LEAVES_MS = 500L
 private const val LOST_AFTER_MS = 250L
+
+/**
+ * "Back" puts the keyboard away and leaves the sheet where it is, with what was typed into it.
+ *
+ * Since Android 13 a window is asked who takes care of "back", and whoever answered with the most
+ * weight, and among those last, is the one. Material 1.3 answers for the sheet with more weight than
+ * the keyboard has, so the sheet used to go while the keyboard was still up. This answers with the
+ * same weight for as long as a keyboard is there, which is later than Material and so comes first.
+ */
+@Composable
+private fun KeyboardGoesFirst() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val keyboard = WindowInsets.ime
+    val hands = LocalSoftwareKeyboardController.current
+    val up by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
+    DisposableEffect(view, up) {
+        val forget = if (up) BackFirst.ask(view) { hands?.hide() } else null
+        onDispose { forget?.invoke() }
+    }
+}
+
+/** Apart from the rest, so that an older Android never gets to see what it does not know. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private object BackFirst {
+    /** Has [onBack] called in place of whatever else the window of [view] would do. Returns how to take that back. */
+    fun ask(view: View, onBack: () -> Unit): (() -> Unit)? {
+        val window = view.findOnBackInvokedDispatcher() ?: return null
+        val callback = OnBackInvokedCallback(onBack)
+        window.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
+        return { window.unregisterOnBackInvokedCallback(callback) }
+    }
+}
 
 /**
  * The sheet is a window of its own. On a phone with a bright theme Android would put a white bar

@@ -68,9 +68,11 @@ class Lab {
         val path = System.getProperty("airmesh.llm.lab")
         Assume.assumeTrue("no model to try", path != null)
         val only = System.getProperty("airmesh.llm.lab.only")?.split(',')?.map { it.trim().toInt() }
-        val engine = Models.open(File(path), contextTokens = 4_096)
+        // A trial runs alone, so it may use what the machine has.
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+        val engine = Models.open(File(path), contextTokens = 4_096, threads = threads)
         val name = File(path).name
-        say("Model: $name — ${engine.description}, ${engine.contextTokens} tokens, ${Models.threads} threads")
+        say("Model: $name — ${engine.description}, ${engine.contextTokens} tokens, $threads threads")
         say("Template mentions thinking: ${"think" in engine.template}")
 
         val street = Executors.newSingleThreadExecutor()

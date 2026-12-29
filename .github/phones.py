@@ -232,13 +232,17 @@ class Phone:
         # Whatever is behind the cursor all the same goes as well.
         self.sh("input keyevent" + " KEYCODE_DEL" * count + " KEYCODE_FORWARD_DEL" * count)
 
-    def scroll_to(self, wanted, back=False, swipes=10):
-        """Down to something on a page that is higher than the screen, or [back] up to it."""
+    def scroll_to(self, wanted, back=False, swipes=10, low=0.84):
+        """
+        Down to something on a page that is higher than the screen, or [back] up to it. It has to end
+        above [low], a share of the height: the tabs cover what lies further down. A page without tabs
+        can show its end lower than that, and cannot be moved any further then.
+        """
         width, height = (int(side) for side in re.findall(r"(\d+)x(\d+)", self.sh("wm size"))[-1])
         for _ in range(swipes):
             place = self.find(wanted)
-            # The tabs cover what lies at the lower end. On the way back, the upper end is where things come in.
-            if place and place[3] < height * 0.84 and (not back or place[1] > height * 0.12):
+            # On the way back, the upper end is where things come in.
+            if place and place[3] < height * low and (not back or place[1] > height * 0.12):
                 return
             if back:
                 self.sh(f"input swipe {width // 2} {height * 2 // 5} {width // 2} {height * 3 // 4} 400")
@@ -247,11 +251,18 @@ class Phone:
             time.sleep(2)
         raise NotThere(f"{self.name} does not get {'up' if back else 'down'} to {wanted}, only to {self.labels()}")
 
+    def keyboard(self):
+        """Whether a keyboard is on the screen."""
+        return "mInputShown=true" in self.sh("dumpsys input_method")
+
     def hide_keyboard(self):
-        """Makes room for what the keyboard covers. Without a keyboard the same key would close the page."""
-        if "mInputShown=true" in self.sh("dumpsys input_method"):
+        """
+        Makes room for what the keyboard covers, the way people do it: by going back. Without a
+        keyboard the same key would close the page.
+        """
+        if self.keyboard():
             self.back()
-            time.sleep(1)
+            self.wait(lambda: not self.keyboard(), 15, "still has its keyboard after going back")
 
     # Accounts --------------------------------------------------------------------------------
 

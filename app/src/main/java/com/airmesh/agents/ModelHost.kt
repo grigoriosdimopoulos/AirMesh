@@ -222,18 +222,30 @@ class ModelHost @Inject constructor(
         private const val MAX_THINKING_MS = 20 * 60_000L
         private const val MAX_DEATHS = 2
 
-        /**
-         * How many threads compute. The small cores of a phone slow the fast ones down when they take part,
-         * so only those count that are nearly as fast as the fastest.
-         */
+        /** How many threads compute on this phone. */
         fun threads(): Int {
             val cores = Runtime.getRuntime().availableProcessors()
             val speeds = (0 until cores).mapNotNull { core ->
                 runCatching { File("/sys/devices/system/cpu/cpu$core/cpufreq/cpuinfo_max_freq").readText().trim().toLong() }.getOrNull()
             }
-            if (speeds.size != cores || cores == 0) return (cores / 2).coerceIn(1, 4)
+            return threads(cores, speeds.takeIf { it.size == cores })
+        }
+
+        /**
+         * How many threads compute on a phone with so many [cores]. [speeds] are the highest frequencies
+         * of all of them, or null when the phone does not tell.
+         *
+         * The small cores of a phone slow the fast ones down when they take part, so only those count that
+         * are nearly as fast as the fastest. And two cores stay free for everything else: the threads of
+         * llama.cpp wait for each other without ever resting, so one that has to share its core with the
+         * screen or the radio holds up all the others. With four threads on four busy cores, an answer
+         * took fifty times as long as with one.
+         */
+        internal fun threads(cores: Int, speeds: List<Long>?): Int {
+            if (speeds.isNullOrEmpty()) return (cores / 2).coerceIn(1, 4)
+            val most = (cores - 2).coerceIn(1, 6)
             val fastest = speeds.max()
-            return speeds.count { it * 10 >= fastest * 7 }.coerceIn(minOf(2, cores), 6)
+            return speeds.count { it * 10 >= fastest * 7 }.coerceIn(minOf(2, most), most)
         }
     }
 }

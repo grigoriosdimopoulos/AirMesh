@@ -1,7 +1,9 @@
 package com.airmesh
 
 import android.app.Dialog
+import android.content.pm.ApplicationInfo
 import android.os.Looper
+import android.window.OnBackInvokedCallback
 import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
@@ -181,6 +183,50 @@ class KeyboardTest : AppTest() {
             assertEquals("The keyboard came in frame $coming", home - KEYBOARD_BELOW, placeOf(R.string.chat_delete))
             closeSheet()
         }
+    }
+
+    /**
+     * Since Android 13 a window is asked who takes care of "back". The sheets of Material answer with
+     * more weight than a keyboard does, and a sheet that goes takes along what was typed into it.
+     */
+    @Test
+    fun backPutsTheKeyboardAwayAndLeavesTheSheet() {
+        answerForBack()
+        moveInAs("Nikos")
+        askForKey()
+        until("the app asks for a public key") { showsMark(R.string.key_field) }
+        pass(900)
+        compose.onNodeWithContentDescription(string(R.string.key_field)).performTextInput("1234")
+        openKeyboard()
+
+        goBack()
+        pass(900)
+        assertNotNull("The sheet went away with the keyboard still up", sheet())
+        // Whether the keyboard really leaves is for a real Android to show: see .github/agents.py.
+        keyboard(0)
+        pass(300)
+        assertTrue("What was typed is gone", showsMark(R.string.key_field) && shows("1234"))
+
+        // Without a keyboard, it is the turn of the sheet.
+        goBack()
+        until("the sheet is gone") { sheet() == null }
+    }
+
+    /**
+     * The manifest says that the app answers for "back" itself, the way Android wants it since version
+     * 13. The Android of the tests does not read that part of it, so it is told here.
+     */
+    private fun answerForBack() {
+        val flags = ApplicationInfo::class.java.getField("privateFlagsExt")
+        val itself = ApplicationInfo::class.java.getField("PRIVATE_FLAG_EXT_ENABLE_ON_BACK_INVOKED_CALLBACK").getInt(null)
+        flags.setInt(app.applicationInfo, flags.getInt(app.applicationInfo) or itself)
+    }
+
+    /** What Android does with "back": whoever answered first for the window on top takes care of it. */
+    private fun goBack() = compose.runOnUiThread {
+        val window = sheet()!!.window!!.decorView.findOnBackInvokedDispatcher()!!
+        val first = window.javaClass.getMethod("getTopCallback").invoke(window) as OnBackInvokedCallback
+        first.onBackInvoked()
     }
 
     private fun openKeyboard() {

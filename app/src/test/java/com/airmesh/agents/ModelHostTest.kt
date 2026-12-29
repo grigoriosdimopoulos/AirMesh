@@ -290,4 +290,22 @@ class ModelHostTest {
         // What is left is not chosen behind the back of the user.
         assertNull(host().apply { start() }.brain())
     }
+
+    @Test
+    fun `the model computes on the fast cores and leaves two to everything else`() {
+        fun cores(vararg kinds: Pair<Int, Long>) = kinds.flatMap { (count, speed) -> List(count) { speed } }
+        // One very fast core, three fast ones and four small ones.
+        assertEquals(4, ModelHost.threads(8, cores(1 to 3_200_000L, 3 to 2_800_000L, 4 to 2_000_000L)))
+        // Two fast and six small ones that are not much slower.
+        assertEquals(6, ModelHost.threads(8, cores(2 to 2_200_000L, 6 to 1_800_000L)))
+        assertEquals(2, ModelHost.threads(8, cores(2 to 2_400_000L, 6 to 1_600_000L)))
+        // One core that leaves all the others far behind does not compute alone.
+        assertEquals(2, ModelHost.threads(8, cores(1 to 3_000_000L, 7 to 1_800_000L)))
+        // Four of a kind: with a thread on each of them, the screen would hold the model up.
+        assertEquals(2, ModelHost.threads(4, cores(4 to 1_800_000L)))
+        assertEquals(1, ModelHost.threads(2, cores(2 to 1_800_000L)))
+        assertEquals(1, ModelHost.threads(1, cores(1 to 1_800_000L)))
+        // A phone that does not tell, like an emulator.
+        assertEquals(listOf(1, 1, 2, 4, 4), listOf(1, 2, 4, 8, 16).map { ModelHost.threads(it, null) })
+    }
 }
