@@ -236,7 +236,11 @@ object Briefs {
         if (text.length <= most) return text
         val cut = text.take((most - 1).coerceAtLeast(0)).trimEnd { it.isHighSurrogate() }
         val end = cut.indexOfLast { it in ".!?;\n" }
-        return if (end >= cut.length / 2) cut.take(end + 1).trimEnd() else cut.trimEnd() + "…"
+        if (end >= cut.length / 2) return cut.take(end + 1).trimEnd()
+        // Not in the middle of a word, unless that word is most of what there is.
+        val word = if (text[cut.length].isWhitespace()) cut.length else cut.indexOfLast { it.isWhitespace() }
+        val words = if (word >= cut.length * 2 / 3) cut.take(word) else cut
+        return words.trimEnd { it.isWhitespace() || it in ",:(-–" } + "…"
     }
 
     private fun skill(gift: String) = if (gift.isBlank()) "" else " You are especially good at: ${gift.trim()}."

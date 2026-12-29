@@ -60,6 +60,8 @@ import com.airmesh.ui.kit.RoundButton
 import com.airmesh.ui.kit.TaskTree
 import com.airmesh.ui.kit.TreeLeaf
 import com.airmesh.ui.kit.WritingFeather
+import com.airmesh.ui.kit.glimpse
+import com.airmesh.ui.kit.soFar
 import com.airmesh.ui.model.PartLine
 import com.airmesh.ui.model.TaskState
 import com.airmesh.ui.theme.Palette
@@ -193,11 +195,8 @@ private fun Writing(text: String) = Panel(lit = 0.7f) {
         WritingFeather(Modifier.size(26.dp))
         Text(stringResource(R.string.task_writing), style = MaterialTheme.typography.titleSmall, color = Palette.GoldLight)
     }
-    if (text.isNotBlank()) Text(
-        text.trim(),
-        Modifier.padding(top = 10.dp).animateContentSize(),
-        style = MaterialTheme.typography.bodyMedium, color = Palette.Sand,
-    )
+    // Already with the looks that the model means, and not with the signs it writes for them.
+    if (text.isNotBlank()) RichText(soFar(text), Modifier.padding(top = 10.dp).animateContentSize(), color = Palette.Sand)
 }
 
 @Composable
@@ -308,7 +307,7 @@ private fun PartCard(part: PartLine, council: Boolean, modifier: Modifier = Modi
     if (part.writing != null && part.result == null) {
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WritingFeather(Modifier.size(22.dp))
-            Text(part.writing.trim(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Palette.Sand)
+            RichText(soFar(part.writing), Modifier.weight(1f), color = Palette.Sand)
         }
     }
     if (part.result != null) {
@@ -316,7 +315,7 @@ private fun PartCard(part: PartLine, council: Boolean, modifier: Modifier = Modi
         // A few words are shown as they are, anything longer on demand: the answer above has it all.
         val long = part.result.length > SHORT_RESULT || part.result.count { it == '\n' } > 2
         if (open || !long) RichText(part.result) else Text(
-            part.result.replace('\n', ' ').replace("#", "").replace("**", "").trim(),
+            remember(part.result) { glimpse(part.result) },
             style = MaterialTheme.typography.bodyMedium, color = Palette.Ivory, maxLines = 3, overflow = TextOverflow.Ellipsis,
         )
         if (long) Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.CenterEnd) {

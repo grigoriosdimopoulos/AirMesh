@@ -114,6 +114,18 @@ class BriefsTest {
     fun `what was written for the parts becomes one text with a section for each`() {
         assertEquals("Explain how to choose seeds", Briefs.heading("Explain how to choose seeds.\nAnd more."))
         assertEquals(90, Briefs.heading("word ".repeat(40)).length)
+        // A long one ends with a whole word, in whatever language it is.
+        assertEquals(
+            "Describe the process of making bread, including mixing ingredients and kneading dough…",
+            Briefs.heading("Describe the process of making bread, including mixing ingredients and kneading dough until it becomes smooth and elastic."),
+        )
+        assertEquals(
+            "Περίγραψε πώς φτιάχνεται το ψωμί, από το ζύμωμα και το φούσκωμα της ζύμης μέχρι το ψήσιμο…",
+            Briefs.heading("Περίγραψε πώς φτιάχνεται το ψωμί, από το ζύμωμα και το φούσκωμα της ζύμης μέχρι το ψήσιμο στον φούρνο."),
+        )
+        // A word that is most of it is cut, because without it there would be too little left.
+        assertEquals("Buy flour, yeast and " + "x".repeat(68) + "…", Briefs.heading("Buy flour, yeast and " + "x".repeat(80)))
+        assertEquals("x".repeat(89) + "…", Briefs.heading("x".repeat(120)))
 
         assertEquals(
             "## Seeds\n\nBuy them early.\n\n## Water\n\nEvery evening.",

@@ -216,7 +216,14 @@ private fun KeyboardGoesFirst() {
     val hands = LocalSoftwareKeyboardController.current
     val up by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
     DisposableEffect(view, up) {
-        val forget = if (up) BackFirst.ask(view) { hands?.hide() } else null
+        val forget = if (up) {
+            BackFirst.ask(view) {
+                hands?.hide()
+                BackFirst.putAway(view)
+            }
+        } else {
+            null
+        }
         onDispose { forget?.invoke() }
     }
 }
@@ -230,6 +237,14 @@ private object BackFirst {
         val callback = OnBackInvokedCallback(onBack)
         window.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
         return { window.unregisterOnBackInvokedCallback(callback) }
+    }
+
+    /**
+     * Sends the keyboard away by asking the window of [view] itself. Compose is asked as well, but it only
+     * does so while it knows of a field that is being written in.
+     */
+    fun putAway(view: View) {
+        view.windowInsetsController?.hide(android.view.WindowInsets.Type.ime())
     }
 }
 

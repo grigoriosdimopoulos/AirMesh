@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -32,15 +33,22 @@ sealed interface Passage {
 private val heading = Regex("^\\s{0,3}(#{1,6})\\s+(.*?)\\s*#*$")
 private val bullet = Regex("^(\\s*)[-*•]\\s+(.*)$")
 private val numbered = Regex("^(\\s*)(\\d{1,3})[.)]\\s+(.*)$")
-private val bold = Regex("\\*\\*(.+?)\\*\\*|__(.+?)__")
+// Two stars or two lines around something make it bold. One star does the same for slanted words, as long
+// as it touches them and stands free on its other side: "2*3*4" is a sum.
+private val marked = Regex("\\*\\*(.+?)\\*\\*|__(.+?)__|(?<![\\w*])\\*(?=[^\\s*])([^*\\n]+?)(?<=[^\\s*])\\*(?![\\w*])")
 
-/** [text] with what is between two pairs of stars in bold, and without stars that mark nothing. */
+/** [text] with the words that a model has marked as important looking that way, and without pairs of stars that mark nothing. */
 fun emphasised(text: String): AnnotatedString = buildAnnotatedString {
     var from = 0
-    for (match in bold.findAll(text)) {
+    for (match in marked.findAll(text)) {
         append(text.substring(from, match.range.first).replace("**", ""))
-        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = Palette.GoldLight)) {
-            append(match.groupValues[1].ifEmpty { match.groupValues[2] })
+        val slanted = match.groupValues[3]
+        if (slanted.isNotEmpty()) {
+            withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(slanted) }
+        } else {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = Palette.GoldLight)) {
+                append(match.groupValues[1].ifEmpty { match.groupValues[2] })
+            }
         }
         from = match.range.last + 1
     }
@@ -83,6 +91,22 @@ fun passagesOf(text: String): List<Passage> {
     }
     close()
     return passages
+}
+
+/**
+ * What a model has written up to now. The signs at its end only mean something together with the words
+ * that follow them, so they are left out until those are there.
+ */
+fun soFar(text: String): String = text.trimEnd { it.isWhitespace() || it in "#*_-" }
+
+/** How what a model has written begins, as one piece of text for the few lines of a card. */
+fun glimpse(text: String): String = passagesOf(text).joinToString(" ") { passage ->
+    when (passage) {
+        // A heading that was cut short, or that asks something, has its end already.
+        is Passage.Heading -> passage.text.text.trimEnd('.', ':', ' ').let { if (it.isNotEmpty() && it.last() in "…?!;") it else "$it:" }
+        is Passage.Point -> "${passage.mark} ${passage.text.text}"
+        is Passage.Lines -> passage.text.text.replace('\n', ' ')
+    }
 }
 
 /** Shows what a model has written, with headings, lists and bold words the way it meant them. */
