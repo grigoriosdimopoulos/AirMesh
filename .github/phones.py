@@ -54,6 +54,8 @@ class Phone:
     pictures = 0
     # What a restart would wipe out.
     old_log = old_crash = ""
+    # What can be switched on the screen as it was read last, and whether it is on.
+    switches = {}
     # Seconds that went by with the tool that reads the screen getting no answer.
     silent = 0.0
 
@@ -115,6 +117,7 @@ class Phone:
             print(f"    {self.name} shows something unreadable: {error}", flush=True)
             return None
         found = []
+        switches = {}
 
         def collect(node, around):
             bounds = [int(number) for number in re.findall(r"-?\d+", node.get("bounds"))]
@@ -125,11 +128,14 @@ class Phone:
             for label in (node.get("text"), node.get("content-desc")):
                 if label:
                     found.append((label, bounds))
+                    if node.get("checkable") == "true":
+                        switches[label] = node.get("checked") == "true"
             for child in node:
                 collect(child, bounds)
 
         for node in hierarchy:
             collect(node, [0, 0, 0, 0])
+        self.switches = switches
         for label, _ in found:
             if HANGS.fullmatch(label):
                 print(f"    {self.name} says that {label}", flush=True)
@@ -146,6 +152,14 @@ class Phone:
             if (wanted.fullmatch(label) if isinstance(wanted, re.Pattern) else label == wanted)
         ]
         return matches[-1] if matches else None
+
+    def switched(self, wanted):
+        """Whether the switch with this label is on. None when the screen has no such switch."""
+        self.screen()
+        for label, on in self.switches.items():
+            if wanted.fullmatch(label) if isinstance(wanted, re.Pattern) else label == wanted:
+                return on
+        return None
 
     def await_(self, *wanted, seconds=60):
         """Where the first one of these appears. The time without an answer does not count, up to a limit."""

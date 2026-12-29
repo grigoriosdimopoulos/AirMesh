@@ -10,6 +10,7 @@ import com.airmesh.agents.Parcel
 import com.airmesh.agents.Part
 import com.airmesh.agents.ScriptedBrain
 import com.airmesh.agents.Task
+import com.airmesh.agents.Tool
 import com.airmesh.mesh.Address
 import com.airmesh.mesh.IncomingMessage
 import com.airmesh.mesh.IncomingReceipt
@@ -32,6 +33,8 @@ class Colleague(
     /** Null for a phone without a model. */
     val brain: ScriptedBrain? = ScriptedBrain(name, model = "$name 1B", thinkMs = 250),
     habits: Habits = Habits(),
+    /** What their agent can do besides thinking. */
+    val tools: List<Tool> = emptyList(),
 ) : Friend(name, scope) {
     val address: Address get() = identity.address
     val store = MemoryAgentStore(habits)
@@ -48,6 +51,7 @@ class Colleague(
         brain = { brain },
         near = { peers.mapTo(HashSet()) { it.node } },
         tickMs = 500,
+        hands = { tools },
     )
 
     init {

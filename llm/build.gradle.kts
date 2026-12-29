@@ -192,6 +192,8 @@ tasks.test {
     val lab = providers.gradleProperty("airmesh.llm.lab")
     val labOnly = providers.gradleProperty("airmesh.llm.lab.only")
     val labRaw = providers.gradleProperty("airmesh.llm.lab.raw")
+    val labTools = providers.gradleProperty("airmesh.llm.lab.tools")
+    val labTimes = providers.gradleProperty("airmesh.llm.lab.times")
     doFirst {
         systemProperty("airmesh.llm.library", library.get())
         systemProperty("airmesh.llm.model", model.get())
@@ -199,6 +201,8 @@ tasks.test {
         lab.orNull?.let { systemProperty("airmesh.llm.lab", it) }
         labOnly.orNull?.let { systemProperty("airmesh.llm.lab.only", it) }
         labRaw.orNull?.let { systemProperty("airmesh.llm.lab.raw", it) }
+        labTools.orNull?.let { systemProperty("airmesh.llm.lab.tools", it) }
+        labTimes.orNull?.let { systemProperty("airmesh.llm.lab.times", it) }
     }
     maxHeapSize = "1g"
     testLogging.showStandardStreams = lab.isPresent

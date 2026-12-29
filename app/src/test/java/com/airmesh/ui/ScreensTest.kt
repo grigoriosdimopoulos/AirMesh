@@ -36,6 +36,7 @@ import com.airmesh.ui.model.Presence
 import com.airmesh.ui.model.RadarState
 import com.airmesh.ui.model.Refusal
 import com.airmesh.ui.model.TaskState
+import com.airmesh.ui.model.ToolsState
 import com.airmesh.ui.screens.AgentsActions
 import com.airmesh.ui.screens.AgentsScreen
 import com.airmesh.ui.screens.Arrival
@@ -304,15 +305,26 @@ abstract class ScreensTest(private val kind: String, private val language: Langu
         compose.show(language) { AgentsScreen(Samples.agents, Samples.agents.habits.gift, AgentsActions(), padding) }
         settle(3_000)
         shoot("agents")
-        scrollTo(3)
+        scrollTo(4)
+        shoot("agents-tools")
+        scrollTo(5)
         shoot("agents-tasks")
-        scrollTo(10)
+        scrollTo(11)
         shoot("agents-mesh")
     }
 
     @Test
+    fun toolsOfSomebodyElse() {
+        compose.show(language) { AgentsScreen(Samples.agentsOffline, "", AgentsActions(), padding) }
+        settle()
+        scrollTo(4)
+        shoot("agents-tools-lent")
+    }
+
+    @Test
     fun agentsOnTheFirstDay() {
-        compose.show(language) { AgentsScreen(AgentsState(loaded = true, name = Samples.card.name), "", AgentsActions(), padding) }
+        val state = AgentsState(loaded = true, name = Samples.card.name, tools = ToolsState(tools = Samples.tools(online = false)))
+        compose.show(language) { AgentsScreen(state, "", AgentsActions(), padding) }
         settle()
         shoot("agents-empty")
         scrollTo(2)
@@ -355,7 +367,7 @@ abstract class ScreensTest(private val kind: String, private val language: Langu
     fun newTask() {
         compose.show(language) {
             AgentsScreen(Samples.agents, "", AgentsActions(), padding)
-            NewTaskSheet(Samples.agents, {}) {}
+            NewTaskSheet(Samples.agents, {}, {}) {}
         }
         settle(1_500)
         compose.onNodeWithText(string(R.string.task_hint)).performTextInput(Samples.task.text)
@@ -390,6 +402,20 @@ abstract class ScreensTest(private val kind: String, private val language: Langu
         compose.show(language) { TaskScreen(state, TaskActions()) }
         settle()
         shoot("task-alone")
+    }
+
+    @Test
+    fun taskThatTakesATool() {
+        compose.show(language) { TaskScreen(Samples.taskLooking, TaskActions()) }
+        settle()
+        shoot("task-tool")
+    }
+
+    @Test
+    fun taskThatTookTools() {
+        compose.show(language) { TaskScreen(Samples.taskLooked, TaskActions()) }
+        settle()
+        shoot("task-tools-done")
     }
 
     // Keys ----------------------------------------------------------------------------------------

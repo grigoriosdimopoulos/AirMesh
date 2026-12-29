@@ -3,6 +3,7 @@ package com.airmesh.mesh
 import android.content.Context
 import com.airmesh.agents.Agents
 import com.airmesh.agents.ModelHost
+import com.airmesh.agents.Workshop
 import com.airmesh.data.Account
 import com.airmesh.data.AirMeshDatabase
 import com.airmesh.data.SettingsStore
@@ -59,6 +60,8 @@ class Sessions @Inject constructor(
     private val speech: Speech,
     /** The model of the phone, which all accounts share. */
     val host: ModelHost,
+    /** And the tools of their agents. */
+    val workshop: Workshop,
     private val scope: CoroutineScope,
 ) {
     private val _login = MutableStateFlow<Login>(Login.Unknown)
@@ -96,7 +99,7 @@ class Sessions @Inject constructor(
         val database = databases.getOrPut(account.database) { AirMeshDatabase.open(context, account.database) }
         val alerts = MessageAlerts(context, speech, identity.node.toString())
         val messenger = Messenger(database, identity, settings, alerts, scope)
-        val agents = Agents(database, identity, account.name, messenger, host, AgentAlerts(context, speech, identity.node.toString()))
+        val agents = Agents(database, identity, account.name, messenger, host, AgentAlerts(context, speech, identity.node.toString()), workshop)
         messenger.desk = agents
         return Login.Session(account, identity, database, messenger, agents)
     }

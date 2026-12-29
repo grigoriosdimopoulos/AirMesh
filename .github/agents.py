@@ -299,5 +299,81 @@ def _():
     return f"Alone it took {note}"
 
 
+@step("An agent has hands and feet")
+def _():
+    # Nothing so far had a number in it, and nobody has let an agent onto the internet: no tool could
+    # have helped, so no model was asked which ones a task takes.
+    for phone in (ariadne, nikos, markos):
+        if "TOOLS" in thoughts(phone):
+            raise NotThere(f"The model of {phone.name} was asked about tools that could not help: {thoughts(phone)}")
+    internet = saying("Internet for the agent")
+
+    def to_the_tools():
+        markos.leave_chat()
+        markos.tap("Agents")
+        # From wherever the page is.
+        try:
+            markos.scroll_to(internet, swipes=4)
+        except NotThere:
+            markos.scroll_to(internet, back=True)
+        time.sleep(1)
+
+    def did():
+        """What the page of a task says that the agent did for it: it stands between the answer and those who wrote it."""
+        markos.scroll_to("Who worked on it", swipes=60, low=PAGE)
+        time.sleep(1)
+        labels = markos.labels()
+        return labels[labels.index("What it did") + 1:labels.index("Who worked on it")] if "What it did" in labels else []
+
+    to_the_tools()
+    markos.picture("tools")
+    labels = markos.labels()
+    for tool in ("Hands and feet", "Calculator", "Weather", "News", "Search", "Wikipedia", "Web page"):
+        if tool not in labels:
+            raise NotThere(f"{tool} is not among what the agent of Markos can do: {labels}")
+    if markos.switched(internet) is not False:
+        raise NotThere(f"An agent is on the internet although nobody has let it: {markos.switches}")
+
+    # A calculator needs no internet, and a task with numbers in it may take one.
+    def computes():
+        gives_task(markos, "How much is 17 times 23?")
+        markos.await_(OVER, seconds=900)
+
+    note = f"A sum took {seconds_until(computes)}"
+    time.sleep(1)
+    markos.picture("sum")
+    if not markos.find("Done"):
+        raise NotThere(f"The task came to nothing: {markos.labels()}")
+    if thoughts(markos).count("TOOLS") != 1:
+        raise NotThere(f"The model of Markos was not asked once which tools a sum takes: {thoughts(markos)}")
+    note += f", for which the agent did {did() or 'nothing but think'}"
+    markos.picture("sum-done")
+
+    # Its owner lets it onto the internet. The machine that plays the phones may not have any.
+    to_the_tools()
+    markos.tap(internet)
+    markos.wait(lambda: markos.switched(internet), 30, "does not let its agent onto the internet")
+    time.sleep(3)
+    markos.picture("internet")
+    if markos.find("This phone has no connection right now."):
+        return note + ". This phone has no way to the internet, so nothing was looked up"
+
+    def looks_up():
+        gives_task(markos, "What is the weather in Athens today?")
+        markos.await_(OVER, seconds=900)
+
+    note += f". With the internet, the weather took {seconds_until(looks_up)}"
+    time.sleep(1)
+    markos.picture("weather")
+    if not markos.find("Done"):
+        raise NotThere(f"The task came to nothing: {markos.labels()}")
+    if thoughts(markos).count("TOOLS") < 2:
+        raise NotThere(f"The model of Markos was not asked which tools the weather takes: {thoughts(markos)}")
+    # Which tool a model of this size reaches for is up to it, and whether the service answers is up to the service.
+    note += f", for which the agent did {did() or 'nothing but think'}"
+    markos.picture("weather-done")
+    return note
+
+
 step("Nothing crashed")(no_crash)
 finish()

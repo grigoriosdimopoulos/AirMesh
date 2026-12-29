@@ -28,10 +28,24 @@ object Briefs {
         asked = Asked.ANSWER,
         rules = "You are a helpful and knowledgeable assistant on a phone that has no internet. " +
             "Give a complete and concrete answer. $DIRECT" + skill(gift) + tongue(task),
-        question = listOf(Passage(task)),
+        question = listOf(Passage(task, foreign = true)),
         maxTokens = ANSWER_TOKENS,
         temperature = 0.6f,
         about = task,
+    )
+
+    /**
+     * The same for somebody who has [tools]: what to ask first, and how it goes on from what they find.
+     * [now] is the day and the time in words, which no model knows by itself.
+     */
+    fun alone(task: String, gift: String, tools: List<Tool>, now: String): Errand = Errand(
+        plain = alone(task, gift),
+        rules = "You are a helpful and knowledgeable assistant on a phone. Give a complete and concrete answer. $DIRECT" + skill(gift) + tongue(task),
+        task = listOf(Passage(task, foreign = true)),
+        asked = listOf(Passage("The task: "), Passage(task, foreign = true)),
+        closing = "Answer the task now" + inTongue(task).trimEnd('.'),
+        now = now,
+        tools = tools,
     )
 
     /** Splits [task] into one part for each of the [gifts], which say what every helper is good at. */
@@ -39,12 +53,12 @@ object Briefs {
         // The example is in the language of the task, because that is the language the model then writes in.
         val example = when (language(task)) {
             "Greek" -> Example(
-                splitting("Γράψε έναν οδηγό για την καλλιέργεια της ντομάτας.", "", listOf("", "")),
+                splitting("Γράψε έναν οδηγό για την καλλιέργεια της ντομάτας.", "", listOf("", "")).joinToString("") { it.text },
                 "1. Εξήγησε πώς διαλέγουμε σπόρους, χώμα και θέση για να φυτέψουμε ντομάτες.\n" +
                     "2. Περίγραψε το πότισμα, τη λίπανση και την προστασία της ντομάτας μέχρι τη συγκομιδή.",
             )
             else -> Example(
-                splitting("Write a guide to growing tomatoes.", "", listOf("", "")),
+                splitting("Write a guide to growing tomatoes.", "", listOf("", "")).joinToString("") { it.text },
                 "1. Explain how to choose seeds, soil and a place for planting tomatoes.\n" +
                     "2. Describe how to water, feed and protect tomato plants until the harvest.",
             )
@@ -53,31 +67,48 @@ object Briefs {
             asked = Asked.PLAN,
             rules = "You are the coordinator of a team of helpers. You split a task into parts and give one part to each helper. " +
                 "You never do the task yourself.",
-            question = listOf(Passage(splitting(task, context, gifts))),
+            question = splitting(task, context, gifts),
             maxTokens = 30 + gifts.size * PLAN_TOKENS_PER_PART,
             temperature = 0.2f,
             lines = gifts.size,
             about = task,
-            example = example,
+            examples = listOf(example),
         )
     }
 
-    private fun splitting(task: String, context: String, gifts: List<String>): String {
+    private fun splitting(task: String, context: String, gifts: List<String>): List<Passage> {
         val count = gifts.size
         val known = gifts.withIndex().filter { it.value.isNotBlank() }
-        return buildString {
-            if (context.isNotBlank()) append("The bigger task that this one is a part of: ").append(context).append("\n\n")
-            append("Task: ").append(task).append("\n\n")
-            append("Split this task into exactly $count different parts, one for each of your $count helpers.\n")
-            append("- Every part is an instruction that begins with a verb, such as Write, List, Explain or Describe.\n")
-            append("- Every part names what it is about, because a helper sees its own part and nothing else.\n")
-            append("- The parts do not overlap, and together they cover the whole task.\n")
-            if (known.isNotEmpty()) {
-                append("- Every helper gets the part that suits it best:\n")
-                known.forEach { append("  Helper ${it.index + 1} is good at: ${it.value}\n") }
+        return buildList {
+            if (context.isNotBlank()) {
+                add(Passage("The bigger task that this one is a part of: "))
+                add(Passage(context, foreign = true))
+                add(Passage("\n\n"))
             }
-            append("\nWrite exactly $count numbered lines and nothing else")
-            append(language(task)?.let { ", in $it:" } ?: ", in the language of the task:")
+            add(Passage("Task: "))
+            add(Passage(task, foreign = true))
+            add(
+                Passage(
+                    "\n\nSplit this task into exactly $count different parts, one for each of your $count helpers.\n" +
+                        "- Every part is an instruction that begins with a verb, such as Write, List, Explain or Describe.\n" +
+                        "- Every part names what it is about, because a helper sees its own part and nothing else.\n" +
+                        "- The parts do not overlap, and together they cover the whole task.\n",
+                ),
+            )
+            if (known.isNotEmpty()) {
+                add(Passage("- Every helper gets the part that suits it best:\n"))
+                known.forEach {
+                    add(Passage("  Helper ${it.index + 1} is good at: "))
+                    add(Passage(it.value, foreign = true))
+                    add(Passage("\n"))
+                }
+            }
+            add(
+                Passage(
+                    "\nWrite exactly $count numbered lines and nothing else" +
+                        (language(task)?.let { ", in $it:" } ?: ", in the language of the task:"),
+                ),
+            )
         }
     }
 
@@ -102,9 +133,8 @@ object Briefs {
         if (context.isBlank()) {
             return Thought(
                 asked = Asked.PART,
-                rules = "You are a helpful and knowledgeable assistant. Give a complete and concrete answer in about 80 to 200 words. " +
-                    DIRECT + skill(gift) + tongue(part),
-                question = listOf(Passage(part)),
+                rules = ALONE_PART + DIRECT + skill(gift) + tongue(part),
+                question = listOf(Passage(part, foreign = true)),
                 maxTokens = PART_TOKENS,
                 temperature = 0.6f,
                 about = part,
@@ -112,12 +142,13 @@ object Briefs {
         }
         return Thought(
             asked = Asked.PART,
-            rules = "You are one of several writers who work on a bigger task together, and you get one part of it. " +
-                "Write the content for your part: concrete and useful, about 80 to 200 words. $DIRECT" + skill(gift) + tongue(context),
+            rules = "$ONE_PART $DIRECT" + skill(gift) + tongue(context),
             question = listOf(
                 Passage("The whole task, so that you know what this is about: "),
-                Passage(context, mayShrink = true),
-                Passage("\n\nYour part: $part\n\nWrite the content for your part now" + inTongue(context)),
+                Passage(context, mayShrink = true, foreign = true),
+                Passage("\n\nYour part: "),
+                Passage(part, foreign = true),
+                Passage("\n\nWrite the content for your part now" + inTongue(context)),
             ),
             maxTokens = PART_TOKENS,
             temperature = 0.6f,
@@ -125,16 +156,52 @@ object Briefs {
         )
     }
 
+    /** The same for a helper who has [tools]. */
+    fun work(part: String, context: String, gift: String, tools: List<Tool>, now: String): Errand {
+        if (context.isBlank()) {
+            return Errand(
+                plain = work(part, context, gift),
+                rules = ALONE_PART + DIRECT + skill(gift) + tongue(part),
+                task = listOf(Passage(part, foreign = true)),
+                asked = listOf(Passage("The task: "), Passage(part, foreign = true)),
+                closing = "Answer the task now" + inTongue(part).trimEnd('.'),
+                now = now,
+                tools = tools,
+            )
+        }
+        return Errand(
+            plain = work(part, context, gift),
+            rules = "$ONE_PART $DIRECT" + skill(gift) + tongue(context),
+            // Whoever chooses the tools needs what is to be done and not what it is a part of.
+            task = listOf(Passage(part, foreign = true)),
+            asked = listOf(
+                Passage("The whole task, so that you know what this is about: "),
+                Passage(context, mayShrink = true, foreign = true),
+                Passage("\n\nYour part: "),
+                Passage(part, foreign = true),
+            ),
+            closing = "Write the content for your part now" + inTongue(context).trimEnd('.'),
+            now = now,
+            tools = tools,
+        )
+    }
+
+    private const val ALONE_PART = "You are a helpful and knowledgeable assistant. Give a complete and concrete answer in about 80 to 200 words. "
+    private const val ONE_PART = "You are one of several writers who work on a bigger task together, and you get one part of it. " +
+        "Write the content for your part: concrete and useful, about 80 to 200 words."
+
     /** Makes one answer out of the [answers] that several helpers gave to the same [task]. */
     fun verdict(task: String, answers: List<String>): Thought = Thought(
         asked = Asked.VERDICT,
         rules = "You are an editor. Several assistants have answered the same question, each on its own, " +
             "and you write the final answer from what they wrote." + tongue(task),
         question = buildList {
-            add(Passage("Question: $task\n"))
+            add(Passage("Question: "))
+            add(Passage(task, foreign = true))
+            add(Passage("\n"))
             answers.forEachIndexed { index, answer ->
                 add(Passage("\nAnswer ${index + 1}:\n"))
-                add(Passage(answer.trim(), mayShrink = true))
+                add(Passage(answer.trim(), mayShrink = true, foreign = true))
                 add(Passage("\n"))
             }
             add(
@@ -159,10 +226,14 @@ object Briefs {
         rules = "You are the coordinator of a team of writers. They have written the parts of an answer, " +
             "and you write the short summary that stands on top of it." + tongue(task),
         question = buildList {
-            add(Passage("Task: $task\n\nThe parts that your writers have written:\n"))
+            add(Passage("Task: "))
+            add(Passage(task, foreign = true))
+            add(Passage("\n\nThe parts that your writers have written:\n"))
             sections.forEachIndexed { index, (heading, text) ->
-                add(Passage("\nPart ${index + 1}, $heading:\n"))
-                add(Passage(clipped(text.trim(), SUMMARY_READS), mayShrink = true))
+                add(Passage("\nPart ${index + 1}, "))
+                add(Passage(heading, foreign = true))
+                add(Passage(":\n"))
+                add(Passage(clipped(text.trim(), SUMMARY_READS), mayShrink = true, foreign = true))
                 add(Passage("\n"))
             }
             add(

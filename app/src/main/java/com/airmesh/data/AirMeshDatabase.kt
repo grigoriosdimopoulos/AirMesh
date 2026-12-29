@@ -26,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PartEntity::class,
         LetterEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(KeyConverters::class)
@@ -43,7 +43,7 @@ abstract class AirMeshDatabase : RoomDatabase() {
             Room.databaseBuilder(context, AirMeshDatabase::class.java, file)
                 // Version 1 could not deliver messages, so there is nothing in it worth keeping.
                 .fallbackToDestructiveMigrationFrom(1)
-                .addMigrations(ToAccounts, ToAgents)
+                .addMigrations(ToAccounts, ToAgents, ToTools)
                 .build()
     }
 }
@@ -108,5 +108,18 @@ internal object ToAgents : Migration(3, 4) {
             "FOREIGN KEY(taskId) REFERENCES agent_tasks(id) ON UPDATE NO ACTION ON DELETE CASCADE)",
         "CREATE INDEX index_agent_parts_taskId_position ON agent_parts (taskId, position)",
         "CREATE TABLE agent_letters (id TEXT NOT NULL, address BLOB NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(id))",
+    ).forEach(db::execSQL)
+}
+
+/**
+ * Tools came with version 3.2: whether the agent may use the internet for them, what it did with them
+ * for a task, and which ones the phones of others lend.
+ */
+internal object ToTools : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) = listOf(
+        "ALTER TABLE agent_habits ADD COLUMN online INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE agent_tasks ADD COLUMN deeds TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE agent_parts ADD COLUMN deeds TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE crew_members ADD COLUMN hands TEXT NOT NULL DEFAULT ''",
     ).forEach(db::execSQL)
 }

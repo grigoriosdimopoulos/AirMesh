@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.airmesh.data.AirMeshDatabase
+import com.airmesh.data.HabitsEntity
 import com.airmesh.data.LetterEntity
 import com.airmesh.mesh.Identity
 import kotlinx.coroutines.flow.first
@@ -48,6 +49,11 @@ class RoomAgentStoreTest {
         trouble = Trouble.TOO_LATE,
         finishedAt = finishedAt,
         workMs = 42_000,
+        deeds = listOf(
+            Deed("weather", "Νάξος", Deed.Outcome.DONE),
+            Deed("page", "https://example.org/ferries?from=Piraeus&to=Naxos", Deed.Outcome.REFUSED),
+            Deed("search", "ferry: Piraeus 7:30 😀", Deed.Outcome.OFFLINE, by = "Αριάδνη"),
+        ),
     )
 
     private fun part(task: Task, index: Int = 0, step: Step = Step.DONE) = Part(
@@ -64,12 +70,13 @@ class RoomAgentStoreTest {
         refusal = Refusal.BUSY,
         sentAt = 2_000,
         endedAt = 30_000,
+        deeds = listOf(Deed("calculator", "17 * 23", Deed.Outcome.DONE), Deed("news", "", Deed.Outcome.NOTHING, by = "Nikos")),
     )
 
     @Test
     fun `everything comes back the way it was written`() = runBlocking {
         assertEquals(Habits(), store.habits())
-        val member = Member(nikos.node, "Nikos", nikos.address, Standing.JOINED, Profile("Qwen3 1.7B", "history", open = false, crew = 3), since = 77)
+        val member = Member(nikos.node, "Nikos", nikos.address, Standing.JOINED, Profile("Qwen3 1.7B", "history", open = false, crew = 3, hands = listOf("weather", "search")), since = 77)
         val asked = Member(zoe.node, "Zoe", zoe.address, Standing.ASKED, profile = null, since = 78)
         val lead = Lead(zoe.node, "Zoe", zoe.address, Standing.JOINED, since = 79)
         val task = task()
@@ -85,9 +92,11 @@ class RoomAgentStoreTest {
             store.save(part)
             store.save(bare)
         }
-        dao.save(Habits(open = false, sharing = false, gift = "travel").toEntity())
+        assertNull("Nobody has said anything about the internet yet", dao.watchOnline().first())
+        dao.save(HabitsEntity(open = false, sharing = false, gift = "travel", online = true))
 
         assertEquals(Habits(open = false, sharing = false, gift = "travel"), store.habits())
+        assertEquals(true, dao.watchOnline().first())
         assertEquals(member, store.member(nikos.node))
         assertEquals(asked, store.member(zoe.node))
         assertEquals(setOf(member, asked), store.members().toSet())
@@ -171,6 +180,18 @@ class RoomAgentStoreTest {
         dao.setUnseen(task.id.toString(), false)
         assertEquals(0, dao.watchUnseen().first())
         assertFalse(dao.task(task.id.toString())!!.unseen)
+    }
+
+    @Test
+    fun `only names of tools are kept of what a phone says it lends`() = runBlocking {
+        val hands = listOf("weather", "", "two words", "search", "x' OR 1=1", "page\nnews", "wikipedia")
+        store.save(Member(nikos.node, "Nikos", nikos.address, Standing.JOINED, Profile("A", "", true, 0, hands), 1))
+        assertEquals(listOf("weather", "search", "wikipedia"), store.member(nikos.node)!!.profile!!.hands)
+        // Without any, and without having said anything at all.
+        store.save(Member(nikos.node, "Nikos", nikos.address, Standing.JOINED, Profile("A", "", true, 0), 1))
+        assertTrue(store.member(nikos.node)!!.profile!!.hands.isEmpty())
+        store.save(Member(nikos.node, "Nikos", nikos.address, Standing.ASKED, null, 1))
+        assertNull(store.member(nikos.node)!!.profile)
     }
 
     @Test

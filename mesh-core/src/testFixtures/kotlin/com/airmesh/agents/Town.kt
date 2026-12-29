@@ -10,6 +10,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.ZoneOffset
 import java.util.UUID
 
 /**
@@ -65,6 +66,43 @@ class ScriptedBrain(
         Asked.VERDICT -> "$tag chose(" + thought.question.filter { it.mayShrink }.joinToString(" | ") { it.text } + ")"
         Asked.SUMMARY -> "$tag summed up ${thought.question.count { it.mayShrink }} parts."
         Asked.ANSWER, Asked.PART -> "$tag did(${thought.about})"
+        // A model that is not told otherwise needs nothing but itself.
+        Asked.TOOLS -> Calls.NONE
+    }
+}
+
+/**
+ * A tool that does what a test tells it to and notes what it was asked for. Without [answer] it says
+ * what it was given, signed with its name.
+ */
+class ScriptedTool(
+    override val name: String,
+    override val online: Boolean = false,
+    override val leads: Boolean = false,
+    override val fetches: Boolean = false,
+    var takesMs: Long = 100,
+) : Tool {
+    override val about: String = "does what a test needs."
+    override val shown: List<Pair<String, String>> = listOf("What does $name say to something?" to "something", "Τι λέει το $name για κάτι;" to "κάτι")
+
+    /** Whether the owner of the phone lets the agent use it. */
+    var allowed = true
+
+    /** The tasks that it could help with. */
+    var suited: (String) -> Boolean = { true }
+
+    /** What it was asked for, in that order. */
+    val uses = ArrayList<String>()
+    var answer: (String) -> String = { "$name found($it)" }
+
+    override fun ready(): Boolean = allowed
+
+    override fun suits(task: String): Boolean = suited(task)
+
+    override suspend fun use(input: String): String {
+        uses += input
+        delay(takesMs)
+        return answer(input)
     }
 }
 
@@ -103,7 +141,13 @@ class Town(
             waiting += Letter(id, this, to.node, parcel.write("For newer phones."))
             carry()
         }
-        val agency = Agency(node, { name }, store, post, { brain }, { citizens.keys - away - node }, now, tickMs = 1_000)
+        /** What the agent of this one can do besides thinking. */
+        var hands: List<Tool> = emptyList()
+
+        val agency = Agency(
+            node, { name }, store, post, { brain }, { citizens.keys - away - node }, now, tickMs = 1_000,
+            hands = { hands }, zone = { ZoneOffset.UTC },
+        )
 
         private var running: Job = start()
 

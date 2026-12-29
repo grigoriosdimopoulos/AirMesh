@@ -8,6 +8,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +28,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,6 +71,8 @@ import com.airmesh.ui.model.CrewLine
 import com.airmesh.ui.model.LeadLine
 import com.airmesh.ui.model.TaskLine
 import com.airmesh.ui.model.TaskWish
+import com.airmesh.ui.model.ToolLine
+import com.airmesh.ui.model.ToolsState
 import com.airmesh.ui.theme.Palette
 
 class AgentsActions(
@@ -80,6 +86,8 @@ class AgentsActions(
     val onGift: (String) -> Unit = {},
     val onOpen: (Boolean) -> Unit = {},
     val onSharing: (Boolean) -> Unit = {},
+    /** Lets the agent use the internet for its tools, or not any more. */
+    val onOnline: (Boolean) -> Unit = {},
     val onInvite: (chatId: Long) -> Unit = {},
     val onDismiss: (node: String) -> Unit = {},
     val onAnswer: (node: String, joins: Boolean) -> Unit = { _, _ -> },
@@ -125,6 +133,8 @@ fun AgentsScreen(state: AgentsState, gift: String, actions: AgentsActions, paddi
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp), icon = Icons.Feather,
             )
         }
+        // Below what is used most: a task is given far more often than a tool is switched.
+        item("tools") { Tools(state.tools, actions.onOnline) }
         item("tasks") {
             Row(
                 Modifier.fillMaxWidth().padding(start = 26.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
@@ -154,7 +164,7 @@ fun AgentsScreen(state: AgentsState, gift: String, actions: AgentsActions, paddi
     when (sheet) {
         AgentSheet.MODELS -> ModelsSheet(state, actions) { sheet = null }
         AgentSheet.INVITE -> InviteSheet(state.contacts, actions.onInvite) { sheet = null }
-        AgentSheet.TASK -> NewTaskSheet(state, actions.onStart) { sheet = null }
+        AgentSheet.TASK -> NewTaskSheet(state, actions.onStart, actions.onOnline) { sheet = null }
         null -> Unit
     }
     removing?.let { member ->
@@ -298,6 +308,56 @@ private fun MyAgent(state: AgentsState, gift: String, onGift: (String) -> Unit, 
             style = MaterialTheme.typography.bodySmall, color = Palette.Sand,
         )
     }
+
+/** What the agent can do besides thinking, and whether it may go online for it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Tools(state: ToolsState, onOnline: (Boolean) -> Unit) =
+    Section(stringResource(R.string.tools_title), Modifier.animateContentSize()) {
+        Text(
+            stringResource(R.string.tools_text),
+            Modifier.padding(top = 8.dp, bottom = 12.dp),
+            style = MaterialTheme.typography.bodyMedium, color = Palette.Sand,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.tools.forEach { ToolChip(it) }
+        }
+        SwitchRow(
+            stringResource(R.string.tools_online), stringResource(R.string.tools_online_text), Icons.Globe, state.online, onOnline,
+        )
+        val note = when {
+            state.lenders.isNotEmpty() -> stringResource(R.string.tools_lent, state.lenders.joinToString(", ")) to Palette.Gold
+            state.online && !state.connected -> stringResource(R.string.tools_no_way) to Palette.Terracotta
+            else -> null
+        }
+        if (note != null) Text(
+            note.first,
+            Modifier.padding(bottom = 8.dp).testTag("tools-note"),
+            style = MaterialTheme.typography.bodySmall, color = note.second,
+        )
+    }
+
+/** A tool, lit when the agent can use it right now. */
+@Composable
+private fun ToolChip(tool: ToolLine) {
+    val shape = RoundedCornerShape(50)
+    val ready = stringResource(if (tool.usable) R.string.tool_ready else R.string.tool_waiting)
+    Row(
+        Modifier
+            .clip(shape)
+            .background(if (tool.usable) Palette.Gold.copy(alpha = 0.12f) else Palette.Smoke)
+            .semantics(mergeDescendants = true) { stateDescription = ready }
+            .testTag("tool-${tool.name}")
+            .padding(start = 11.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Icon(toolIcon(tool.name), null, Modifier.size(16.dp), tint = if (tool.usable) Palette.GoldLight else Palette.Dust)
+        Text(toolName(tool.name), style = MaterialTheme.typography.labelLarge, color = if (tool.usable) Palette.Ivory else Palette.Dust)
+        // Not this phone does it, but one of those whose agents work for the user.
+        if (tool.lent) Icon(Icons.Users, null, Modifier.size(13.dp), tint = Palette.Gold)
+    }
+}
 
 /**
  * How the last thought of the model went on this phone. For whoever wonders why an answer took as long

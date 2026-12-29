@@ -19,6 +19,7 @@
 #include "llama.h"
 
 #include "airmesh_threads.h"
+#include "airmesh_words.h"
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -77,6 +78,9 @@ void on_log(enum ggml_log_level level, const char * text, void *) {
 #endif
 }
 
+// How many conversations a context remembers next to each other.
+const int LANES = 2;
+
 struct Engine {
     llama_model * model = nullptr;
     llama_context * context = nullptr;
@@ -87,9 +91,27 @@ struct Engine {
     llama_sampler * shape = nullptr;
     std::vector<llama_token_data> choices;
 
+    // The alphabets of the characters of every token, one after the other, where each token begins in
+    // that, and the alphabet of its first letter. With how the answer went so far, they say which tokens
+    // would make a word that no language has, or one that the model does not mean: see airmesh_words.h.
+    std::string scripts;
+    std::vector<uint32_t> scripts_at;
+    std::vector<uint8_t> begins;
+    // The answer so far.
+    airmesh::Written written;
+    // How much of what the model could write next begins in which alphabet. Counted when somebody asks.
+    float shares[256] = {};
+    bool weighed = false;
+
     // What the context remembers, in order. A conversation that goes on starts with the same tokens,
     // and those do not have to be computed again.
-    std::vector<llama_token> held;
+    //
+    // It remembers two conversations next to each other, each in a lane of its own. An agent asks the
+    // same kind of short question before every answer, with the same long beginning: which tools does
+    // this take? In a lane of its own that beginning is computed once, and not again after every answer
+    // that was written in between.
+    std::vector<llama_token> held[LANES];
+    int lane = 0;
 
     // With how many threads to compute if somebody said so, with how many it is done right now, and how
     // many cores there were to choose from. See airmesh_threads.h.
@@ -116,7 +138,25 @@ struct Engine {
 
     void forget() {
         llama_memory_clear(llama_get_memory(context), true);
-        held.clear();
+        for (auto & tokens : held) tokens.clear();
+    }
+
+    // Makes room in the context: what the other lane remembers is nice to have and nothing more.
+    void forget_others() {
+        for (int other = 0; other < LANES; ++other) {
+            if (other == lane || held[other].empty()) continue;
+            if (!llama_memory_seq_rm(llama_get_memory(context), other, -1, -1)) {
+                forget();
+                return;
+            }
+            held[other].clear();
+        }
+    }
+
+    int32_t held_by_others() const {
+        int32_t count = 0;
+        for (int other = 0; other < LANES; ++other) if (other != lane) count += (int32_t) held[other].size();
+        return count;
     }
 
     void end(jint with) {
@@ -133,37 +173,81 @@ struct Engine {
     }
 
     // The next token. Asking the grammar about every token there is takes long, so the model chooses
-    // first, and only when the grammar does not allow its choice it has to choose among what is allowed.
+    // first, and only when the grammar or the alphabet of the word it is in the middle of does not allow
+    // its choice it has to choose among what is allowed.
     llama_token choose() {
         const float * logits = llama_get_logits_ith(context, -1);
         if (logits == nullptr) throw std::runtime_error("the model has nothing to choose from");
         const int32_t count = llama_vocab_n_tokens(vocab);
+        auto chosen = [](const llama_token_data_array & from) {
+            if (from.selected < 0 || (size_t) from.selected >= from.size) throw std::runtime_error("the model chose nothing");
+            return from.data[from.selected].id;
+        };
         auto all = [&] {
             choices.resize((size_t) count);
             for (int32_t i = 0; i < count; ++i) choices[(size_t) i] = llama_token_data{i, logits[i], 0.0f};
             return llama_token_data_array{choices.data(), choices.size(), -1, false};
         };
-        auto chosen = [](const llama_token_data_array & from) {
-            if (from.selected < 0 || (size_t) from.selected >= from.size) throw std::runtime_error("the model chose nothing");
-            return from.data[from.selected].id;
-        };
+        weighed = false;
         llama_token_data_array free = all();
         llama_sampler_apply(sampler, &free);
         llama_token token = chosen(free);
-        if (shape != nullptr) {
+        // Asked afterwards, because both hardly ever say no, and asking them about every token there is takes time.
+        bool fits = goes_on(token, logits);
+        if (fits && shape != nullptr) {
             llama_token_data one{token, 1.0f, 0.0f};
             llama_token_data_array single{&one, 1, -1, false};
             llama_sampler_apply(shape, &single);
-            if (std::isinf(one.logit)) {
-                llama_token_data_array allowed = all();
-                llama_sampler_apply(shape, &allowed);
-                llama_sampler_apply(sampler, &allowed);
-                token = chosen(allowed);
-            }
-            llama_sampler_accept(shape, token);
+            fits = !std::isinf(one.logit);
         }
+        // Then among what both allow. And if that is nothing, the grammar goes first: what it asks for
+        // is what somebody wants to read, in whatever letters.
+        for (const bool any_word : {false, true}) {
+            if (fits) break;
+            llama_token_data_array allowed = all();
+            if (!any_word) {
+                for (int32_t i = 0; i < count; ++i) if (!goes_on(i, logits)) choices[(size_t) i].logit = -INFINITY;
+            }
+            if (shape != nullptr) llama_sampler_apply(shape, &allowed);
+            if (std::none_of(choices.begin(), choices.end(), [](const llama_token_data & one) { return std::isfinite(one.logit); })) continue;
+            llama_sampler_apply(sampler, &allowed);
+            token = chosen(allowed);
+            fits = true;
+        }
+        if (shape != nullptr) llama_sampler_accept(shape, token);
         llama_sampler_accept(sampler, token);
+        written.take(scripts.data() + scripts_at[(size_t) token], scripts_at[(size_t) token + 1] - scripts_at[(size_t) token]);
         return token;
+    }
+
+    // Whether the answer could go on with this token: see airmesh_words.h.
+    bool goes_on(llama_token token, const float * logits) {
+        const uint32_t at = scripts_at[(size_t) token];
+        return written.lets(scripts.data() + at, scripts_at[(size_t) token + 1] - at, begins[(size_t) token], [&]() -> const float * {
+            if (!weighed) {
+                airmesh::shares_of(logits, begins.data(), begins.size(), shares);
+                weighed = true;
+            }
+            return shares;
+        });
+    }
+
+    // Has to be called once, before the first answer.
+    void read_alphabets() {
+        const int32_t count = llama_vocab_n_tokens(vocab);
+        scripts_at.assign((size_t) count + 1, 0);
+        begins.assign((size_t) count, airmesh::NO_LETTER);
+        char piece[512];
+        for (int32_t token = 0; token < count; ++token) {
+            scripts_at[(size_t) token] = (uint32_t) scripts.size();
+            // Without the marks that only the model reads: they are no part of any word.
+            const int32_t length = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
+            if (length <= 0) continue;
+            const std::string of_piece = airmesh::scripts_of(piece, (size_t) length);
+            begins[(size_t) token] = airmesh::begin_of(of_piece.data(), of_piece.size());
+            scripts += of_piece;
+        }
+        scripts_at[(size_t) count] = (uint32_t) scripts.size();
     }
 
     // Before every step of the work, because how many cores there are for it changes while it is done.
@@ -189,9 +273,9 @@ struct Engine {
             const int32_t now = std::min(most, count - done);
             llama_batch_ext_clear(batch);
             for (int32_t i = 0; i < now; ++i) {
-                const int32_t index = llama_batch_ext_add_token(batch, 0, tokens[done + i]);
+                const int32_t index = llama_batch_ext_add_token(batch, lane, tokens[done + i]);
                 if (index < 0) return FAILED;
-                const llama_pos position = (llama_pos) held.size() + i;
+                const llama_pos position = (llama_pos) held[lane].size() + i;
                 llama_batch_ext_set_pos(batch, index, &position);
             }
             if (done + now == count) llama_batch_ext_set_output_logits(batch, now - 1, true);
@@ -201,7 +285,7 @@ struct Engine {
                 forget();
                 return result == 2 ? STOPPED : result == 1 ? TOO_LONG : FAILED;
             }
-            held.insert(held.end(), tokens + done, tokens + done + now);
+            held[lane].insert(held[lane].end(), tokens + done, tokens + done + now);
             done += now;
         }
         return RUNNING;
@@ -234,12 +318,54 @@ std::vector<llama_token> tokens_of(const llama_vocab * vocab, const std::string 
     return tokens;
 }
 
+// What somebody else has written stands between two marks that nobody can type: see Turn.foreign in
+// NativeModel.kt. In there, nothing is a mark of the model: "<end_of_turn>" is thirteen letters that a
+// page of the internet happens to contain, and does not end anybody's turn.
+const char FOREIGN_BEGINS[] = "\xEE\x80\x80";
+const char FOREIGN_ENDS[] = "\xEE\x80\x81";
+
+std::vector<llama_token> tokens_of_conversation(const llama_vocab * vocab, const std::string & text) {
+    std::vector<llama_token> tokens;
+    bool first = true;
+    bool foreign = false;
+    for (size_t at = 0; at < text.size();) {
+        const size_t mark = text.find(foreign ? FOREIGN_ENDS : FOREIGN_BEGINS, at);
+        const size_t end = mark == std::string::npos ? text.size() : mark;
+        if (end > at) {
+            const std::vector<llama_token> piece = tokens_of(vocab, text.substr(at, end - at), first, !foreign);
+            tokens.insert(tokens.end(), piece.begin(), piece.end());
+            first = false;
+        }
+        if (mark == std::string::npos) break;
+        at = mark + sizeof(FOREIGN_BEGINS) - 1;
+        foreign = !foreign;
+    }
+    return tokens;
+}
+
 // The conversation the way this model was taught to read one.
 std::string written_out(const llama_model * model, const std::vector<llama_chat_message> & turns) {
     size_t room = 256;
     for (const auto & turn : turns) room += 2 * std::strlen(turn.content) + 64;
     std::vector<char> buffer(room);
     const char * own = llama_model_chat_template(model, nullptr);
+    // Gemma 4 says how in a program of four hundred lines that llama.cpp only reads with a part of it
+    // that this library does not bring. What that program writes for a conversation without tools,
+    // pictures and thinking aloud is this.
+    if (own != nullptr && std::strstr(own, "<|turn>") != nullptr && std::strstr(own, "<turn|>") != nullptr) {
+        std::string text;
+        text.reserve(room);
+        for (const auto & turn : turns) {
+            const bool model_turn = std::strcmp(turn.role, "assistant") == 0;
+            text += "<|turn>";
+            text += model_turn ? "model" : turn.role;
+            text += "\n";
+            text += turn.content;
+            text += "<turn|>\n";
+        }
+        text += "<|turn>model\n";
+        return text;
+    }
     // A model that brings a way of its own that nobody knows gets the most common one.
     for (const char * way : {own, (const char *) nullptr}) {
         int32_t length = llama_chat_apply_template(way, turns.data(), turns.size(), true, buffer.data(), (int32_t) buffer.size());
@@ -261,7 +387,9 @@ llama_sampler * chooser(const llama_vocab * vocab, float temperature, uint32_t s
     } else {
         llama_sampler_chain_add(chain, llama_sampler_init_top_k(40));
         llama_sampler_chain_add(chain, llama_sampler_init_top_p(0.95f, 1));
-        llama_sampler_chain_add(chain, llama_sampler_init_min_p(0.05f, 1));
+        // Nothing that the model finds five times less likely than what it likes best: further down is
+        // where a model that is lost for a word finds one of another language.
+        llama_sampler_chain_add(chain, llama_sampler_init_min_p(0.2f, 1));
         llama_sampler_chain_add(chain, llama_sampler_init_temp(temperature));
         llama_sampler_chain_add(chain, llama_sampler_init_dist(seed));
     }
@@ -269,8 +397,11 @@ llama_sampler * chooser(const llama_vocab * vocab, float temperature, uint32_t s
 }
 
 jint start(JNIEnv * env, Engine * engine, jintArray roles, jobjectArray contents, jint most, jfloat temperature,
-           jbyteArray shape, jint seed) {
+           jbyteArray shape, jint seed, jint lane) {
     engine->end(FINISHED);
+    engine->lane = lane > 0 && lane < LANES ? lane : 0;
+    // An answer begins with a word of its own, and no alphabet is its home yet.
+    engine->written = airmesh::Written();
     engine->prompt_tokens = 0;
     engine->reused_tokens = 0;
     engine->new_tokens = 0;
@@ -289,19 +420,22 @@ jint start(JNIEnv * env, Engine * engine, jintArray roles, jobjectArray contents
     }
 
     const std::string prompt = written_out(engine->model, turns);
-    const std::vector<llama_token> tokens = tokens_of(engine->vocab, prompt, true, true);
+    const std::vector<llama_token> tokens = tokens_of_conversation(engine->vocab, prompt);
     const int32_t room = (int32_t) llama_n_ctx(engine->context);
     engine->prompt_tokens = (int32_t) tokens.size();
     if (tokens.empty() || engine->prompt_tokens + 8 > room) return engine->outcome = TOO_LONG;
+    // Both lanes share the room there is. This conversation comes first.
+    if (engine->prompt_tokens + (int32_t) most + engine->held_by_others() > room) engine->forget_others();
     engine->left = std::min((int32_t) most, room - engine->prompt_tokens);
 
+    std::vector<llama_token> & held = engine->held[engine->lane];
     size_t same = 0;
-    while (same < engine->held.size() && same < tokens.size() && engine->held[same] == tokens[same]) ++same;
+    while (same < held.size() && same < tokens.size() && held[same] == tokens[same]) ++same;
     // The last token has to be computed in any case, because what follows it is the question.
     if (same == tokens.size()) --same;
-    if (same < engine->held.size()) {
-        if (llama_memory_seq_rm(llama_get_memory(engine->context), 0, (llama_pos) same, -1)) {
-            engine->held.resize(same);
+    if (same < held.size()) {
+        if (llama_memory_seq_rm(llama_get_memory(engine->context), engine->lane, (llama_pos) same, -1)) {
+            held.resize(same);
         } else {
             engine->forget();
             same = 0;
@@ -378,6 +512,9 @@ JNIEXPORT jlong JNICALL Java_com_airmesh_llm_Jni_open(JNIEnv * env, jclass, jbyt
         if (trained > 0 && room > trained) room = trained;
         llama_context_params with = llama_context_default_params();
         with.n_ctx = (uint32_t) room;
+        // Two conversations in the room of one: see Engine::held.
+        with.n_seq_max = LANES;
+        with.kv_unified = true;
         with.n_batch = (uint32_t) std::min(room, 512);
         with.n_ubatch = with.n_batch;
         // How many it really are is chosen before every step: see Engine::choose_threads.
@@ -394,6 +531,7 @@ JNIEXPORT jlong JNICALL Java_com_airmesh_llm_Jni_open(JNIEnv * env, jclass, jbyt
         if (threads <= 0) engine->strengths = airmesh::strengths_of_cores();
         engine->choose_threads();
         engine->vocab = llama_model_get_vocab(engine->model);
+        engine->read_alphabets();
         engine->batch = llama_batch_ext_init(engine->context);
         llama_set_abort_callback(engine->context, [](void * data) { return static_cast<Engine *>(data)->stop.load(); }, engine);
         return reinterpret_cast<jlong>(engine);
@@ -456,6 +594,47 @@ JNIEXPORT jint JNICALL Java_com_airmesh_llm_Jni_threads(JNIEnv * env, jclass, ji
     return airmesh::threads_for(std::vector<int32_t>(strong.begin(), strong.end()), cores);
 }
 
+// Where in a text the first letter stands that makes a word of two alphabets, counted in characters. -1 if there is none.
+JNIEXPORT jint JNICALL Java_com_airmesh_llm_Jni_strange(JNIEnv * env, jclass, jbyteArray text) {
+    const std::string given = text_of(env, text);
+    const std::string scripts = airmesh::scripts_of(given.data(), given.size());
+    airmesh::WordEnd end;
+    for (size_t i = 0; i < scripts.size(); ++i) if (!end.take((uint8_t) scripts[i])) return (jint) i;
+    return -1;
+}
+
+// Which of some pieces could come after a text, if they were all that a model could write and `logits` what it makes of each.
+JNIEXPORT jbooleanArray JNICALL Java_com_airmesh_llm_Jni_follows(JNIEnv * env, jclass, jbyteArray text, jobjectArray pieces, jfloatArray logits) {
+    const std::string given = text_of(env, text);
+    const std::string before = airmesh::scripts_of(given.data(), given.size());
+    airmesh::Written written;
+    written.take(before.data(), before.size());
+
+    const jsize count = env->GetArrayLength(pieces);
+    std::vector<std::string> scripts((size_t) count);
+    std::vector<uint8_t> begins((size_t) count);
+    for (jsize i = 0; i < count; ++i) {
+        auto bytes = (jbyteArray) env->GetObjectArrayElement(pieces, i);
+        const std::string piece = text_of(env, bytes);
+        env->DeleteLocalRef(bytes);
+        scripts[(size_t) i] = airmesh::scripts_of(piece.data(), piece.size());
+        begins[(size_t) i] = airmesh::begin_of(scripts[(size_t) i].data(), scripts[(size_t) i].size());
+    }
+    std::vector<jfloat> made((size_t) count);
+    env->GetFloatArrayRegion(logits, 0, count, made.data());
+    float shares[256];
+    airmesh::shares_of(made.data(), begins.data(), begins.size(), shares);
+
+    std::vector<jboolean> may((size_t) count);
+    for (size_t i = 0; i < (size_t) count; ++i) {
+        const bool lets = written.lets(scripts[i].data(), scripts[i].size(), begins[i], [&]() -> const float * { return shares; });
+        may[i] = lets ? JNI_TRUE : JNI_FALSE;
+    }
+    jbooleanArray result = env->NewBooleanArray(count);
+    env->SetBooleanArrayRegion(result, 0, count, may.data());
+    return result;
+}
+
 JNIEXPORT jint JNICALL Java_com_airmesh_llm_Jni_count(JNIEnv * env, jclass, jlong handle, jbyteArray text) {
     try {
         return (jint) tokens_of(reinterpret_cast<Engine *>(handle)->vocab, text_of(env, text), false, false).size();
@@ -471,10 +650,10 @@ JNIEXPORT void JNICALL Java_com_airmesh_llm_Jni_stop(JNIEnv *, jclass, jlong han
 
 JNIEXPORT jint JNICALL Java_com_airmesh_llm_Jni_start(
         JNIEnv * env, jclass, jlong handle, jintArray roles, jobjectArray contents, jint most, jfloat temperature,
-        jbyteArray shape, jint seed) {
+        jbyteArray shape, jint seed, jint lane) {
     auto engine = reinterpret_cast<Engine *>(handle);
     try {
-        return start(env, engine, roles, contents, most, temperature, shape, seed);
+        return start(env, engine, roles, contents, most, temperature, shape, seed, lane);
     } catch (const std::exception & error) {
         remember(error.what());
         engine->forget();

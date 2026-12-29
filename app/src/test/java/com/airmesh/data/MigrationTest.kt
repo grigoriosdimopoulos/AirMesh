@@ -4,6 +4,12 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.airmesh.UpdateTest
+import com.airmesh.agents.Deed
+import com.airmesh.agents.Habits
+import com.airmesh.agents.Profile
+import com.airmesh.agents.RoomAgentStore
+import com.airmesh.agents.Stage
+import com.airmesh.agents.Step
 import com.airmesh.mesh.Identity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -14,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /** Room compares the tables with what it expects whenever it opens a file, so opening it is half of the test. */
 @RunWith(AndroidJUnit4::class)
@@ -54,6 +61,50 @@ class MigrationTest {
         )
         assertEquals(address, database.chats().get(id)!!.address)
         assertEquals(1L, database.chats().withoutKey("ariadne")!!.id)
+        database.close()
+    }
+
+    /** Version 3.1 had agents and no tools for them. */
+    @Test
+    fun `what the agents knew before they had tools is still there`() = runBlocking {
+        val nikos = Identity.generate()
+        val task = UUID.fromString("00000000-0000-0000-0000-0000000000a1")
+        val part = UUID.fromString("00000000-0000-0000-0000-0000000000b1")
+        UpdateTest.writeDatabase(app, "agents.db", version = 4) { db ->
+            db.execSQL(
+                "INSERT INTO crew_members VALUES (?, 'Nikos', ?, 1, 1, 'Qwen3 1.7B', 'history', 1, 2, 77)",
+                arrayOf(nikos.node.toString(), KeyConverters().fromAddress(nikos.address)),
+            )
+            db.execSQL("INSERT INTO agent_habits VALUES (0, 0, 1, 'travel')")
+            db.execSQL(
+                "INSERT INTO agent_tasks VALUES ('$task', NULL, 'Plan three days on Naxos', '', 0, '', 900000, 2, ${Stage.DONE.code}, 5, NULL, " +
+                    "'An answer', NULL, 9, 4000, 1)",
+            )
+            db.execSQL(
+                "INSERT INTO agent_parts VALUES ('$part', '$task', 0, '${nikos.node}', 'Nikos', 'Find the ferries', ${Step.DONE.code}, 0, " +
+                    "'At seven', NULL, NULL, 6, 8)",
+            )
+        }
+        val database = AirMeshDatabase.open(app, "agents.db")
+        val store = RoomAgentStore(database)
+
+        assertEquals(Habits(open = false, sharing = true, gift = "travel"), store.habits())
+        // The internet stays off until the user says otherwise, whatever version they come from.
+        assertEquals(false, database.agents().watchOnline().first())
+        assertEquals(Profile("Qwen3 1.7B", "history", open = true, crew = 2, hands = emptyList()), store.member(nikos.node)!!.profile)
+        val kept = store.task(task)!!
+        assertEquals("An answer", kept.result)
+        assertTrue(kept.deeds.isEmpty())
+        assertTrue(database.agents().task("$task")!!.unseen)
+        assertEquals(listOf("At seven" to emptyList<Deed>()), store.parts(task).map { it.result to it.deeds })
+
+        // And what the new version adds fits in next to it.
+        val deeds = listOf(Deed("weather", "Naxos", Deed.Outcome.DONE), Deed("search", "ferry", Deed.Outcome.OFFLINE, by = "Nikos"))
+        store.save(kept.copy(deeds = deeds))
+        store.save(store.part(part)!!.copy(deeds = deeds.take(1)))
+        assertEquals(deeds, store.task(task)!!.deeds)
+        assertEquals(deeds.take(1), store.part(part)!!.deeds)
+        assertTrue("Saving it again does not make it seen", database.agents().task("$task")!!.unseen)
         database.close()
     }
 }

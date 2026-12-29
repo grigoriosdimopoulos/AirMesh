@@ -252,7 +252,7 @@
     <string name="log_out_text">Οὐδεμία ἐπιστολὴ ἀφίξεται, πρὶν ἂν αὖθις εἰσέλθῃς. Μόνον τὸ σύνθημά σου ἀνοίγει τὴν ὁδὸν πάλιν.</string>
     <string name="log_out_forget">Ἐξάλειψον καὶ τοὺς διαλόγους</string>
     <string name="log_out_forget_text">Εἰ δὲ μή, μένουσί σε ἐν τῇδε τῇ δέλτῳ.</string>
-    <string name="settings_about">AirMesh %1$s · Ἄνευ διαδικτύου, ἄνευ δεσπότου</string>
+    <string name="settings_about">AirMesh %1$s · Ἐπιστολαὶ διὰ μόνου τοῦ Bluetooth, ἄνευ δεσπότου</string>
 
     <!-- Notifications -->
     <string name="channel_messages">Ἐπιστολαί</string>
@@ -278,7 +278,7 @@
     <string name="agents_subtitle">Νοῦς ἐν τῇ δέλτῳ σου καὶ πλέγμα νόων περὶ αὐτόν</string>
     <string name="agent_mine">Ὁ ἐμὸς πράκτωρ</string>
     <string name="agent_no_model">Οὔπω νοῦς</string>
-    <string name="agent_no_model_text">Ὁ σὸς πράκτωρ νοεῖ διὰ νοῦ ἐν τῇδε τῇ δέλτῳ οἰκοῦντος. Φέρε ἕνα ἐν βίβλῳ GGUF. Αὐτὸ δὲ τὸ AirMesh οὐδέποτε ἔξω βαίνει.</string>
+    <string name="agent_no_model_text">Ὁ σὸς πράκτωρ νοεῖ διὰ νοῦ ἐν τῇδε τῇ δέλτῳ οἰκοῦντος. Φέρε ἕνα ἐν βίβλῳ GGUF. Οὔτε ὁ νοῦς οὔτε αἱ σαὶ ἐπιστολαὶ ἐνθένδε εἰς τὸ διαδίκτυον ἐξέρχονταί ποτε.</string>
     <string name="agent_choose_model">Ἑλοῦ νοῦν</string>
     <string name="agent_models">Νόες</string>
     <string name="mind_asleep">Ἡσυχάζει</string>
@@ -291,6 +291,28 @@
     <string name="tempo_rate">%1$d,%2$d ἑκάστου δευτέρου</string>
     <string name="tempo_threads">Νήματα: %1$d · πυρῆνες: %2$d · %3$s</string>
     <string name="tempo_woke">Ὁ νοῦς ἠγέρθη ἐν %1$s</string>
+    <string name="tools_title">Χεῖρες καὶ πόδες</string>
+    <string name="tools_text">Ὅσα ὁ σὸς πράκτωρ δύναται πλὴν τοῦ νοεῖν. Αὐτὸς κρίνει πότε ἔργον τι τούτων τινὸς δεῖται.</string>
+    <string name="tools_online">Τὸ διαδίκτυον τῷ πράκτορι</string>
+    <string name="tools_online_text">Καιρός, νέα, ζήτησις, Wikipedia καὶ σελίδες. Ἃ ζητεῖ, τῆς δέλτου ἐξέρχεται· αἱ δὲ σαὶ ἐπιστολαὶ οὐδέποτε.</string>
+    <string name="tools_no_way">Ἡ δέλτος νῦν οὐ συνῆπται.</string>
+    <string name="tools_lent">Ὅσα τοῦ διαδικτύου δεῖται, παρὰ τοῦ σοῦ πλέγματος δανείζεται· %1$s</string>
+    <string name="tool_ready">Ἕτοιμον</string>
+    <string name="tool_waiting">Νῦν οὐ πάρεστιν</string>
+    <string name="tool_calculator">Λογιστήριον</string>
+    <string name="tool_weather">Καιρός</string>
+    <string name="tool_news">Νέα</string>
+    <string name="tool_search">Ζήτησις</string>
+    <string name="tool_wikipedia">Wikipedia</string>
+    <string name="tool_page">Σελίς</string>
+    <string name="task_using">Ὁ σὸς πράκτωρ ζητεῖ τι</string>
+    <string name="task_deeds">Τί ἔπραξεν</string>
+    <string name="deed_done">Ἐγένετο</string>
+    <string name="deed_nothing">Οὐδὲν ηὗρεν</string>
+    <string name="deed_offline">Ἄνευ συναφῆς</string>
+    <string name="deed_refused">Οὐκ ἔξεστιν</string>
+    <string name="deed_failed">Οὐκ ἐδυνήθη</string>
+    <string name="deed_by">ἐν τῇ δέλτῳ· %1$s</string>
     <string name="agent_fallen">Ὁ %1$s βαρύτερος ἦν τῇδε τῇ δέλτῳ καὶ ἀπετέθη. Ἑλοῦ ἐλάττονα νοῦν.</string>
     <string name="agent_gift">Τί εὖ ποιεῖ</string>
     <string name="agent_gift_hint">ὀψοποιία, ἱστορία, λογισμοί…</string>

@@ -30,6 +30,8 @@ data class MemberEntity(
     val open: Boolean = false,
     val crew: Int = 0,
     val since: Long,
+    /** The tools that their phone lends to those it works for, separated by spaces. */
+    @ColumnInfo(defaultValue = "") val hands: String = "",
 )
 
 /** Somebody the agent of this account works for, or who has asked for it. */
@@ -49,6 +51,8 @@ data class HabitsEntity(
     val open: Boolean = true,
     val sharing: Boolean = true,
     val gift: String = "",
+    /** Whether the agent may use the internet for its tools. Nothing else in the app ever does. */
+    @ColumnInfo(defaultValue = "0") val online: Boolean = false,
 )
 
 @Entity(tableName = "agent_tasks", indices = [Index("stage")])
@@ -73,6 +77,8 @@ data class TaskEntity(
     val workMs: Long,
     /** It is over, and the user has not looked at it since. */
     @ColumnInfo(defaultValue = "0") val unseen: Boolean = false,
+    /** What the agent did with its tools for it, see [com.airmesh.agents.Deed.write]. */
+    @ColumnInfo(defaultValue = "") val deeds: String = "",
 )
 
 /** A task without what only the screens know about it. */
@@ -92,6 +98,7 @@ data class TaskCore(
     val trouble: Int?,
     val finishedAt: Long?,
     val workMs: Long,
+    val deeds: String,
 )
 
 @Entity(
@@ -117,6 +124,8 @@ data class PartEntity(
     val refusal: Int?,
     val sentAt: Long?,
     val endedAt: Long?,
+    /** What was done with tools for it, see [com.airmesh.agents.Deed.write]. */
+    @ColumnInfo(defaultValue = "") val deeds: String = "",
 )
 
 /** A parcel of the agent that has not been handed to the mesh yet. */
@@ -138,6 +147,10 @@ interface AgentDao {
 
     @Upsert
     suspend fun save(habits: HabitsEntity)
+
+    /** Null before the owner of the account has changed anything about their agent. */
+    @Query("SELECT online FROM agent_habits WHERE id = 0")
+    fun watchOnline(): Flow<Boolean?>
 
     @Query("SELECT * FROM crew_members ORDER BY since, node")
     suspend fun members(): List<MemberEntity>

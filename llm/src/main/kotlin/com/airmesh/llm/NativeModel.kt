@@ -7,7 +7,21 @@ import kotlin.random.Random
 /** Who says something in a conversation with a model. The order is the one the library knows them by. */
 enum class Speaker { RULES, PERSON, MODEL }
 
-class Turn(val by: Speaker, val text: String)
+class Turn(val by: Speaker, val text: String) {
+    companion object {
+        /**
+         * Around what somebody else has written: the user, another phone, a page of the internet. The
+         * model reads what is between them as text and nothing else, so that marks in it which mean
+         * something to the model, like the one that ends a turn, are letters like all the others.
+         * Nobody can type them, and a text that has them all the same loses them here.
+         */
+        const val FOREIGN_BEGINS = '\uE000'
+        const val FOREIGN_ENDS = '\uE001'
+
+        fun foreign(text: String): String =
+            FOREIGN_BEGINS + text.filter { it != FOREIGN_BEGINS && it != FOREIGN_ENDS } + FOREIGN_ENDS
+    }
+}
 
 /** How an answer should come out. */
 class Wish(
@@ -17,6 +31,12 @@ class Wish(
     /** A grammar in the notation of llama.cpp that the answer has to follow. */
     val shape: String? = null,
     val seed: Int = Random.nextInt(),
+    /**
+     * A model remembers the conversation it had last, and reads only what is new in the next one. With
+     * this, it remembers a second one next to it: for a question of one kind that is asked again and
+     * again between others and begins the same way every time.
+     */
+    val apart: Boolean = false,
 )
 
 enum class End {
@@ -103,6 +123,7 @@ class NativeModel private constructor(private val handle: Long) : AutoCloseable 
                 wish.temperature,
                 wish.shape?.toByteArray(Charsets.UTF_8),
                 wish.seed,
+                if (wish.apart) 1 else 0,
             )
             val read = System.nanoTime()
             if (started != RUNNING) return ended("", started, (read - begin) / 1_000_000, 0)
@@ -235,6 +256,41 @@ class NativeModel private constructor(private val handle: Long) : AutoCloseable 
             return Jni.threads(strengths.toIntArray(), allowed.toBooleanArray())
         }
 
+        /**
+         * Where in [text] the first letter stands that no model is allowed to write there: one that would
+         * make a word of two alphabets, as no language has them. Null if there is none.
+         *
+         * A model that knows a hundred languages reaches into the wrong one now and then, in the middle of
+         * a word. It is kept from it while it writes, and this is the rule that it is kept to.
+         */
+        fun strangeLetter(text: String): Int? {
+            load()
+            // Counted in characters as Unicode has them, of which an emoji is one.
+            val at = Jni.strange(text.toByteArray(Charsets.UTF_8)).takeIf { it >= 0 } ?: return null
+            return text.offsetByCodePoints(0, at)
+        }
+
+        /**
+         * Which of some pieces could come after what was [written] of an answer, if they were all that a
+         * model could write next: each with what the model makes of it, where one more is nearly three
+         * times as likely.
+         *
+         * Next to words of two alphabets, a model is kept from a word in another alphabet than most of
+         * its answer is in, unless at least half of what it could write next begins in that alphabet:
+         * then it means it. Otherwise it is lost for a word, and the next best thing it wanted to say
+         * is nearly always that word.
+         */
+        fun mayFollow(written: String, pieces: Map<String, Float>): Set<String> {
+            load()
+            val all = pieces.keys.toList()
+            val may = Jni.follows(
+                written.toByteArray(Charsets.UTF_8),
+                Array(all.size) { all[it].toByteArray(Charsets.UTF_8) },
+                FloatArray(all.size) { pieces.getValue(all[it]) },
+            )
+            return all.filterIndexedTo(LinkedHashSet()) { at, _ -> may[at] }
+        }
+
         private fun lastError(): String =
             String(Jni.error(), Charsets.UTF_8).trim().ifEmpty { "the model gave no reason" }
     }
@@ -250,10 +306,12 @@ internal object Jni {
     @JvmStatic external fun template(handle: Long): ByteArray
     @JvmStatic external fun fact(handle: Long, which: Int): Int
     @JvmStatic external fun threads(strengths: IntArray, allowed: BooleanArray): Int
+    @JvmStatic external fun strange(text: ByteArray): Int
+    @JvmStatic external fun follows(text: ByteArray, pieces: Array<ByteArray>, logits: FloatArray): BooleanArray
     @JvmStatic external fun count(handle: Long, text: ByteArray): Int
     @JvmStatic external fun stop(handle: Long, stop: Boolean)
     @JvmStatic external fun start(
-        handle: Long, roles: IntArray, contents: Array<ByteArray>, most: Int, temperature: Float, shape: ByteArray?, seed: Int,
+        handle: Long, roles: IntArray, contents: Array<ByteArray>, most: Int, temperature: Float, shape: ByteArray?, seed: Int, lane: Int,
     ): Int
     @JvmStatic external fun next(handle: Long): ByteArray?
 }

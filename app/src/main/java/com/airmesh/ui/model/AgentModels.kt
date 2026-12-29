@@ -1,6 +1,8 @@
 package com.airmesh.ui.model
 
+import com.airmesh.agents.Call
 import com.airmesh.agents.Credit
+import com.airmesh.agents.Deed
 import com.airmesh.agents.Fit
 import com.airmesh.agents.Habits
 import com.airmesh.agents.ImportException
@@ -43,8 +45,13 @@ data class CrewLine(
     /** How many agents work for it in turn, which makes it a coordinator of its own. */
     val crew: Int = 0,
     val near: Boolean = false,
+    /** The tools that its phone lends to the agent of the user. */
+    val hands: List<String> = emptyList(),
 ) {
     val joined: Boolean get() = standing == Standing.JOINED
+
+    /** The agent of the user can use its tools right now. */
+    val lends: Boolean get() = joined && near && hands.isNotEmpty()
 
     /** Can be given a part of a task right now. */
     val ready: Boolean get() = joined && near && open && (model != null || crew > 0)
@@ -82,6 +89,31 @@ data class Contact(
 
 data class Importing(val copied: Long, val total: Long)
 
+/** Something the agent can do besides thinking. */
+data class ToolLine(
+    /** What the agents call it among themselves, see [com.airmesh.ui.screens.toolName] for what people call it. */
+    val name: String,
+    /** It needs the internet. */
+    val online: Boolean,
+    /** This phone can use it right now. */
+    val ready: Boolean,
+    /** Somebody whose agent works for the user would do it for them right now. */
+    val lent: Boolean = false,
+) {
+    val usable: Boolean get() = ready || lent
+}
+
+/** The tools of the agent, and whether it may go online for them. */
+data class ToolsState(
+    /** The user lets the agent use the internet. */
+    val online: Boolean = false,
+    /** The phone has a way there at this moment. */
+    val connected: Boolean = false,
+    val tools: List<ToolLine> = emptyList(),
+    /** Those who lend theirs right now. */
+    val lenders: List<String> = emptyList(),
+)
+
 data class AgentsState(
     val loaded: Boolean = false,
     /** Of the user. */
@@ -93,6 +125,7 @@ data class AgentsState(
     val importing: Importing? = null,
     val importError: ImportException.Reason? = null,
     val habits: Habits = Habits(),
+    val tools: ToolsState = ToolsState(),
     val crew: List<CrewLine> = emptyList(),
     val leads: List<LeadLine> = emptyList(),
     val tasks: List<TaskLine> = emptyList(),
@@ -124,6 +157,10 @@ data class PartLine(
     val refusal: Refusal? = null,
     /** What the model of this phone has written of it so far, while it writes. */
     val writing: String? = null,
+    /** The tool that the agent of this phone is using for it at this moment. */
+    val using: Call? = null,
+    /** What was done with tools for it. */
+    val deeds: List<Deed> = emptyList(),
 )
 
 data class TaskState(
@@ -136,6 +173,10 @@ data class TaskState(
     val parts: List<PartLine> = emptyList(),
     /** What the model of this phone is writing for the task as a whole: its plan or its last words. */
     val writing: String? = null,
+    /** The tool that the agent of this phone is using for the task as a whole at this moment. */
+    val using: Call? = null,
+    /** What the agent of this phone did with its tools for it. */
+    val deeds: List<Deed> = emptyList(),
     val createdAt: Long = 0,
     val finishedAt: Long? = null,
     /** How long the model of this phone worked on it. */
@@ -158,7 +199,22 @@ fun MemberEntity.toLine(near: Set<NodeId>) = CrewLine(
     open = open,
     crew = crew,
     near = NodeId.parse(node) in near,
+    hands = if (introduced) hands.split(' ').filter { it.isNotEmpty() } else emptyList(),
 )
+
+/** What the agent can do: on this phone, or through one of the [crew]. */
+fun toolsOf(own: List<com.airmesh.agents.Tool>, online: Boolean, connected: Boolean, crew: List<CrewLine>): ToolsState {
+    val lenders = crew.filter { it.lends }
+    return ToolsState(
+        online = online,
+        connected = connected,
+        tools = own.map { tool ->
+            val ready = if (tool.online) online && connected else true
+            ToolLine(tool.name, tool.online, ready, lent = !ready && lenders.any { tool.name in it.hands })
+        },
+        lenders = if (online && connected) emptyList() else lenders.map { it.name },
+    )
+}
 
 fun LeadEntity.toLine(near: Set<NodeId>) = LeadLine(node, name, Standing.of(standing), NodeId.parse(node) in near)
 

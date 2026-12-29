@@ -13,6 +13,8 @@ data class Profile(
     val open: Boolean,
     /** How many agents work for it in turn. */
     val crew: Int,
+    /** The tools that its phone can use for those it works for: the ones that need the internet. */
+    val hands: List<String> = emptyList(),
 )
 
 /** Who did a task, and with whose help. */
@@ -87,12 +89,22 @@ sealed interface Parcel {
     /** "I am on it", with [shared] agents of its own that it shares the task with. */
     data class Accept(val id: UUID, val shared: Int) : Parcel
 
-    data class Result(val id: UUID, val text: String, val credit: Credit) : Parcel
+    /** With what was done with tools on the way to the answer. */
+    data class Result(val id: UUID, val text: String, val credit: Credit, val deeds: List<Deed> = emptyList()) : Parcel
 
     data class Decline(val id: UUID, val reason: Refusal) : Parcel
 
     /** "Stop working on it, nobody waits for the answer any more." */
     data class Cancel(val id: UUID) : Parcel
+
+    /**
+     * "Use this tool for me": from an agent whose phone has no way to the internet to one that works for
+     * it and has. The phone that is asked needs no model for it.
+     */
+    data class Use(val id: UUID, val tool: String, val input: String) : Parcel
+
+    /** What came of a [Use]. */
+    data class Used(val id: UUID, val outcome: Deed.Outcome, val text: String) : Parcel
 
     /** From a version that knows something this one does not. */
     data object Unknown : Parcel
@@ -120,6 +132,8 @@ sealed interface Parcel {
             put(profile.gift.clip(MAX_LABEL))
             put(if (profile.open) 1 else 0)
             put(profile.crew.coerceIn(0, MAX_CREW))
+            // Phones that know nothing of tools stop reading before this.
+            put(profile.hands.take(MAX_HANDS).joinToString(",") { it.clip(Deed.MAX_NAME) })
         }
         fun put(credit: Credit, depth: Int) {
             val helpers = if (depth < creditDepth) credit.helpers.take(MAX_CREW) else emptyList()
@@ -162,6 +176,7 @@ sealed interface Parcel {
                 put(id)
                 put(text.clip(limit))
                 put(credit, 0)
+                put(Deed.write(deeds))
             }
             is Decline -> {
                 out.append('N')
@@ -171,6 +186,18 @@ sealed interface Parcel {
             is Cancel -> {
                 out.append('X')
                 put(id)
+            }
+            is Use -> {
+                out.append('U')
+                put(id)
+                put(tool.clip(Deed.MAX_NAME))
+                put(input.clip(MAX_CONTEXT))
+            }
+            is Used -> {
+                out.append('V')
+                put(id)
+                put(outcome.code)
+                put(text.clip(limit))
             }
             Unknown -> out.append('?')
         }
@@ -187,6 +214,7 @@ sealed interface Parcel {
         const val MAX_CONTEXT = 600
         const val MAX_LABEL = 60
         const val MAX_CREW = 8
+        const val MAX_HANDS = 12
 
         /** How many may pass a task on, one to the next, before somebody has to do it. */
         const val MAX_DEPTH = 4
@@ -228,9 +256,11 @@ sealed interface Parcel {
                 hops = number().toInt().coerceAtMost(MAX_DEPTH),
             )
             'K' -> Accept(id(), number().toInt())
-            'R' -> Result(id(), next(), credit(0))
+            'R' -> Result(id(), next(), credit(0), if (more()) Deed.read(next()) else emptyList())
             'N' -> Decline(id(), Refusal.of(number().toInt()))
             'X' -> Cancel(id())
+            'U' -> Use(id(), next(), next())
+            'V' -> Used(id(), Deed.Outcome.of(number().toInt()), next())
             else -> Unknown
         }
 
@@ -246,7 +276,14 @@ sealed interface Parcel {
         private fun number(): Long = next().toLong().also { require(it >= 0) }
         private fun flag(): Boolean = number() == 1L
         private fun id(): UUID = UUID.fromString(next())
-        private fun profile() = Profile(next().ifEmpty { null }, next(), flag(), number().toInt())
+        private fun profile() = Profile(
+            next().ifEmpty { null }, next(), flag(), number().toInt(),
+            // Nothing from a phone that knows nothing of tools.
+            if (more()) next().split(',').filter { it.isNotEmpty() }.take(MAX_HANDS) else emptyList(),
+        )
+
+        /** Whether something follows that this version knows of. */
+        private fun more(): Boolean = at < text.length && text[at].isDigit()
 
         private fun credit(depth: Int): Credit {
             require(depth <= MAX_DEPTH)

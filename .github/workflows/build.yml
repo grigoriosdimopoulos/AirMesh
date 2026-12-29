@@ -35,6 +35,21 @@ jobs:
             app/build/reports/tests
             app/build/frames/story/failed*.png
 
+  live:
+    name: The tools of the agent on the internet as it is today
+    runs-on: ubuntu-latest
+    # A service that is away for a moment says nothing about the app: whoever wants to know reads what was printed.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Weather, news, a search, the encyclopedia and a page
+        run: ./gradlew :mesh-core:test --tests 'com.airmesh.tools.LiveTest' -Pairmesh.live
+
   arm:
     name: Models on the kind of processor phones have
     runs-on: ubuntu-24.04-arm

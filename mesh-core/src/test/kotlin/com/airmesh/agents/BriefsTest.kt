@@ -58,7 +58,7 @@ class BriefsTest {
         assertTrue("Helper 2 is good at: χάρτες" in greek.text)
         assertTrue("Helper 1 is" !in greek.text)
         assertTrue(greek.text.endsWith("in Greek:"), "the language is named")
-        val shown = greek.example!!
+        val shown = greek.examples.single()
         assertTrue("ντομάτ" in shown.answer && "ντομάτ" !in greek.text, "the example is in that language, and apart from the task")
         assertEquals(2, Briefs.parts(shown.answer, 5).size, "and it is what is asked for")
         assertTrue(shown.question.startsWith("Task: ") && shown.question.endsWith("Write exactly 2 numbered lines and nothing else, in Greek:"))
@@ -66,7 +66,7 @@ class BriefsTest {
         val english = Briefs.plan("Plan a trip.", "Write a travel magazine.", listOf("", ""))
         assertEquals(2, english.lines)
         assertTrue("good at" !in english.text)
-        assertTrue("tomatoes" in english.example!!.answer && "tomatoes" !in english.text)
+        assertTrue("tomatoes" in english.examples.single().answer && "tomatoes" !in english.text)
         assertTrue(english.text.endsWith("Write exactly 2 numbered lines and nothing else, in the language of the task:"))
         assertTrue(english.text.startsWith("The bigger task that this one is a part of: Write a travel magazine.\n\nTask: Plan a trip."))
         assertTrue(english.maxTokens < greek.maxTokens)

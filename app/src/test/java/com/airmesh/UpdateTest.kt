@@ -79,9 +79,9 @@ class UpdateTest : AppTest() {
             }
         }
 
-        /** Built from what Room has written down about version 2. */
-        fun writeOldDatabase(context: Context, name: String) {
-            val schema = JSONObject(File("schemas/com.airmesh.data.AirMeshDatabase/2.json").readText()).getJSONObject("database")
+        /** A file as an earlier version of the app has left it, built from what Room has written down about that version. */
+        fun writeDatabase(context: Context, name: String, version: Int, fill: (SQLiteDatabase) -> Unit) {
+            val schema = JSONObject(File("schemas/com.airmesh.data.AirMeshDatabase/$version.json").readText()).getJSONObject("database")
             val file = context.getDatabasePath(name).apply { parentFile!!.mkdirs() }
             SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
                 val tables = schema.getJSONArray("entities")
@@ -93,24 +93,28 @@ class UpdateTest : AppTest() {
                 }
                 val queries = schema.getJSONArray("setupQueries")
                 for (query in List(queries.length(), queries::getString)) db.execSQL(query)
-                db.version = 2
-
-                db.execSQL("INSERT INTO chats VALUES (1, 'Ariadne', 'ariadne', '00112233445566aa', 1000, '')")
-                db.execSQL("INSERT INTO chats VALUES (2, 'Nikos', 'nikos', NULL, 2000, 'half a thought')")
-                db.execSQL("INSERT INTO phones VALUES ('00112233445566aa', 'Ariadne', 'ariadne', x'00', 1, 2, 3, 4, 5)")
-                fun message(id: Int, chat: Int, outgoing: Int, text: String, state: Int) = db.execSQL(
-                    "INSERT INTO messages VALUES ('00000000-0000-0000-0000-00000000000$id', $chat, $outgoing, '$text', ${id * 1000}, $state, 1, NULL, '', NULL, NULL)",
-                )
-                message(1, 1, 0, "On my way", 2)
-                message(2, 1, 1, "Are you there?", 1)
-                message(3, 1, 0, "See you at the harbour", 2)
-                message(4, 2, 1, "Nobody has met him yet", 0)
-                db.execSQL("INSERT INTO packets VALUES ('p', NULL, 1, 5, x'00')")
-                db.execSQL("INSERT INTO announces VALUES ('00112233445566aa', 5, x'00')")
-                db.execSQL("INSERT INTO seen VALUES ('p', 99)")
-                db.execSQL("INSERT INTO settled VALUES ('m', '00112233445566aa', 99)")
-                db.execSQL("INSERT INTO days VALUES (20000, 7, 8, 9)")
+                db.version = version
+                fill(db)
             }
+        }
+
+        /** What version 2.0.3 knew. */
+        fun writeOldDatabase(context: Context, name: String) = writeDatabase(context, name, version = 2) { db ->
+            db.execSQL("INSERT INTO chats VALUES (1, 'Ariadne', 'ariadne', '00112233445566aa', 1000, '')")
+            db.execSQL("INSERT INTO chats VALUES (2, 'Nikos', 'nikos', NULL, 2000, 'half a thought')")
+            db.execSQL("INSERT INTO phones VALUES ('00112233445566aa', 'Ariadne', 'ariadne', x'00', 1, 2, 3, 4, 5)")
+            fun message(id: Int, chat: Int, outgoing: Int, text: String, state: Int) = db.execSQL(
+                "INSERT INTO messages VALUES ('00000000-0000-0000-0000-00000000000$id', $chat, $outgoing, '$text', ${id * 1000}, $state, 1, NULL, '', NULL, NULL)",
+            )
+            message(1, 1, 0, "On my way", 2)
+            message(2, 1, 1, "Are you there?", 1)
+            message(3, 1, 0, "See you at the harbour", 2)
+            message(4, 2, 1, "Nobody has met him yet", 0)
+            db.execSQL("INSERT INTO packets VALUES ('p', NULL, 1, 5, x'00')")
+            db.execSQL("INSERT INTO announces VALUES ('00112233445566aa', 5, x'00')")
+            db.execSQL("INSERT INTO seen VALUES ('p', 99)")
+            db.execSQL("INSERT INTO settled VALUES ('m', '00112233445566aa', 99)")
+            db.execSQL("INSERT INTO days VALUES (20000, 7, 8, 9)")
         }
     }
 }

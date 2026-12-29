@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.airmesh.agents.Agency
 import com.airmesh.agents.Credits
+import com.airmesh.agents.Deed
 import com.airmesh.agents.Habits
 import com.airmesh.agents.ImportException
 import com.airmesh.agents.ModelHost
@@ -18,6 +19,7 @@ import com.airmesh.agents.Stage
 import com.airmesh.agents.Standing
 import com.airmesh.agents.Step
 import com.airmesh.agents.Trouble
+import com.airmesh.agents.Workshop
 import com.airmesh.mesh.Login
 import com.airmesh.mesh.NodeId
 import dagger.assisted.Assisted
@@ -52,7 +54,7 @@ data class TaskWish(
 /** The agent of the user, the people around it and what they do together. */
 @HiltViewModel(assistedFactory = AgentsViewModel.Factory::class)
 class AgentsViewModel @AssistedInject constructor(
-    @Assisted private val session: Login.Session, private val host: ModelHost, shelf: ModelShelf,
+    @Assisted private val session: Login.Session, private val host: ModelHost, shelf: ModelShelf, workshop: Workshop,
 ) : ViewModel() {
     private val agents = session.agents
     private val dao = session.database.agents()
@@ -97,9 +99,12 @@ class AgentsViewModel @AssistedInject constructor(
         )
     }
 
-    val state: StateFlow<AgentsState> = combine(models, people, work, agents.habits) { models, people, work, habits ->
+    private val reach = combine(agents.online, workshop.connected) { online, connected -> online to connected }
+
+    val state: StateFlow<AgentsState> = combine(models, people, work, agents.habits, reach) { models, people, work, habits, (online, connected) ->
         models.copy(
             loaded = true, name = session.account.name, habits = habits,
+            tools = toolsOf(agents.tools, online, connected, people.crew),
             crew = people.crew, leads = people.leads, contacts = people.contacts,
             tasks = work.tasks, served = work.served, servedTasks = work.servedTasks,
         )
@@ -161,6 +166,11 @@ class AgentsViewModel @AssistedInject constructor(
 
     fun setSharing(sharing: Boolean) {
         viewModelScope.launch { change { it.copy(sharing = sharing) } }
+    }
+
+    /** Lets the agent use the internet for its tools, or not any more. */
+    fun setOnline(online: Boolean) {
+        viewModelScope.launch { agents.setOnline(online) }
     }
 
     private suspend fun change(how: (Habits) -> Habits) {
@@ -257,9 +267,13 @@ class TaskViewModel @AssistedInject constructor(
                     credit = part.credit?.let(Credits::read),
                     refusal = part.refusal?.let(Refusal::of),
                     writing = writing?.takeIf { it.partId?.toString() == part.id }?.text,
+                    using = writing?.takeIf { it.partId?.toString() == part.id }?.using,
+                    deeds = Deed.read(part.deeds),
                 )
             },
             writing = writing?.takeIf { it.partId == null }?.text,
+            using = writing?.takeIf { it.partId == null }?.using,
+            deeds = Deed.read(task.deeds),
             createdAt = task.createdAt,
             finishedAt = task.finishedAt,
             workMs = task.workMs,

@@ -8,7 +8,8 @@ package com.airmesh.llm
 internal class Voice {
     private val pending = StringBuilder()
     private val said = StringBuilder()
-    private var thinking = false
+    /** The mark that ends what it is thinking aloud at this moment, if it is. */
+    private var thinking: String? = null
     private var begun = false
 
     /** The model has written something after which nothing is meant for anybody. */
@@ -28,15 +29,16 @@ internal class Voice {
         pending.append(piece)
         val out = StringBuilder()
         while (true) {
-            if (thinking) {
-                val close = pending.indexOf(THINK_END)
+            val until = thinking
+            if (until != null) {
+                val close = pending.indexOf(until)
                 if (close < 0) {
                     // Only the end of what it thinks could be the beginning of the mark that ends it.
-                    pending.delete(0, maxOf(0, pending.length - (THINK_END.length - 1)))
+                    pending.delete(0, maxOf(0, pending.length - (until.length - 1)))
                     break
                 }
-                pending.delete(0, close + THINK_END.length)
-                thinking = false
+                pending.delete(0, close + until.length)
+                thinking = null
                 continue
             }
             val (at, mark) = marks.map { pending.indexOf(it) to it }.filter { it.first >= 0 }.minByOrNull { it.first } ?: (-1 to "")
@@ -48,8 +50,9 @@ internal class Voice {
             }
             out.append(pending, 0, at)
             pending.delete(0, at + mark.length)
-            if (mark == THINK_START) {
-                thinking = true
+            val closes = thoughts[mark]
+            if (closes != null) {
+                thinking = closes
                 thought = true
             } else {
                 ended = true
@@ -62,7 +65,7 @@ internal class Voice {
 
     /** What was held back because it could have been the beginning of a mark. */
     fun end(): String {
-        val rest = if (thinking || ended) "" else pending.toString()
+        val rest = if (thinking != null || ended) "" else pending.toString()
         pending.setLength(0)
         return say(rest)
     }
@@ -85,13 +88,13 @@ internal class Voice {
     }
 
     private companion object {
-        const val THINK_START = "<think>"
-        const val THINK_END = "</think>"
+        /** How models begin to think aloud, and how each of them ends it. */
+        val thoughts = mapOf("<think>" to "</think>", "<|channel>thought" to "<channel|>")
 
-        /** After any of these but the first, the model is talking to itself. */
-        val marks = listOf(
-            THINK_START, "<|im_end|>", "<|im_start|>", "<end_of_turn>", "<start_of_turn>", "<|eot_id|>", "<|endoftext|>",
-            "<|end_of_text|>", "<|end|>", "<|user|>", "<|assistant|>", "</s>", "<｜end▁of▁sentence｜>",
+        /** After any of these that does not begin a thought, the model is talking to itself. */
+        val marks = thoughts.keys + listOf(
+            "<|im_end|>", "<|im_start|>", "<end_of_turn>", "<start_of_turn>", "<|eot_id|>", "<|endoftext|>",
+            "<|end_of_text|>", "<|end|>", "<|user|>", "<|assistant|>", "</s>", "<｜end▁of▁sentence｜>", "<turn|>", "<|turn>",
         )
         val LONGEST = marks.maxOf { it.length }
     }

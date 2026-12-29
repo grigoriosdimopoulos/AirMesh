@@ -197,6 +197,7 @@ private fun AgentsPage(session: Login.Session, padding: PaddingValues, onScreen:
             onGift = model::onGift,
             onOpen = model::setOpen,
             onSharing = model::setSharing,
+            onOnline = model::setOnline,
             onInvite = model::invite,
             onDismiss = model::dismiss,
             onAnswer = model::answer,

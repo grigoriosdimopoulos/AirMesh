@@ -253,7 +253,7 @@
     <string name="log_out_text">Μέχρι να συνδεθείς ξανά δεν φτάνει κανένα μήνυμα. Μόνο ο κωδικός σου σε φέρνει πίσω.</string>
     <string name="log_out_forget">Διαγραφή και των συνομιλιών</string>
     <string name="log_out_forget_text">Αλλιώς σε περιμένουν σε αυτό το κινητό.</string>
-    <string name="settings_about">AirMesh %1$s · Χωρίς ίντερνετ, χωρίς διακομιστή</string>
+    <string name="settings_about">AirMesh %1$s · Μηνύματα μόνο με Bluetooth, χωρίς διακομιστή</string>
 
     <!-- Notifications -->
     <string name="channel_messages">Μηνύματα</string>
@@ -280,7 +280,7 @@
     <string name="agents_subtitle">Ένα μυαλό μέσα στο κινητό σου και ένα πλέγμα από μυαλά γύρω του</string>
     <string name="agent_mine">Ο πράκτοράς μου</string>
     <string name="agent_no_model">Χωρίς μοντέλο ακόμα</string>
-    <string name="agent_no_model_text">Ο πράκτοράς σου σκέφτεται με ένα γλωσσικό μοντέλο που ζει μέσα στο κινητό. Φέρε ένα σε αρχείο GGUF. Το ίδιο το AirMesh δεν συνδέεται ποτέ στο ίντερνετ.</string>
+    <string name="agent_no_model_text">Ο πράκτοράς σου σκέφτεται με ένα γλωσσικό μοντέλο που ζει μέσα στο κινητό. Φέρε ένα σε αρχείο GGUF. Ούτε το μοντέλο ούτε τα μηνύματά σου φεύγουν ποτέ από εδώ για το ίντερνετ.</string>
     <string name="agent_choose_model">Διάλεξε μοντέλο</string>
     <string name="agent_models">Μοντέλα</string>
     <string name="mind_asleep">Ξεκουράζεται</string>
@@ -293,6 +293,28 @@
     <string name="tempo_rate">%1$d,%2$d το δευτερόλεπτο</string>
     <string name="tempo_threads">Νήματα: %1$d · πυρήνες: %2$d · %3$s</string>
     <string name="tempo_woke">Το μοντέλο φορτώθηκε σε %1$s</string>
+    <string name="tools_title">Χέρια και πόδια</string>
+    <string name="tools_text">Ό,τι μπορεί να κάνει ο πράκτοράς σου εκτός από το να σκέφτεται. Αποφασίζει μόνος του πότε μια εργασία χρειάζεται κάτι από αυτά.</string>
+    <string name="tools_online">Ίντερνετ για τον πράκτορα</string>
+    <string name="tools_online_text">Καιρός, ειδήσεις, αναζήτηση, Wikipedia και σελίδες. Ό,τι ψάχνει φεύγει από το κινητό. Τα μηνύματά σου ποτέ.</string>
+    <string name="tools_no_way">Το κινητό δεν έχει σύνδεση αυτή τη στιγμή.</string>
+    <string name="tools_lent">Όσα θέλουν ίντερνετ τα δανείζεται από το πλέγμα σου: %1$s</string>
+    <string name="tool_ready">Έτοιμο</string>
+    <string name="tool_waiting">Όχι διαθέσιμο αυτή τη στιγμή</string>
+    <string name="tool_calculator">Αριθμομηχανή</string>
+    <string name="tool_weather">Καιρός</string>
+    <string name="tool_news">Ειδήσεις</string>
+    <string name="tool_search">Αναζήτηση</string>
+    <string name="tool_wikipedia">Wikipedia</string>
+    <string name="tool_page">Ιστοσελίδα</string>
+    <string name="task_using">Ο πράκτοράς σου ψάχνει κάτι</string>
+    <string name="task_deeds">Τι έκανε</string>
+    <string name="deed_done">Έγινε</string>
+    <string name="deed_nothing">Δεν βρήκε τίποτα</string>
+    <string name="deed_offline">Χωρίς σύνδεση</string>
+    <string name="deed_refused">Δεν επιτρέπεται</string>
+    <string name="deed_failed">Δεν τα κατάφερε</string>
+    <string name="deed_by">στο κινητό: %1$s</string>
     <string name="agent_fallen">Το μοντέλο %1$s ήταν πολύ βαρύ για αυτό το κινητό και μπήκε στην άκρη. Διάλεξε ένα μικρότερο.</string>
     <string name="agent_gift">Σε τι είναι καλός</string>
     <string name="agent_gift_hint">μαγειρική, ιστορία, κώδικας…</string>

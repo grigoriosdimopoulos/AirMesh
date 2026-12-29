@@ -6,6 +6,8 @@ import com.airmesh.agents.Credit
 import com.airmesh.agents.Habits
 import com.airmesh.agents.Thought
 import com.airmesh.agents.Town
+import com.airmesh.tools.Hands
+import com.airmesh.tools.ScriptedWeb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -24,6 +26,10 @@ import kotlin.test.Test
  * and writes down what every agent was asked and what it answered.
  */
 class Lab {
+    private companion object {
+        const val DOWN = "[down]"
+    }
+
     private val out = StringBuilder()
 
     private fun say(line: String = "") {
@@ -42,10 +48,19 @@ class Lab {
                 Asked.SUMMARY -> "SUMS UP"
                 Asked.PART -> "WRITES ITS PART"
                 Asked.ANSWER -> "ANSWERS"
+                Asked.TOOLS -> "SAYS WHICH TOOLS"
             }
             if (whole) {
                 say("    ┌ $who is told: ${thought.rules}")
+                thought.examples.forEach { example ->
+                    example.question.lines().forEach { say("    ┆ $it") }
+                    example.answer.lines().forEach { say("    ┆ → $it") }
+                }
                 thought.text.lines().forEach { say("    │ $it") }
+                thought.rounds.forEach { round ->
+                    round.wrote.lines().forEach { say("    │ → $it") }
+                    round.heard.joinToString("") { it.text }.lines().forEach { say("    │ $it") }
+                }
             }
             val started = System.nanoTime()
             val answer = try {
@@ -54,7 +69,8 @@ class Lab {
                 say("  [$who] $kind and fails: $e")
                 throw e
             }
-            say("  [$who] $kind, ${(System.nanoTime() - started) / 100_000_000 / 10.0} s:")
+            val pace = (inner as? ModelBrain)?.pace?.let { ", read ${it.read} tokens in ${it.readMs} ms and wrote ${it.written} in ${it.writeMs} ms" }.orEmpty()
+            say("  [$who] $kind, ${(System.nanoTime() - started) / 100_000_000 / 10.0} s$pace:")
             answer.lines().forEach { say("      $it") }
             return answer
         }
@@ -66,6 +82,7 @@ class Lab {
     /**
      * What a model really writes when it is asked the questions in `-Pairmesh.llm.lab.raw=<one|another>` or `=@<file>`
      * the way somebody is who has the task alone: every mark of it, how much of it, and how long it took.
+     * With `-Pairmesh.llm.lab.times=<how often>` it is asked each of them that many times.
      */
     @Test
     fun raw() {
@@ -80,18 +97,23 @@ class Lab {
             engine.template.lines().forEach { say("    $it") }
             // Letters that are not Latin do not survive the way here, so they come in a file, one question a line.
             val asked = if (questions.startsWith("@")) File(questions.drop(1)).readLines(Charsets.UTF_8) else questions.split('|')
+            val times = System.getProperty("airmesh.llm.lab.times")?.toInt() ?: 1
             for (question in asked.filter { it.isNotBlank() }) {
                 val thought = com.airmesh.agents.Briefs.alone(question.trim(), "")
                 say()
                 say("═══ ${question.trim()} ═══")
-                val started = System.nanoTime()
-                val answer = engine.answer(
-                    listOf(Turn(Speaker.RULES, thought.rules), Turn(Speaker.PERSON, thought.text)),
-                    Wish(maxTokens = thought.maxTokens, temperature = thought.temperature, seed = 1),
-                )
-                val seconds = (System.nanoTime() - started) / 1e9
-                say("  as it is written, ${answer.end}: ${answer.promptTokens} tokens read, ${answer.newTokens} written in ${"%.1f".format(seconds)} s")
-                answer.text.lines().forEach { say("    │$it") }
+                // A model does not write the same every time, and what it gets wrong it gets wrong now and then.
+                for (seed in 1..times) {
+                    val started = System.nanoTime()
+                    val answer = engine.answer(
+                        listOf(Turn(Speaker.RULES, thought.rules), Turn(Speaker.PERSON, thought.text)),
+                        Wish(maxTokens = thought.maxTokens, temperature = thought.temperature, seed = seed),
+                    )
+                    val seconds = (System.nanoTime() - started) / 1e9
+                    say("  as it is written, ${answer.end}: ${answer.promptTokens} tokens read, ${answer.newTokens} written in ${"%.1f".format(seconds)} s")
+                    answer.text.lines().forEach { say("    │$it") }
+                }
+                if (times > 1) continue
                 val again = System.nanoTime()
                 val heard = runBlocking { ModelBrain(engine, "it").think(thought) }
                 say("  as the agent hears it, after ${"%.1f".format((System.nanoTime() - again) / 1e9)} s:")
@@ -103,10 +125,102 @@ class Lab {
         }
     }
 
+    /** Whether the services of the made-up internet are all away right now. */
+    private var down = false
+
+    /** An internet that says the same every time, and knows a few things only. */
+    private fun madeUp() = ScriptedWeb { address ->
+        fun asked(name: String) = java.net.URLDecoder.decode(address.substringAfter("$name=", "").substringBefore('&'), "UTF-8").lowercase()
+        val wanted = asked("q")
+        when {
+            down -> "!It did not answer in time."
+            "geocoding-api" in address -> address.substringAfter("name=").substringBefore('&').let { name ->
+                if (name.lowercase() in setOf("ατλαντίδα", "atlantis")) "{}" else
+                    """{"results":[{"name":"$name","latitude":39.5,"longitude":21.53,"elevation":905.0,"country":"Ελλάδα","admin1":"Θεσσαλία"}]}"""
+            }
+            "api.open-meteo" in address -> """{"current":{"time":"2026-12-29T09:15","temperature_2m":2.6,"apparent_temperature":-0.8,"relative_humidity_2m":86,"weather_code":71,"wind_speed_10m":11.6},
+                "daily":{"time":["2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02","2027-01-03","2027-01-04"],"weather_code":[73,3,0,61,1,2,63],
+                "temperature_2m_max":[4.6,6.2,8.9,7.0,9.4,10.1,6.3],"temperature_2m_min":[-1.4,-2.0,-3.5,1.0,0.2,1.8,2.5],
+                "precipitation_sum":[4.25,0.0,0.0,6.5,0.0,0.0,11.2],"precipitation_probability_max":[90,35,5,80,10,20,95],"wind_speed_10m_max":[19.0,12.1,44.4,20.0,9.0,14.2,31.0]}}"""
+            "news.google" in address -> """<rss><channel>
+                <item><title>Χιόνια στα ορεινά και κρύο σε όλη τη χώρα - Η Εφημερίδα</title><pubDate>Tue, 29 Dec 2026 06:40:00 GMT</pubDate><source>Η Εφημερίδα</source></item>
+                <item><title>Τι αλλάζει στα διόδια από την 1η Ιανουαρίου - Το Κανάλι</title><pubDate>Tue, 29 Dec 2026 05:10:00 GMT</pubDate><source>Το Κανάλι</source></item>
+                <item><title>Νίκη του Ολυμπιακού στην Ευρωλίγκα με 85-79 - Τα Σπορ</title><pubDate>Mon, 28 Dec 2026 21:30:00 GMT</pubDate><source>Τα Σπορ</source></item>
+                <item><title>Αυξήσεις στο ρεύμα από τον Ιανουάριο, τι ανακοίνωσαν οι πάροχοι - Οικονομία</title><pubDate>Mon, 28 Dec 2026 18:00:00 GMT</pubDate><source>Οικονομία</source></item>
+                </channel></rss>"""
+            "duckduckgo" in address -> {
+                fun hit(title: String, at: String, text: String) =
+                    """<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=${java.net.URLEncoder.encode(at, "UTF-8")}&amp;rut=1">$title</a><a class="result__snippet" href="x">$text</a></div>"""
+                when {
+                    "bitcoin" in wanted -> hit("Bitcoin price today, BTC to USD live", "https://www.coins.example/bitcoin", "The live Bitcoin price today is 87,450 USD, up 1.2% in the last 24 hours.") +
+                        hit("Bitcoin (BTC) τιμή σε ευρώ", "https://www.agora.example/btc-eur", "Η τιμή του Bitcoin σήμερα είναι 74.320 ευρώ.")
+                    "πρωθυπουργ" in wanted || "prime minister" in wanted -> hit("Πρωθυπουργός της Ελλάδας - Κυβέρνηση", "https://www.government.example/pm", "Πρωθυπουργός της Ελλάδας είναι ο Αλέξης Παραδειγματόπουλος, από τον Ιούνιο του 2026.")
+                    "naxos" in wanted || "νάξο" in wanted -> hit("Piraeus – Naxos ferry timetable", "https://www.ferries.example/piraeus-naxos", "Ferries leave Piraeus for Naxos at 07:25 and 17:30 every day.")
+                    else -> hit("Results for $wanted", "https://www.results.example/1", "A page about $wanted with some general information and nothing in particular.")
+                }
+            }
+            "wikipedia" in address && "generator=search" in address && listOf("καποδ", "kapod", "capod").any { it in asked("gsrsearch") } ->
+                """{"query":{"pages":[{"title":"Ιωάννης Καποδίστριας","index":1,"extract":"Ο Ιωάννης Καποδίστριας (Κέρκυρα, 1776 – Ναύπλιο, 1831) ήταν Έλληνας διπλωμάτης και πολιτικός. Υπήρξε υπουργός Εξωτερικών της Ρωσικής Αυτοκρατορίας και ο πρώτος Κυβερνήτης της Ελλάδας, από το 1828 ως τη δολοφονία του στο Ναύπλιο το 1831."}]}}"""
+            "wikipedia" in address -> """{"query":{"search":[]}}"""
+            "in.gr" in address -> """<html><head><title>in.gr | Ειδήσεις</title></head><body><main><article><h2>Χιόνια στα ορεινά της Θεσσαλίας</h2><p>Κλειστοί δρόμοι στην Πίνδο, ανοιχτά τα σχολεία στα πεδινά.</p></article>
+                <article><h2>Νέα μέτρα για τα ενοίκια</h2><p>Η κυβέρνηση ανακοίνωσε επιδότηση ενοικίου για νέους έως 30 ετών.</p></article>
+                <article><h2>Ολυμπιακός – Ρεάλ 85-79</h2><p>Μεγάλη νίκη στο ΣΕΦ για την Ευρωλίγκα.</p></article></main></body></html>"""
+            else -> """<html><head><title>A page</title></head><body><main><p>Ferries leave Piraeus for Naxos at 07:25 and 17:30 every day. The trip takes about five hours. Tickets cost from 42 euros.</p></main></body></html>"""
+        }
+    }
+
+    /**
+     * What a model does with tools: which ones it asks for, and what it makes of what they found. The
+     * internet is made up, so that it says the same every time. Runs with `-Pairmesh.llm.lab.tools=@<file>`,
+     * one question a line. A question that begins with "[down]" is asked while no service answers.
+     */
+    @Test
+    fun tools() {
+        val path = System.getProperty("airmesh.llm.lab")
+        val wanted = System.getProperty("airmesh.llm.lab.tools")
+        Assume.assumeTrue("no model to try", path != null && wanted != null)
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+        val engine = Models.open(File(path), contextTokens = 4_096, threads = threads)
+        val name = File(path).name
+        say("Model: $name — ${engine.description}, ${engine.contextTokens} tokens, $threads threads")
+        val street = Executors.newSingleThreadExecutor()
+        val scope = CoroutineScope(street.asCoroutineDispatcher() + SupervisorJob())
+        val questions = (if (wanted.startsWith("@")) File(wanted.drop(1)).readLines(Charsets.UTF_8) else wanted.split('|')).map { it.trim() }.filter { it.isNotEmpty() }
+        val whole = System.getProperty("airmesh.llm.lab.only") == "whole"
+        try {
+            runBlocking {
+                withContext(scope.coroutineContext.minusKey(kotlinx.coroutines.Job)) {
+                    val town = Town(scope, System::currentTimeMillis, latencyMs = 20)
+                    val web = madeUp()
+                    val anna = town.citizen("Anna", Watched("Anna", ModelBrain(engine, name), whole))
+                    anna.hands = Hands.all(web, { java.util.Locale.forLanguageTag("el-GR") }, { java.time.ZoneId.of("Europe/Athens") })
+                    for (question in questions) {
+                        say()
+                        say("═══ $question ═══")
+                        web.asked.clear()
+                        down = question.startsWith(DOWN)
+                        val started = System.currentTimeMillis()
+                        val id = anna.agency.start(question.removePrefix(DOWN).trim())
+                        while (anna.task(id).stage.open) delay(50)
+                        val done = anna.task(id)
+                        done.deeds.forEach { say("  DID ${it.tool}: ${it.input} → ${it.outcome}") }
+                        say("  ── ${done.stage} after ${(System.currentTimeMillis() - started) / 100 / 10.0} s ${done.trouble ?: ""}")
+                        done.result.orEmpty().lines().forEach { say("    $it") }
+                    }
+                }
+            }
+        } finally {
+            scope.cancel()
+            street.shutdown()
+            engine.close()
+            File("build/tools-$name.txt").apply { parentFile?.mkdirs() }.writeText(out.toString())
+        }
+    }
+
     @Test
     fun trials() {
         val path = System.getProperty("airmesh.llm.lab")
-        Assume.assumeTrue("no model to try", path != null && System.getProperty("airmesh.llm.lab.raw") == null)
+        Assume.assumeTrue("no model to try", path != null && System.getProperty("airmesh.llm.lab.raw") == null && System.getProperty("airmesh.llm.lab.tools") == null)
         val only = System.getProperty("airmesh.llm.lab.only")?.split(',')?.map { it.trim().toInt() }
         // A trial runs alone, so it may use what the machine has.
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)

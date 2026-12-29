@@ -49,8 +49,6 @@ class RoomAgentStore(
 
 fun HabitsEntity.toHabits() = Habits(open = open, sharing = sharing, gift = gift)
 
-fun Habits.toEntity() = HabitsEntity(open = open, sharing = sharing, gift = gift)
-
 fun MemberEntity.toMember(): Member? {
     val node = NodeId.parse(node) ?: return null
     return Member(
@@ -58,7 +56,7 @@ fun MemberEntity.toMember(): Member? {
         name = name,
         address = address,
         standing = Standing.of(standing),
-        profile = if (introduced) Profile(model, gift, open, crew) else null,
+        profile = if (introduced) Profile(model, gift, open, crew, hands.split(' ').filter { it.isNotEmpty() }) else null,
         since = since,
     )
 }
@@ -74,6 +72,8 @@ fun Member.toEntity() = MemberEntity(
     open = profile?.open ?: false,
     crew = profile?.crew ?: 0,
     since = since,
+    // A name is one word of letters, and whatever else arrives is not kept.
+    hands = profile?.hands.orEmpty().filter { name -> name.isNotEmpty() && name.all { it.isLetterOrDigit() } }.joinToString(" "),
 )
 
 fun LeadEntity.toLead(): Lead? {
@@ -99,6 +99,7 @@ fun TaskEntity.toTask() = Task(
     trouble = trouble?.let(Trouble::of),
     finishedAt = finishedAt,
     workMs = workMs,
+    deeds = Deed.read(deeds),
 )
 
 fun Task.toCore() = TaskCore(
@@ -117,6 +118,7 @@ fun Task.toCore() = TaskCore(
     trouble = trouble?.code,
     finishedAt = finishedAt,
     workMs = workMs,
+    deeds = Deed.write(deeds),
 )
 
 fun PartEntity.toPart(): Part? {
@@ -135,6 +137,7 @@ fun PartEntity.toPart(): Part? {
         refusal = refusal?.let(Refusal::of),
         sentAt = sentAt,
         endedAt = endedAt,
+        deeds = Deed.read(deeds),
     )
 }
 
@@ -152,6 +155,7 @@ fun Part.toEntity() = PartEntity(
     refusal = refusal?.code,
     sentAt = sentAt,
     endedAt = endedAt,
+    deeds = Deed.write(deeds),
 )
 
 /** Who worked on something, and who worked for them, as text. */

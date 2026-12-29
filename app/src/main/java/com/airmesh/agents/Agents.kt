@@ -1,7 +1,9 @@
 package com.airmesh.agents
 
 import android.util.Log
+import androidx.room.withTransaction
 import com.airmesh.data.AirMeshDatabase
+import com.airmesh.data.HabitsEntity
 import com.airmesh.data.LetterEntity
 import com.airmesh.mesh.Address
 import com.airmesh.mesh.Identity
@@ -12,8 +14,11 @@ import com.airmesh.notification.AgentAlerts
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -31,9 +36,22 @@ class Agents(
     private val messenger: Messenger,
     val host: ModelHost,
     private val alerts: AgentAlerts,
+    private val workshop: Workshop,
 ) : ParcelDesk {
     private val dao = database.agents()
     val self: NodeId = identity.node
+
+    /** Whether the owner lets the agent use the internet for its tools. Nobody else in the app ever does. */
+    val online: Flow<Boolean> = dao.watchOnline().map { it == true }.distinctUntilChanged()
+
+    /** The same, for the tools themselves, which ask before every step. */
+    @Volatile private var mayGoOnline = false
+
+    /** What the agent can do besides thinking. */
+    val tools: List<Tool> = workshop.tools { mayGoOnline }
+
+    /** Whether the tools that need the internet can be used at this moment. */
+    val reaching: Flow<Boolean> = combine(online, workshop.connected) { may, connected -> may && connected }.distinctUntilChanged()
 
     /** Rings whenever a parcel may be waiting to be handed to the mesh. */
     private val bell = Channel<Unit>(Channel.CONFLATED)
@@ -47,6 +65,7 @@ class Agents(
         post = { id, to, parcel -> dao.post(LetterEntity(id.toString(), to, parcel.write(NOTICE), System.currentTimeMillis())) },
         brain = host::brain,
         near = { messenger.peers.value.mapTo(HashSet()) { it.node } },
+        hands = { tools },
     )
 
     /** What the model is writing right now. */
@@ -71,13 +90,33 @@ class Agents(
         launch { for (ring in bell) deliver() }
         // Those the agent works for want to know what it thinks with.
         launch { host.mind.map { it.model?.file }.distinctUntilChanged().drop(1).collect { agency.changed() } }
+        launch { online.collect { mayGoOnline = it } }
+        // And which tools their phone would lend them. A way to the internet comes and goes, so only one that stays is news.
+        launch {
+            reaching.drop(1).collectLatest {
+                delay(workshop.settlesMs)
+                agency.changed()
+            }
+        }
+        // Known before the first task is looked at.
+        mayGoOnline = dao.habits()?.online == true
         bell.trySend(Unit)
         agency.run()
     }
 
     suspend fun setHabits(habits: Habits) {
-        dao.save(habits.toEntity())
+        change { it.copy(open = habits.open, sharing = habits.sharing, gift = habits.gift) }
         agency.changed()
+    }
+
+    /** Lets the agent use the internet for its tools, or not any more. */
+    suspend fun setOnline(online: Boolean) {
+        change { it.copy(online = online) }
+        mayGoOnline = online
+    }
+
+    private suspend fun change(how: (HabitsEntity) -> HabitsEntity) {
+        database.withTransaction { dao.save(how(dao.habits() ?: HabitsEntity())) }
     }
 
     /** Asks the owner of a chat for their agent. False when nobody has heard of their phone yet. */
@@ -113,6 +152,8 @@ class Agents(
         is Parcel.Result -> "the result of ${parcel.id}"
         is Parcel.Decline -> "a no to the task ${parcel.id}: ${parcel.reason}"
         is Parcel.Cancel -> "the end of the task ${parcel.id}"
+        is Parcel.Use -> "a wish for its tool ${parcel.tool}"
+        is Parcel.Used -> "what its tool found"
         Parcel.Unknown -> "something that only a newer app understands"
     }
 

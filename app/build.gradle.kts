@@ -31,8 +31,8 @@ android {
         applicationId = "com.airmesh"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "3.1.1"
+        versionCode = 9
+        versionName = "3.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

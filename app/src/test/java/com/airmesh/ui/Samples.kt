@@ -1,6 +1,8 @@
 package com.airmesh.ui
 
+import com.airmesh.agents.Call
 import com.airmesh.agents.Credit
+import com.airmesh.agents.Deed
 import com.airmesh.agents.Fit
 import com.airmesh.agents.Habits
 import com.airmesh.agents.Mind
@@ -32,6 +34,8 @@ import com.airmesh.ui.model.SettingsState
 import com.airmesh.ui.model.StatsState
 import com.airmesh.ui.model.TaskLine
 import com.airmesh.ui.model.TaskState
+import com.airmesh.ui.model.ToolLine
+import com.airmesh.ui.model.ToolsState
 import com.airmesh.ui.model.toLine
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -136,8 +140,12 @@ object Samples {
             ModelLine("llama-8b-Q8_0.gguf", "Llama 3.1 8B Instruct", "Q8_0", 8_540_000_000, Fit.TOO_BIG, true, chosen = false),
         ),
         habits = Habits(gift = "ταξίδια, ιστορία"),
+        tools = ToolsState(online = true, connected = true, tools = tools(online = true)),
         crew = listOf(
-            CrewLine("a1", "Αριάδνη", Standing.JOINED, "Gemma 3 4B · Q4_K_M", introduced = true, open = true, crew = 2, near = true),
+            CrewLine(
+                "a1", "Αριάδνη", Standing.JOINED, "Gemma 3 4B · Q4_K_M", introduced = true, open = true, crew = 2, near = true,
+                hands = listOf("weather", "news", "search", "wikipedia", "page"),
+            ),
             CrewLine("b2", "Νίκος", Standing.JOINED, "Qwen3 1.7B · Q4_K_M", introduced = true, open = true, near = true),
             CrewLine("d4", "Ελένη", Standing.JOINED, "Gemma 3 1B · Q4_K_M", introduced = true, open = true),
             CrewLine("c3", "Orestis", Standing.ASKED),
@@ -162,6 +170,16 @@ object Samples {
             Contact(5, "Μαρία", near = false, heard = true),
             Contact(6, "Zoe", near = false, heard = false),
         ),
+    )
+
+    /** The tools of the app, with or without a way to the internet. */
+    fun tools(online: Boolean, lent: Set<String> = emptySet()) = listOf("calculator", "weather", "news", "search", "wikipedia", "page").map {
+        ToolLine(it, online = it != "calculator", ready = online || it == "calculator", lent = it in lent)
+    }
+
+    /** The user keeps the agent off the internet, and somebody whose agent works for them does not. */
+    val agentsOffline = agents.copy(
+        tools = ToolsState(online = false, connected = true, tools = tools(false, agents.crew.first().hands.toSet()), lenders = listOf("Αριάδνη")),
     )
 
     private const val TRIP = "Οργάνωσε ένα τριήμερο στη Νάξο για τέσσερις φίλους τον Ιούνιο, με λίγα χρήματα"
@@ -211,5 +229,27 @@ object Samples {
         ),
         finishedAt = now - 20_000,
         workMs = 96_000,
+    )
+
+    private const val WEATHER = "Τι καιρό έχει σήμερα στην Ελάτη;"
+
+    /** The agent of the phone alone, looking something up. */
+    val taskLooking = TaskState(
+        loaded = true, text = WEATHER, stage = Stage.WORKING, using = Call("weather", "Ελάτη"),
+        createdAt = now - 8_000, name = card.name, model = small.label,
+    )
+
+    val taskLooked = taskLooking.copy(
+        stage = Stage.DONE,
+        using = null,
+        result = "Στην Ελάτη έχει σήμερα **χιόνι** και κρύο: από −3 έως 2 βαθμούς, με ασθενή βόρειο άνεμο. " +
+            "Αύριο ο καιρός ανοίγει, με λίγη συννεφιά και έως 5 βαθμούς.",
+        deeds = listOf(
+            Deed("weather", "Ελάτη", Deed.Outcome.DONE),
+            Deed("search", "Ελάτη χιονοδρομικό ανοιχτό σήμερα", Deed.Outcome.DONE, by = "Αριάδνη"),
+            Deed("page", "https://www.example.gr/elati/xionodromiko", Deed.Outcome.NOTHING, by = "Αριάδνη"),
+        ),
+        finishedAt = now - 2_000,
+        workMs = 41_000,
     )
 }

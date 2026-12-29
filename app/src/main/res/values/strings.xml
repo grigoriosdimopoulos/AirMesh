@@ -254,7 +254,7 @@
     <string name="log_out_text">No message arrives until you log in again. Only your password brings you back.</string>
     <string name="log_out_forget">Delete the chats too</string>
     <string name="log_out_forget_text">Otherwise they wait for you on this phone.</string>
-    <string name="settings_about">AirMesh %1$s · No internet, no server</string>
+    <string name="settings_about">AirMesh %1$s · Messages over Bluetooth only, no server</string>
 
     <!-- Notifications -->
     <string name="channel_messages">Messages</string>
@@ -281,7 +281,7 @@
     <string name="agents_subtitle">A mind in your phone, and a mesh of minds around it</string>
     <string name="agent_mine">My agent</string>
     <string name="agent_no_model">No model yet</string>
-    <string name="agent_no_model_text">Your agent thinks with a language model that lives in this phone. Bring one as a GGUF file. AirMesh itself never goes online.</string>
+    <string name="agent_no_model_text">Your agent thinks with a language model that lives in this phone. Bring one as a GGUF file. Neither the model nor your messages ever leave it for the internet.</string>
     <string name="agent_choose_model">Choose a model</string>
     <string name="agent_models">Models</string>
     <string name="mind_asleep">Resting</string>
@@ -294,6 +294,28 @@
     <string name="tempo_rate">%1$d.%2$d a second</string>
     <string name="tempo_threads">Threads: %1$d · cores: %2$d · %3$s</string>
     <string name="tempo_woke">The model was loaded in %1$s</string>
+    <string name="tools_title">Hands and feet</string>
+    <string name="tools_text">What your agent can do besides thinking. It decides by itself when a task needs one of these.</string>
+    <string name="tools_online">Internet for the agent</string>
+    <string name="tools_online_text">Weather, news, search, Wikipedia and pages. What it looks up leaves the phone. Your messages never do.</string>
+    <string name="tools_no_way">This phone has no connection right now.</string>
+    <string name="tools_lent">What needs the internet is borrowed from your mesh: %1$s</string>
+    <string name="tool_ready">Ready</string>
+    <string name="tool_waiting">Not available right now</string>
+    <string name="tool_calculator">Calculator</string>
+    <string name="tool_weather">Weather</string>
+    <string name="tool_news">News</string>
+    <string name="tool_search">Search</string>
+    <string name="tool_wikipedia">Wikipedia</string>
+    <string name="tool_page">Web page</string>
+    <string name="task_using">Your agent is looking something up</string>
+    <string name="task_deeds">What it did</string>
+    <string name="deed_done">Done</string>
+    <string name="deed_nothing">Found nothing</string>
+    <string name="deed_offline">No connection</string>
+    <string name="deed_refused">Not allowed</string>
+    <string name="deed_failed">Did not work</string>
+    <string name="deed_by">on the phone of %1$s</string>
     <string name="agent_fallen">%1$s was too heavy for this phone and was put away. Choose a smaller model.</string>
     <string name="agent_gift">What it is good at</string>
     <string name="agent_gift_hint">cooking, history, code…</string>

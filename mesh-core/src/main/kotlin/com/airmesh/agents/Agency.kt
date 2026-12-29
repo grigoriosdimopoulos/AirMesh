@@ -3,6 +3,7 @@ package com.airmesh.agents
 import com.airmesh.mesh.Address
 import com.airmesh.mesh.NodeId
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -18,7 +19,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The agent of one account: the model of its phone, the agents of other phones that work for it, and
@@ -31,6 +38,10 @@ import java.util.UUID
  * the phone that waited, so a task ends even when everybody else has walked away.
  *
  * Everything is written down before anything is sent, and all of it goes on after a restart.
+ *
+ * An agent with tools does more than think. Before it answers, its model says which of them it needs,
+ * and it answers from what they found. Tools that need the internet are shared: an agent whose phone
+ * has no way there lets the phone of somebody who works for it use them, which takes no model there.
  */
 class Agency(
     private val self: NodeId,
@@ -43,9 +54,19 @@ class Agency(
     private val near: () -> Set<NodeId>,
     private val clock: () -> Long = System::currentTimeMillis,
     private val tickMs: Long = 15_000,
+    /** What the agent can do besides thinking: every tool of this phone, whether it may use it now or not. */
+    private val hands: () -> List<Tool> = { emptyList() },
+    /** Where on earth this phone is, for the time of day that a model is told. */
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
-    /** One thing for the model to do. */
-    private class Chore(val task: Task, val part: Part?, val thought: Thought)
+    /** One thing for the model to do, with the tools that may help if there are any. */
+    private class Chore(val task: Task, val part: Part?, val thought: Thought, val errand: Errand? = null)
+
+    /** Somebody who is worked for wants a tool of this phone used. */
+    private class Lend(val to: Address, val id: UUID, val call: Call)
+
+    /** The answer that is waited for from a phone that was asked to use a tool. */
+    private class Borrowed(val from: NodeId, val answer: CompletableDeferred<Parcel.Used> = CompletableDeferred())
 
     /** What the model is busy with. */
     private class Doing(val taskId: UUID, val partId: UUID?, val job: Job)
@@ -56,6 +77,9 @@ class Agency(
     private val news = ArrayList<AgencyEvent>()
     private var doing: Doing? = null
     private var sweptAt = 0L
+    private val lends = Channel<Lend>(MAX_LENDS)
+    private val lentAt = ArrayDeque<Long>()
+    private val borrowed = ConcurrentHashMap<UUID, Borrowed>()
 
     private val _writing = MutableStateFlow<Writing?>(null)
 
@@ -78,6 +102,8 @@ class Agency(
                         delay(tickMs)
                     }
                 }
+                // While the model thinks about one thing, the tools can be busy with what others need.
+                launch { for (lend in lends) serve(lend) }
                 while (isActive) {
                     val job = gate.withLock {
                         val chore = store.atOnce { nextChore() } ?: return@withLock null
@@ -147,7 +173,8 @@ class Agency(
     private suspend fun profile(): Profile {
         val habits = store.habits()
         val crew = if (habits.sharing) store.members().count { it.standing == Standing.JOINED } else 0
-        return Profile(brain()?.model, habits.gift, habits.open, crew)
+        val lent = if (habits.open) hands().filter { it.online && it.ready() }.map { it.name } else emptyList()
+        return Profile(brain()?.model, habits.gift, habits.open, crew, lent)
     }
 
     // Tasks of the user ----------------------------------------------------------------------
@@ -280,7 +307,9 @@ class Agency(
                 if (parcel.text.isBlank()) {
                     if (part.step.pending) giveUp(part, Refusal.FAILED)
                 } else {
-                    store.save(part.copy(step = Step.DONE, result = parcel.text, credit = parcel.credit, endedAt = clock()))
+                    store.save(
+                        part.copy(step = Step.DONE, result = parcel.text, credit = parcel.credit, endedAt = clock(), deeds = parcel.deeds),
+                    )
                     doing?.takeIf { it.partId == part.id }?.job?.cancel()
                 }
                 settle(task)
@@ -305,6 +334,21 @@ class Agency(
                     )
                 }
             }
+            is Parcel.Use -> {
+                suspend fun no(why: String) =
+                    post.send(derived("used", parcel.id), from, Parcel.Used(parcel.id, Deed.Outcome.REFUSED, why))
+                val now = clock()
+                while (lentAt.isNotEmpty() && now - lentAt.first() > LENDS_EVERY_MS) lentAt.removeFirst()
+                when {
+                    // Only for those the owner of this phone has agreed to work for, and only while they want that.
+                    store.lead(node)?.standing != Standing.JOINED -> no("This phone does not work for you.")
+                    !store.habits().open -> no("The owner of this phone has paused their agent.")
+                    lentAt.size >= MAX_LENDS -> no("This phone has done enough for now. Try again later.")
+                    lends.trySend(Lend(from, parcel.id, Call(parcel.tool, parcel.input))).isFailure -> no("This phone is busy.")
+                    else -> lentAt += now
+                }
+            }
+            is Parcel.Used -> borrowed[parcel.id]?.takeIf { it.from == node }?.answer?.complete(parcel)
             Parcel.Unknown -> Unit
         }
     }
@@ -505,10 +549,14 @@ class Agency(
         // Somebody who is not worked for any more does not get an answer either.
         val lead = store.lead(finished.from)?.takeIf { it.standing == Standing.JOINED } ?: return
         if (result != null) {
-            val helpers = store.parts(task.id).filter { it.step == Step.DONE && it.result != null }
-                .map { it.credit ?: Credit(it.helperName, null, 0) }
+            val parts = store.parts(task.id)
+            val helpers = parts.filter { it.step == Step.DONE && it.result != null }.map { it.credit ?: Credit(it.helperName, null, 0) }
             val credit = Credit(name(), brain()?.model?.takeIf { finished.workMs > 0 }, finished.workMs, helpers)
-            post.send(derived("result", task.id), lead.address, Parcel.Result(task.id, result, credit))
+            // Whoever gets the answer sees what was done for it, and on whose phone if not on this one.
+            val deeds = finished.deeds + parts.filter { it.result != null }.flatMap { part ->
+                part.deeds.map { if (it.by.isEmpty() && part.helper != self) it.copy(by = part.helperName) else it }
+            }
+            post.send(derived("result", task.id), lead.address, Parcel.Result(task.id, result, credit, deeds.take(Deed.MOST)))
             news += AgencyEvent.Served(lead.node, finished)
         } else if (trouble != Trouble.TOO_LATE) {
             val reason = if (trouble == Trouble.NO_MODEL) Refusal.NO_MODEL else Refusal.FAILED
@@ -521,20 +569,34 @@ class Agency(
     /** The tasks of the owner of the phone come before those of others. */
     private suspend fun nextChore(): Chore? {
         val gift = store.habits().gift
+        val lenders = lenders()
+        // What this phone may use itself, and what somebody who works for its owner would use for it.
+        val tools = hands().filter { tool -> tool.ready() || (tool.online && lenders.any { tool.name in it.profile?.hands.orEmpty() }) }
         for (task in store.openTasks().sortedBy { it.from != null }) {
             val parts = store.parts(task.id)
             when (task.stage) {
                 Stage.PLANNING -> {
-                    val gifts = parts.map { if (it.helper == self) gift else store.member(it.helper)?.profile?.gift.orEmpty() }
+                    // Whoever splits a task should know who can find things out.
+                    val gifts = parts.map { part ->
+                        val profile = if (part.helper == self) null else store.member(part.helper)?.profile
+                        val finds = if (part.helper == self) tools.any { it.online } else profile?.hands?.isNotEmpty() == true
+                        listOfNotNull((if (part.helper == self) gift else profile?.gift.orEmpty()).ifBlank { null }, FINDS.takeIf { finds })
+                            .joinToString("; ")
+                    }
                     return Chore(task, null, Briefs.plan(task.text, task.context, gifts))
                 }
                 Stage.WORKING -> {
-                    val thought = if (task.from == null) Briefs.alone(task.text, gift) else Briefs.work(task.text, task.context, gift)
-                    return Chore(task, null, thought)
+                    if (task.from == null) {
+                        val errand = if (tools.none { it.suits(task.text) }) null else Briefs.alone(task.text, gift, tools, today())
+                        return Chore(task, null, Briefs.alone(task.text, gift), errand)
+                    }
+                    val errand = if (tools.none { it.suits(task.text + "\n" + task.context) }) null else Briefs.work(task.text, task.context, gift, tools, today())
+                    return Chore(task, null, Briefs.work(task.text, task.context, gift), errand)
                 }
                 Stage.WAITING -> parts.firstOrNull { it.step == Step.OWN && it.result == null }?.let { part ->
                     val context = if (part.text == task.text) task.context else task.text
-                    return Chore(task, part, Briefs.work(part.text, context, gift))
+                    val errand = if (tools.none { it.suits(part.text + "\n" + context) }) null else Briefs.work(part.text, context, gift, tools, today())
+                    return Chore(task, part, Briefs.work(part.text, context, gift), errand)
                 }
                 Stage.MERGING -> {
                     val done = parts.filter { it.result != null }
@@ -553,13 +615,9 @@ class Agency(
     private suspend fun perform(chore: Chore) {
         val brain = brain()
         val started = clock()
+        val deeds = ArrayList<Deed>()
         val answer: String? = if (brain == null) null else try {
-            val text = StringBuilder()
-            _writing.value = Writing(chore.task.id, chore.part?.id, chore.task.stage, "")
-            val whole = brain.think(chore.thought) { piece ->
-                text.append(piece)
-                _writing.value = Writing(chore.task.id, chore.part?.id, chore.task.stage, text.toString())
-            }
+            val whole = if (chore.errand == null) think(brain, chore, chore.thought) else act(brain, chore, chore.errand, deeds)
             (if (chore.thought.asked == Asked.PLAN) whole.trim() else Briefs.tidy(whole)).ifEmpty { null }
         } catch (e: CancellationException) {
             throw e
@@ -574,19 +632,161 @@ class Agency(
             when {
                 chore.part != null -> {
                     val part = store.part(chore.part.id)?.takeIf { it.step == Step.OWN && it.result == null } ?: return@change
-                    store.save(if (answer != null) part.copy(result = answer, endedAt = clock()) else part.copy(step = Step.DROPPED, endedAt = clock()))
+                    store.save(
+                        if (answer != null) part.copy(result = answer, endedAt = clock(), deeds = deeds.take(Deed.MOST))
+                        else part.copy(step = Step.DROPPED, endedAt = clock()),
+                    )
                     store.save(worked)
                     settle(worked)
                 }
                 task.stage == Stage.PLANNING -> planned(worked, answer)
                 task.stage == Stage.WORKING -> when {
-                    answer != null -> finish(worked, Stage.DONE, answer)
+                    answer != null -> finish(worked.copy(deeds = deeds.take(Deed.MOST)), Stage.DONE, answer)
                     else -> finish(worked, Stage.FAILED, trouble = if (brain == null) Trouble.NO_MODEL else Trouble.BRAIN)
                 }
                 // When the model has nothing to say, the answers stand for themselves.
                 task.stage == Stage.MERGING -> finish(worked, Stage.DONE, together(worked, answer))
             }
         }
+    }
+
+    /** One thought. Whoever watches sees it grow, unless it is only a step on the way to what they wait for. */
+    private suspend fun think(brain: Brain, chore: Chore, thought: Thought, shown: Boolean = true): String {
+        val text = StringBuilder()
+        _writing.value = Writing(chore.task.id, chore.part?.id, chore.task.stage, "")
+        return brain.think(thought) { piece ->
+            if (shown) {
+                text.append(piece)
+                _writing.value = Writing(chore.task.id, chore.part?.id, chore.task.stage, text.toString())
+            }
+        }
+    }
+
+    // Tools ----------------------------------------------------------------------------------
+
+    /**
+     * Lets the model say which tools the task takes, uses them, and lets it answer from what they found.
+     * What was done is added to [deeds] as it happens.
+     */
+    private suspend fun act(brain: Brain, chore: Chore, errand: Errand, deeds: MutableList<Deed>): String {
+        val done = ArrayList<Errand.Done>()
+        // What the model may fetch: from the places that the task names, and what its tools find.
+        val task = chore.task.text + " " + chore.task.context + " " + chore.part?.text.orEmpty()
+        val found = StringBuilder()
+
+        suspend fun carryOut(calls: List<Call>) {
+            done += Errand.Done(
+                calls.joinToString("\n") { "${it.tool}: ${it.input}" },
+                calls.map { call ->
+                    val tool = errand.tools.first { it.name == call.tool }
+                    _writing.value = Writing(chore.task.id, chore.part?.id, chore.task.stage, "", call)
+                    val (text, deed) = use(tool, call, task, found.toString())
+                    deeds += deed
+                    if (tool.leads && deed.outcome == Deed.Outcome.DONE) found.append(' ').append(text)
+                    Errand.Found(call, text, deed.outcome == Deed.Outcome.DONE)
+                },
+            )
+        }
+
+        val wrote = try {
+            think(brain, chore, errand.asking(), shown = false)
+        } catch (e: BrainException) {
+            // A model that cannot say what it needs does without.
+            return think(brain, chore, errand.plain)
+        }
+        // What it wants from a tool that cannot help with this task is not done.
+        val calls = Calls.read(wrote, errand.tools.map { it.name }).filter { call -> errand.tools.first { it.name == call.tool }.suits(task) }
+        if (calls.isNotEmpty()) {
+            carryOut(calls)
+            // A search finds pages. Whether one of them is worth reading is a second question, and the last one.
+            val reader = errand.tools.firstOrNull { it.fetches && it.name == Errand.READS }
+            val pages = if (reader == null) emptyList() else address.findAll(found).map { it.value.trimEnd('.', ',', ';', ':', '!', '?') }
+                .filter { it.length <= MAX_ADDRESS && Call(reader.name, it) !in calls }.distinct().take(MAX_PAGES).toList()
+            if (pages.isNotEmpty()) {
+                val more = try {
+                    think(brain, chore, errand.asking(done, pages), shown = false)
+                } catch (e: BrainException) {
+                    Calls.NONE
+                }
+                // Only what was found is read, as it was found.
+                Calls.read(more, listOf(reader!!.name)).firstOrNull { it.input in pages }?.let { carryOut(listOf(it)) }
+            }
+        }
+        return think(brain, chore, errand.answering(done))
+    }
+
+    /** What [tool] finds for [call], in words for the model, and what to note about it. Never fails. */
+    private suspend fun use(tool: Tool, call: Call, task: String, found: String): Pair<String, Deed> {
+        if (tool.fetches && !Places.named(call.input, task) && !Places.found(call.input, found)) {
+            return "This address was neither in the task nor in what a tool found, so it is not read." to
+                Deed(call.tool, call.input, Deed.Outcome.REFUSED)
+        }
+        var by = ""
+        return try {
+            val text = try {
+                if (!tool.ready()) throw ToolException(Deed.Outcome.OFFLINE, NO_WAY)
+                withTimeoutOrNull(TOOL_MS) { tool.use(call.input) } ?: throw ToolException(Deed.Outcome.FAILED, "It took too long.")
+            } catch (e: ToolException) {
+                // No way to the internet from here. Somebody who works for the owner of this phone may have one.
+                if (e.outcome != Deed.Outcome.OFFLINE || !tool.online) throw e
+                val lender = change { lenders().firstOrNull { call.tool in it.profile?.hands.orEmpty() } } ?: throw e
+                by = lender.name
+                borrow(lender, call)
+            }
+            clip(text).ifBlank { throw ToolException(Deed.Outcome.NOTHING, "Nothing was found.") } to Deed(call.tool, call.input, Deed.Outcome.DONE, by)
+        } catch (e: ToolException) {
+            (e.message ?: "It did not work.") to Deed(call.tool, call.input, e.outcome, by)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "It did not work." to Deed(call.tool, call.input, Deed.Outcome.FAILED, by)
+        }
+    }
+
+    /** Those who work for the owner of this phone, can be reached right now and have said that they lend tools. */
+    private suspend fun lenders(): List<Member> {
+        val reachable = near()
+        return store.members().filter { it.standing == Standing.JOINED && it.node in reachable && it.profile?.hands?.isNotEmpty() == true }
+    }
+
+    /** Lets the phone of [lender] do what [call] asks for. */
+    private suspend fun borrow(lender: Member, call: Call): String {
+        val id = UUID.randomUUID()
+        val waiting = Borrowed(lender.node)
+        borrowed[id] = waiting
+        try {
+            change { post.send(id, lender.address, Parcel.Use(id, call.tool, call.input)) }
+            val used = withTimeoutOrNull(BORROW_MS) { waiting.answer.await() }
+                ?: throw ToolException(Deed.Outcome.FAILED, "${lender.name} did not answer in time.")
+            if (used.outcome != Deed.Outcome.DONE) throw ToolException(used.outcome, used.text.ifBlank { "It did not work." })
+            return used.text
+        } finally {
+            borrowed.remove(id)
+        }
+    }
+
+    /** Uses a tool of this phone for somebody its owner works for, and sends back what came of it. */
+    private suspend fun serve(lend: Lend) {
+        val tool = hands().firstOrNull { it.name == lend.call.tool && it.online && it.ready() }
+        val used = try {
+            if (tool == null) throw ToolException(Deed.Outcome.REFUSED, "This phone does not lend that.")
+            val text = withTimeoutOrNull(TOOL_MS) { tool.use(lend.call.input) } ?: throw ToolException(Deed.Outcome.FAILED, "It took too long.")
+            Parcel.Used(lend.id, Deed.Outcome.DONE, clip(text))
+        } catch (e: ToolException) {
+            Parcel.Used(lend.id, e.outcome, e.message ?: "It did not work.")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Parcel.Used(lend.id, Deed.Outcome.FAILED, "It did not work.")
+        }
+        change { post.send(derived("used", lend.id), lend.to, used) }
+    }
+
+    private fun today(): String = DAY.format(Instant.ofEpochMilli(clock()).atZone(zone()))
+
+    private fun clip(text: String): String {
+        val trimmed = text.trim()
+        return if (trimmed.length <= MAX_FOUND) trimmed else trimmed.take(MAX_FOUND).trimEnd { it.isHighSurrogate() } + " …"
     }
 
     private suspend fun planned(task: Task, plan: String?) {
@@ -620,6 +820,28 @@ class Agency(
 
         /** How many tasks of others may wait on this phone at a time. */
         const val MAX_SERVING = 12
+
+        /** Where a page is, in what a tool found. */
+        private val address = Regex("https://[^\\s<>\"')\\]]+")
+
+        /** So many of the pages that were found are offered to be read, and none with an address that is longer than this. */
+        private const val MAX_PAGES = 5
+        private const val MAX_ADDRESS = 200
+
+        /** How long one use of a tool may take, and how long the phone of somebody else may take for one. */
+        private const val TOOL_MS = 30_000L
+        private const val BORROW_MS = 90_000L
+
+        /** How much of what a tool found a model gets to read, in characters. */
+        private const val MAX_FOUND = 1_800
+
+        /** How often this phone uses a tool for others within [LENDS_EVERY_MS]: it is their task and its owner's connection. */
+        private const val MAX_LENDS = 30
+        private const val LENDS_EVERY_MS = 10 * 60_000L
+
+        private const val NO_WAY = "There is no way to the internet right now."
+        private const val FINDS = "can look things up on the internet"
+        private val DAY = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH)
 
         private const val SWEEP_EVERY_MS = 3_600_000L
         private const val KEEP_SERVED_MS = 3 * 24 * 3_600_000L

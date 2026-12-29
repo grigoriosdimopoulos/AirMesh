@@ -294,7 +294,7 @@ private val Waits = listOf(
 /** What the agents are to do, who of them, and how. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NewTaskSheet(state: AgentsState, onStart: (TaskWish) -> Unit, onDismiss: () -> Unit) {
+fun NewTaskSheet(state: AgentsState, onStart: (TaskWish) -> Unit, onOnline: (Boolean) -> Unit, onDismiss: () -> Unit) {
     // Whoever could do a part: their agent has joined, takes tasks, and has a model or helpers of its own.
     val able = remember(state.crew) { state.crew.filter { it.joined && it.open && (it.model != null || it.crew > 0) } }
     var text by rememberSaveable { mutableStateOf("") }
@@ -338,6 +338,14 @@ fun NewTaskSheet(state: AgentsState, onStart: (TaskWish) -> Unit, onDismiss: () 
             Modifier.padding(top = 10.dp),
             style = MaterialTheme.typography.bodySmall, color = if (possible) Palette.Sand else Palette.Terracotta,
         )
+        // Asked for where it is needed: whoever wants to know something of today finds out here that the agent can look it up.
+        if (state.hasModel) {
+            Column(Modifier.padding(top = 6.dp)) {
+                SwitchRow(
+                    stringResource(R.string.tools_online), stringResource(R.string.tools_online_text), Icons.Globe, state.tools.online, onOnline,
+                )
+            }
+        }
 
         AnimatedVisibility(helpers.isNotEmpty()) {
             Column {

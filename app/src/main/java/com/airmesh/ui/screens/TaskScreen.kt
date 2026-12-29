@@ -43,7 +43,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.airmesh.R
+import com.airmesh.agents.Call
 import com.airmesh.agents.Credit
+import com.airmesh.agents.Deed
 import com.airmesh.agents.Refusal
 import com.airmesh.agents.Stage
 import com.airmesh.agents.Step
@@ -108,9 +110,11 @@ fun TaskScreen(state: TaskState, actions: TaskActions) {
         ) {
             item("question") { Question(state) }
             item("tree") { Tree(state) }
-            if (state.writing != null) item("writing") { Writing(state.writing) }
+            if (state.using != null) item("using") { Using(state.using) }
+            else if (state.writing != null) item("writing") { Writing(state.writing) }
             if (state.stage == Stage.FAILED) item("trouble") { Failure(state.trouble) }
             if (state.result != null) item("answer") { Answer(state.result) }
+            if (state.deeds.isNotEmpty()) item("deeds") { Deeds(state.deeds) }
             if (state.parts.isNotEmpty()) {
                 item("parts") {
                     Text(
@@ -184,7 +188,8 @@ private fun branchOf(part: PartLine): Branch = when {
 @Composable
 private fun Tree(state: TaskState) {
     val leaves = remember(state.parts) { state.parts.filter { !it.own }.map { TreeLeaf(it.helper, branchOf(it), it.shared) } }
-    val thinking = state.stage.open && (state.writing != null || state.parts.any { it.writing != null } || state.stage != Stage.WAITING)
+    val busy = state.writing != null || state.using != null || state.parts.any { it.writing != null || it.using != null }
+    val thinking = state.stage.open && (busy || state.stage != Stage.WAITING)
     TaskTree(state.name, leaves, thinking)
 }
 
@@ -197,6 +202,23 @@ private fun Writing(text: String) = Panel(lit = 0.7f) {
     }
     // Already with the looks that the model means, and not with the signs it writes for them.
     if (text.isNotBlank()) RichText(soFar(text), Modifier.padding(top = 10.dp).animateContentSize(), color = Palette.Sand)
+}
+
+/** The tool that the agent of this phone is using at this moment, and what it gave it. */
+@Composable
+private fun Using(using: Call) = Panel(lit = 0.7f) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        WritingFeather(Modifier.size(26.dp))
+        Text(stringResource(R.string.task_using), style = MaterialTheme.typography.titleSmall, color = Palette.GoldLight)
+    }
+    UsingRow(using, Modifier.padding(top = 12.dp))
+}
+
+/** What the agent of this phone did with its tools before it answered. */
+@Composable
+private fun Deeds(deeds: List<Deed>) = Panel {
+    Text(stringResource(R.string.task_deeds), Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.titleLarge, color = Palette.Ivory)
+    DeedRows(deeds)
 }
 
 @Composable
@@ -304,7 +326,9 @@ private fun PartCard(part: PartLine, council: Boolean, modifier: Modifier = Modi
             style = MaterialTheme.typography.bodySmall, color = Palette.Gold,
         )
     }
-    if (part.writing != null && part.result == null) {
+    if (part.using != null && part.result == null) {
+        UsingRow(part.using, Modifier.padding(top = 12.dp))
+    } else if (part.writing != null && part.result == null) {
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WritingFeather(Modifier.size(22.dp))
             RichText(soFar(part.writing), Modifier.weight(1f), color = Palette.Sand)
@@ -321,6 +345,11 @@ private fun PartCard(part: PartLine, council: Boolean, modifier: Modifier = Modi
         if (long) Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.CenterEnd) {
             QuietButton(stringResource(if (open) R.string.less else R.string.more), { open = !open })
         }
+    }
+    // What its tools did for it, wherever they were.
+    if (part.deeds.isNotEmpty()) {
+        HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 12.dp), color = Palette.Hairline)
+        DeedRows(part.deeds)
     }
 }
 

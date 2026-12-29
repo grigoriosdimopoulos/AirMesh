@@ -105,6 +105,8 @@ data class Task(
     val finishedAt: Long? = null,
     /** How long the model of this phone worked on it. */
     val workMs: Long = 0,
+    /** What the agent of this phone did with its tools for it, apart from what is noted with the parts. */
+    val deeds: List<Deed> = emptyList(),
 )
 
 /** How far a part of a task has got with the helper it was given to. Stored by [code]. */
@@ -155,6 +157,8 @@ data class Part(
     /** Null as long as it was not sent to the helper. */
     val sentAt: Long? = null,
     val endedAt: Long? = null,
+    /** What was done with tools for it, as far as the one who did it says. */
+    val deeds: List<Deed> = emptyList(),
 )
 
 /** How the owner of this phone wants their agent to be. */
@@ -225,11 +229,13 @@ sealed interface AgencyEvent {
     data class Served(val lead: NodeId, val task: Task) : AgencyEvent
 }
 
-/** What the model is writing right now. */
+/** What the model is writing right now, or what the agent is doing instead. */
 data class Writing(
     val taskId: UUID,
     /** Set while it does the part of a helper that did not answer. */
     val partId: UUID?,
     val stage: Stage,
     val text: String,
+    /** The tool that is being used at this moment. */
+    val using: Call? = null,
 )
