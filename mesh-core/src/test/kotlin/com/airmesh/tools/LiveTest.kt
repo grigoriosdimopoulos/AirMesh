@@ -57,6 +57,13 @@ class LiveTest {
         listOf("The weather in Athens", "Now", "°C", "Today", "Tomorrow").forEach { assertTrue(it in english, "\"$it\" is not in: $english") }
         val greek = found("weather", "Θεσσαλονίκη")
         listOf("Ο καιρός, Θεσσαλονίκη", "Τώρα", "°C", "Σήμερα", "Αύριο").forEach { assertTrue(it in greek, "\"$it\" is not in: $greek") }
+        // A village that shares its name with others, as a model names it: alone, with where it is, and in a sentence.
+        val village = found("weather", "Ελάτη")
+        assertTrue("Ο καιρός, Ελάτη" in village && "Σήμερα" in village, village)
+        val there = found("weather", "Ελάτη Τρικάλων")
+        assertTrue(there.lines().first().let { "Ελάτη" in it && "Τρικάλων" in it }, there)
+        val asked = found("weather", "καιρός σήμερα στην Ελάτη")
+        assertTrue("Ο καιρός, Ελάτη" in asked, asked)
     }
 
     @Test
