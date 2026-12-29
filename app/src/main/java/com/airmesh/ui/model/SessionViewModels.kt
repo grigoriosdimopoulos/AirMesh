@@ -8,6 +8,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.airmesh.BuildConfig
+import com.airmesh.agents.Standing
 import com.airmesh.bluetooth.MeshRadio
 import com.airmesh.bluetooth.RadioEnvironment
 import com.airmesh.data.SettingsStore
@@ -108,6 +109,12 @@ class MainViewModel @AssistedInject constructor(
     val radar: StateFlow<RadarState> = combine(neighbours, radio.status, environment.obstacle) { neighbours, radio, obstacle ->
         RadarState(neighbours, radio.searching, obstacle)
     }.whileShown(viewModelScope, RadarState())
+
+    /** What waits for the user at the agents: invitations, and answers that nobody has looked at. */
+    val agentNews: StateFlow<Int> = combine(
+        session.database.agents().watchUnseen(),
+        session.database.agents().watchLeads().map { leads -> leads.count { Standing.of(it.standing) == Standing.ASKED } },
+    ) { answers, invitations -> answers + invitations }.whileShown(viewModelScope, 0)
 
     /** Messages on their way through the air, in the direction they fly. */
     val pulses: Flow<RadarPulse> = messenger.events.mapNotNull { event ->

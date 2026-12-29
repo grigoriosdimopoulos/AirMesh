@@ -3,6 +3,7 @@ package com.airmesh.mesh
 import android.os.SystemClock
 import android.util.Log
 import androidx.room.withTransaction
+import com.airmesh.agents.Parcel
 import com.airmesh.bluetooth.LinkEvents
 import com.airmesh.data.AirMeshDatabase
 import com.airmesh.data.ChatEntity
@@ -34,6 +35,18 @@ sealed interface MeshEvent {
     data class Received(val chatId: Long, val from: NodeId, val seen: Boolean) : MeshEvent
     data class Delivered(val messageId: String, val by: NodeId) : MeshEvent
     data class Carried(val from: NodeId) : MeshEvent
+}
+
+/** Takes what the agents of other phones send, which travels as messages that are not meant for people. */
+interface ParcelDesk {
+    /** Has to keep what follows from it before it returns, like [MeshListener.onMessage]. */
+    suspend fun receive(from: Address, fromName: String, parcel: Parcel)
+
+    /** Something left this phone that may have been a parcel. */
+    suspend fun handedOver(id: UUID)
+
+    /** Something reached its recipient that may have been a parcel. */
+    suspend fun arrived(id: UUID)
 }
 
 /** To whom a public key belongs, as far as this phone knows. */
@@ -82,6 +95,9 @@ class Messenger(
 
     /** Whether the list of chats is on screen, where new messages cannot be missed either. */
     @Volatile var listOnScreen = false
+
+    /** Where the parcels of agents go. Without one they are dropped, and never shown as messages. */
+    @Volatile var desk: ParcelDesk? = null
 
     val links = object : LinkEvents {
         override fun onUp(link: MeshLink) = engine.onLinkUp(link)
@@ -164,7 +180,9 @@ class Messenger(
     // Messages -------------------------------------------------------------------------------
 
     suspend fun send(chatId: Long, text: String) {
-        val clean = text.trim().take(MAX_TEXT).trimEnd { it.isWhitespace() || it.isHighSurrogate() }
+        // What nobody can see is not part of a message, and one of those marks the parcels of agents.
+        val visible = text.filterNot { it.isISOControl() && it != '\n' && it != '\t' }
+        val clean = visible.trim().take(MAX_TEXT).trimEnd { it.isWhitespace() || it.isHighSurrogate() }
         if (clean.isEmpty()) return
         val message = database.withTransaction {
             // Without a public key there is nobody to write to.
@@ -197,6 +215,9 @@ class Messenger(
 
     private fun MessageEntity.to(address: Address) = OutgoingMessage(UUID.fromString(id), address, text, at)
 
+    /** Sends something for an agent, which the mesh carries like a message. */
+    suspend fun post(id: UUID, to: Address, text: String, at: Long) = engine.send(OutgoingMessage(id, to, text, at))
+
     suspend fun deleteMessage(messageId: String) {
         engine.cancel(listOf(UUID.fromString(messageId)))
         messages.delete(messageId)
@@ -222,6 +243,13 @@ class Messenger(
     // From the mesh --------------------------------------------------------------------------
 
     override suspend fun onMessage(message: IncomingMessage) {
+        val parcel = Parcel.read(message.text)
+        if (parcel != null) {
+            val waiting = database.withTransaction { hear(message.fromName, Card.of(message.from), message.writtenAt) }
+            waiting?.let { scope.launch { sendWaiting(it) } }
+            desk?.receive(message.from, message.fromName, parcel)
+            return
+        }
         val node = message.from.node.toString()
         var waiting: Long? = null
         val chat = database.withTransaction {
@@ -276,10 +304,17 @@ class Messenger(
             phones.touch(node, receipt.at)
         }
         rows.forEach { _events.tryEmit(MeshEvent.Delivered(it.id, receipt.fromNode)) }
+        // Whatever is not a message of the user may be a parcel of their agent.
+        if (receipt.kind == ReceiptKind.DELIVERED) {
+            val known = rows.mapTo(HashSet()) { it.id }
+            receipt.messageIds.filter { it.toString() !in known }.forEach { desk?.arrived(it) }
+        }
         return true
     }
 
-    override suspend fun onHandedOver(messageId: UUID, peer: MeshPeer) = messages.markTravelling(messageId.toString())
+    override suspend fun onHandedOver(messageId: UUID, peer: MeshPeer) {
+        if (messages.get(messageId.toString()) != null) messages.markTravelling(messageId.toString()) else desk?.handedOver(messageId)
+    }
 
     override suspend fun onCarrying(from: MeshPeer) {
         phones.countCarried(from.node.toString())

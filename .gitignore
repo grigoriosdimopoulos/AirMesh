@@ -11,3 +11,8 @@ captures/
 signing.properties
 *.keystore
 *.jks
+
+# Fetched when building: the sources of llama.cpp, and the model that the tests compute with.
+llm/llama.cpp/
+llm/models/
+.cxx/

@@ -27,7 +27,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** The signs of the tabs. Each has something in it that moves. */
-enum class TabSign { CHATS, RADAR, STATS, SETTINGS }
+enum class TabSign { CHATS, RADAR, AGENTS, STATS, SETTINGS }
 
 /** Comes to life for a moment whenever it is [selected]. [nearness] runs from 0 to 1 as its page comes in. */
 @Composable
@@ -73,6 +73,20 @@ private fun DrawScope.drawSign(sign: TabSign, color: Color, near: Float, play: F
             drawLine(color, Offset.Zero, Offset(9.4f, 0f), 1.6f, StrokeCap.Round)
         }
         drawCircle(color, 1.5f, Offset.Zero)
+    }
+    TabSign.AGENTS -> {
+        // A mind in the middle and three around it, which go round once when their tab is chosen.
+        drawCircle(color, 3.3f, Offset.Zero, style = Line)
+        if (near > 0f) drawCircle(color, 1.25f * near, Offset.Zero, alpha = near)
+        rotate(-120f * (1 - easeOut(play)), Offset.Zero) {
+            for (spoke in 0..2) {
+                val angle = spoke * TURN / 3 - TURN / 4
+                val towards = Offset(cos(angle), sin(angle))
+                val reach = mix(6.2f, 8.9f, easeOut(play.stretch(spoke * 0.12f, 0.55f + spoke * 0.12f)))
+                drawLine(color, towards * 3.3f, towards * (reach - 2.2f), 1.6f, StrokeCap.Round)
+                drawCircle(color, 2.2f, towards * reach, style = Line)
+            }
+        }
     }
     TabSign.STATS -> {
         val heights = floatArrayOf(7f, 18f, 12f)

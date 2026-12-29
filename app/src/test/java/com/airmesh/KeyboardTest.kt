@@ -25,7 +25,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowDialog
 import java.time.Duration
 import kotlin.math.roundToInt
 
@@ -199,14 +198,6 @@ class KeyboardTest : AppTest() {
         // A sheet lies in a window of its own, and Android tells both of them.
         val windows = if (only != null) listOf(only.window) else listOf(compose.activity.window, sheet()?.window)
         for (window in windows.filterNotNull()) ViewCompat.dispatchApplyWindowInsets(window.decorView, insets)
-    }
-
-    private fun sheet(): Dialog? = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }
-
-    private fun closeSheet() {
-        compose.runOnUiThread { sheet()!!.onBackPressed() }
-        until("the sheet is gone") { sheet() == null }
-        pass(300)
     }
 
     private fun placeOf(@StringRes text: Int) = compose.onNodeWithText(string(text)).fetchSemanticsNode().positionInWindow.y.roundToInt()

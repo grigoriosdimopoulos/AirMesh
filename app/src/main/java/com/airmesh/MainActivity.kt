@@ -12,8 +12,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.airmesh.bluetooth.MeshRadio
+import com.airmesh.notification.AgentsLink
 import com.airmesh.notification.ChatLink
 import com.airmesh.ui.AirMeshRoot
+import com.airmesh.ui.Links
 import com.airmesh.ui.model.AppViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -27,12 +29,15 @@ class MainActivity : ComponentActivity() {
     /** The chat of the notification that was tapped, until it has been opened. */
     private var chatToOpen by mutableStateOf<ChatLink?>(null)
 
+    /** The same for a notification of the agents. */
+    private var agentsToOpen by mutableStateOf<AgentsLink?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         // After a rotation the intent is still the old one.
-        if (savedInstanceState == null) chatToOpen = ChatLink.readFrom(intent)
-        setContent { AirMeshRoot(chatToOpen, onChatOpened = { chatToOpen = null }, app) }
+        if (savedInstanceState == null) read(intent)
+        setContent { AirMeshRoot(Links(chatToOpen, { chatToOpen = null }, agentsToOpen, { agentsToOpen = null }), app) }
     }
 
     override fun onStart() {
@@ -48,6 +53,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        read(intent)
+    }
+
+    private fun read(intent: Intent) {
         ChatLink.readFrom(intent)?.let { chatToOpen = it }
+        AgentsLink.readFrom(intent)?.let { agentsToOpen = it }
     }
 }

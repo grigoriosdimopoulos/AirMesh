@@ -1,20 +1,38 @@
 package com.airmesh.ui
 
+import com.airmesh.agents.Credit
+import com.airmesh.agents.Fit
+import com.airmesh.agents.Habits
+import com.airmesh.agents.Mind
+import com.airmesh.agents.ModelFile
+import com.airmesh.agents.Refusal
+import com.airmesh.agents.Stage
+import com.airmesh.agents.Standing
+import com.airmesh.agents.Step
 import com.airmesh.data.Account
 import com.airmesh.data.Accounts
 import com.airmesh.mesh.PublicCode
+import com.airmesh.ui.model.AgentsState
 import com.airmesh.ui.model.Bubble
 import com.airmesh.ui.model.ChatLine
 import com.airmesh.ui.model.ChatsState
+import com.airmesh.ui.model.Contact
 import com.airmesh.ui.model.ConversationState
+import com.airmesh.ui.model.CrewLine
 import com.airmesh.ui.model.Day
+import com.airmesh.ui.model.LeadLine
+import com.airmesh.ui.model.ModelLine
 import com.airmesh.ui.model.Neighbour
 import com.airmesh.ui.model.OwnCard
+import com.airmesh.ui.model.PartLine
 import com.airmesh.ui.model.Person
 import com.airmesh.ui.model.Presence
 import com.airmesh.ui.model.RadarState
 import com.airmesh.ui.model.SettingsState
 import com.airmesh.ui.model.StatsState
+import com.airmesh.ui.model.TaskLine
+import com.airmesh.ui.model.TaskState
+import com.airmesh.ui.model.toLine
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -102,5 +120,96 @@ object Samples {
 
     val settings = SettingsState(
         card = card, visible = true, searching = true, links = 3, unlimited = false, notifications = true, version = "3.0",
+    )
+
+    // Agents ----------------------------------------------------------------------------------
+
+    private val small = ModelFile("gemma-3-1b-it-Q4_K_M.gguf", "Gemma 3 1B", "Q4_K_M", 806_000_000, 1_150_000_000, Fit.EASY, true)
+
+    val agents = AgentsState(
+        loaded = true,
+        name = card.name,
+        mind = Mind(small, Mind.State.THINKING),
+        models = listOf(
+            small.toLine(small.file),
+            ModelLine("gemma-3-4b-it-Q4_K_M.gguf", "Gemma 3 4B", "Q4_K_M", 2_490_000_000, Fit.TIGHT, true, chosen = false),
+            ModelLine("llama-8b-Q8_0.gguf", "Llama 3.1 8B Instruct", "Q8_0", 8_540_000_000, Fit.TOO_BIG, true, chosen = false),
+        ),
+        habits = Habits(gift = "ταξίδια, ιστορία"),
+        crew = listOf(
+            CrewLine("a1", "Αριάδνη", Standing.JOINED, "Gemma 3 4B · Q4_K_M", introduced = true, open = true, crew = 2, near = true),
+            CrewLine("b2", "Νίκος", Standing.JOINED, "Qwen3 1.7B · Q4_K_M", introduced = true, open = true, near = true),
+            CrewLine("d4", "Ελένη", Standing.JOINED, "Gemma 3 1B · Q4_K_M", introduced = true, open = true),
+            CrewLine("c3", "Orestis", Standing.ASKED),
+        ),
+        leads = listOf(LeadLine("e5", "Zoe", Standing.ASKED, near = true), LeadLine("f6", "Μαρία", Standing.JOINED, near = true)),
+        tasks = listOf(
+            TaskLine("t1", TRIP, Stage.WAITING, false, now - 2 * MINUTE, parts = 4, answered = 1),
+            TaskLine("t2", "Ποιο κατοικίδιο ταιριάζει σε ένα μικρό διαμέρισμα και γιατί;", Stage.DONE, true, now - 3 * HOUR, unseen = true),
+            TaskLine("t3", "Γράψε ένα σχέδιο για το πάρτι γενεθλίων της Ελένης", Stage.DONE, false, now - DAY),
+            TaskLine("t4", "Σύγκρινε τρεις τρόπους να μάθω κιθάρα", Stage.FAILED, false, now - 2 * DAY),
+            TaskLine("t5", "Τι να μαγειρέψω για δέκα άτομα;", Stage.CANCELLED, false, now - 5 * DAY),
+        ),
+        served = 7,
+        servedTasks = listOf(
+            TaskLine("s1", "Βρες πού μπορούμε να κατασκηνώσουμε κοντά στη θάλασσα", Stage.WORKING, false, now - MINUTE, from = "Μαρία"),
+            TaskLine("s2", "Γράψε τι χρειάζεται ένα φαρμακείο ταξιδιού", Stage.DONE, false, now - 6 * HOUR, from = "Μαρία"),
+        ),
+        contacts = listOf(
+            Contact(1, "Αριάδνη", near = true, heard = true, standing = Standing.JOINED),
+            Contact(4, "Orestis", near = true, heard = true, standing = Standing.ASKED),
+            Contact(7, "Λεωνίδας", near = true, heard = true),
+            Contact(5, "Μαρία", near = false, heard = true),
+            Contact(6, "Zoe", near = false, heard = false),
+        ),
+    )
+
+    private const val TRIP = "Οργάνωσε ένα τριήμερο στη Νάξο για τέσσερις φίλους τον Ιούνιο, με λίγα χρήματα"
+
+    private const val STAY = "**Χώρα Νάξου**, κοντά στο λιμάνι: όλα γίνονται με τα πόδια.\n\n" +
+        "- Δύο δίκλινα σε ξενώνα της παλιάς πόλης\n- Διαμέρισμα με κουζίνα στον Άγιο Γεώργιο, δύο βήματα από την παραλία\n\n" +
+        "Κλείστε νωρίς, γιατί τον Ιούνιο οι τιμές ανεβαίνουν γρήγορα."
+
+    val task = TaskState(
+        loaded = true,
+        text = TRIP,
+        stage = Stage.WAITING,
+        parts = listOf(
+            PartLine("p1", "Αριάδνη", false, "Βρες πλοία και ώρες από τον Πειραιά για τη Νάξο τον Ιούνιο.", Step.ACCEPTED, shared = 2),
+            PartLine(
+                "p2", "Νίκος", false, "Πρότεινε πού να μείνουν τέσσερα άτομα χωρίς πολλά έξοδα.", Step.DONE,
+                result = STAY, credit = Credit("Νίκος", "Qwen3 1.7B · Q4_K_M", 48_000),
+            ),
+            PartLine("p3", "Ελένη", false, "Γράψε τι αξίζει να δουν σε τρεις μέρες.", Step.TRAVELLING),
+            PartLine(
+                "p4", card.name, true, "Υπολόγισε πόσα χρήματα χρειάζεται ο καθένας.", Step.OWN,
+                writing = "Για τρεις μέρες, ο καθένας χρειάζεται περίπου 60 ευρώ για το πλοίο, 75 για τη διαμονή και",
+            ),
+        ),
+        createdAt = now - 2 * MINUTE,
+        name = card.name,
+        model = small.label,
+    )
+
+    val taskDone = task.copy(
+        stage = Stage.DONE,
+        result = "Τρεις μέρες στη Νάξο για τέσσερις φίλους γίνονται με περίπου 220 ευρώ ο καθένας: πλοίο από τον Πειραιά, " +
+            "διαμονή στη Χώρα και βόλτες με το λεωφορείο.\n\n## Πλοία από τον Πειραιά\n\nΤο πρωινό πλοίο φεύγει στις 07:30 και " +
+            "φτάνει σε πέντε ώρες. **Κλείστε κατάστρωμα**, που είναι το πιο φθηνό.\n\n## Πού να μείνετε\n\n" + STAY +
+            "\n\n## Τι αξίζει να δείτε\n\n1. Την Πορτάρα στο ηλιοβασίλεμα\n2. Το Χαλκί και την Απείρανθο\n3. Την παραλία της Πλάκας",
+        parts = listOf(
+            task.parts[0].copy(
+                step = Step.DONE, result = "Το πρωινό πλοίο φεύγει στις 07:30 και φτάνει σε πέντε ώρες.",
+                credit = Credit(
+                    "Αριάδνη", "Gemma 3 4B · Q4_K_M", 21_000,
+                    listOf(Credit("Orestis", "Gemma 3 1B · Q4_K_M", 64_000), Credit("Zoe", "SmolLM2 1.7B · Q4_K_M", 131_000)),
+                ),
+            ),
+            task.parts[1],
+            task.parts[2].copy(step = Step.OWN, refusal = Refusal.BUSY, result = "Την Πορτάρα στο ηλιοβασίλεμα, το Χαλκί και την Απείρανθο."),
+            task.parts[3].copy(writing = null, result = "Περίπου 220 ευρώ ο καθένας."),
+        ),
+        finishedAt = now - 20_000,
+        workMs = 96_000,
     )
 }

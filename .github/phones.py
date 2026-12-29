@@ -21,7 +21,7 @@ PICTURES = sys.argv[2] if len(sys.argv) > 2 else "pictures"
 ANIMATIONS = os.environ.get("ANIMATIONS", "1") != "0"
 RENDERER = os.environ.get("RENDERER", "")
 TAGS = [f"AirMesh{part}:V" for part in (
-    "", "Radio", "Host", "Client", "Advertiser", "Scanner", "Service", "Messenger", "Alerts",
+    "", "Radio", "Host", "Client", "Advertiser", "Scanner", "Service", "Messenger", "Alerts", "Agents", "Model", "Models",
 )]
 # Up to Android 11 the question is about the location, with an answer of its own.
 ALLOW = re.compile("allow|allow only while using the app|while using the app|yes", re.IGNORECASE)
@@ -232,17 +232,26 @@ class Phone:
         # Whatever is behind the cursor all the same goes as well.
         self.sh("input keyevent" + " KEYCODE_DEL" * count + " KEYCODE_FORWARD_DEL" * count)
 
-    def scroll_to(self, wanted):
-        """Down to something on a page that is higher than the screen."""
+    def scroll_to(self, wanted, back=False, swipes=10):
+        """Down to something on a page that is higher than the screen, or [back] up to it."""
         width, height = (int(side) for side in re.findall(r"(\d+)x(\d+)", self.sh("wm size"))[-1])
-        for _ in range(8):
+        for _ in range(swipes):
             place = self.find(wanted)
-            # The tabs cover what lies at the lower end.
-            if place and place[3] < height * 0.84:
+            # The tabs cover what lies at the lower end. On the way back, the upper end is where things come in.
+            if place and place[3] < height * 0.84 and (not back or place[1] > height * 0.12):
                 return
-            self.sh(f"input swipe {width // 2} {height * 3 // 5} {width // 2} {height // 4} 400")
+            if back:
+                self.sh(f"input swipe {width // 2} {height * 2 // 5} {width // 2} {height * 3 // 4} 400")
+            else:
+                self.sh(f"input swipe {width // 2} {height * 3 // 5} {width // 2} {height // 4} 400")
             time.sleep(2)
-        raise NotThere(f"{self.name} does not get down to {wanted}, only to {self.labels()}")
+        raise NotThere(f"{self.name} does not get {'up' if back else 'down'} to {wanted}, only to {self.labels()}")
+
+    def hide_keyboard(self):
+        """Makes room for what the keyboard covers. Without a keyboard the same key would close the page."""
+        if "mInputShown=true" in self.sh("dumpsys input_method"):
+            self.back()
+            time.sleep(1)
 
     # Accounts --------------------------------------------------------------------------------
 

@@ -1,6 +1,11 @@
 package com.airmesh.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
@@ -20,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +44,7 @@ import com.airmesh.mesh.Login
 import com.airmesh.ui.chosenLanguage
 import com.airmesh.ui.kit.Landing
 import com.airmesh.ui.kit.SkyFollows
+import com.airmesh.ui.model.AgentsViewModel
 import com.airmesh.ui.model.AppViewModel
 import com.airmesh.ui.model.KeyTarget
 import com.airmesh.ui.model.MainViewModel
@@ -53,14 +60,20 @@ import kotlin.math.abs
 /** As long as the pages move they swallow every tap, so this must not take long to come to a rest. */
 private val Turn = tween<Float>(420, easing = CubicBezierEasing(0.25f, 0.85f, 0.3f, 1f))
 
-/** The four tabs, one swipe apart. */
+/**
+ * The tabs, one swipe apart. [wanted] is one that something outside asks for, such as a notification
+ * of the agents; [onShown] says that it is there.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(
-    session: Login.Session, app: AppViewModel, landing: Landing, arrival: Arrival, onOpenChat: (id: Long, name: String) -> Unit,
+    session: Login.Session, app: AppViewModel, landing: Landing, arrival: Arrival,
+    onOpenChat: (id: Long, name: String) -> Unit, onOpenTask: (id: String) -> Unit,
+    wanted: Tab? = null, onShown: () -> Unit = {},
 ) {
     val model = hiltViewModel<MainViewModel, MainViewModel.Factory> { it.create(session) }
     val chats by model.chats.collectAsStateWithLifecycle()
+    val agentNews by model.agentNews.collectAsStateWithLifecycle()
     val card = remember(session) { OwnCard(session.account.name, session.account.code.toString()) }
     val beats = remember(session) { session.messenger.events.map { } }
     val pages = rememberPagerState { Tab.entries.size }
@@ -72,6 +85,11 @@ fun MainScreen(
     }
     fun open(neighbour: Neighbour) = model.open(neighbour) { onOpenChat(it, neighbour.name) }
 
+    LaunchedEffect(wanted) {
+        if (wanted == null) return@LaunchedEffect
+        pages.scrollToPage(wanted.ordinal)
+        onShown()
+    }
     BackHandler(pages.currentPage != Tab.CHATS.ordinal) { show(Tab.CHATS) }
     val listOnScreen = pages.settledPage == Tab.CHATS.ordinal
     LifecycleResumeEffect(listOnScreen) {
@@ -122,6 +140,7 @@ fun MainScreen(
                                 ),
                             )
                         }
+                        Tab.AGENTS -> AgentsPage(session, padding, pages.settledPage == page, onOpenTask)
                         Tab.STATS -> {
                             val stats = hiltViewModel<StatsViewModel, StatsViewModel.Factory> { it.create(session) }
                             val state by stats.state.collectAsStateWithLifecycle()
@@ -143,6 +162,7 @@ fun MainScreen(
                 position = { pages.currentPage + pages.currentPageOffsetFraction },
                 current = Tab.entries[pages.targetPage],
                 unread = remember(chats.lines) { chats.lines.sumOf { it.unread } },
+                news = agentNews,
                 onTab = ::show,
             )
         }
@@ -155,6 +175,48 @@ fun MainScreen(
         )
     }
     if (showsKey) MyKeySheet(card) { showsKey = false }
+}
+
+/** [onScreen] while it is the page that the pager has come to rest on. */
+@Composable
+private fun AgentsPage(session: Login.Session, padding: PaddingValues, onScreen: Boolean, onOpenTask: (String) -> Unit) {
+    val model = hiltViewModel<AgentsViewModel, AgentsViewModel.Factory> { it.create(session) }
+    val state by model.state.collectAsStateWithLifecycle()
+    val picker = rememberLauncherForActivityResult(PickModel) { file -> if (file != null) model.import(file) }
+    LifecycleResumeEffect(onScreen) {
+        model.setOnScreen(onScreen)
+        onPauseOrDispose { model.setOnScreen(false) }
+    }
+    val actions = remember(model, onOpenTask) {
+        AgentsActions(
+            onAddModel = { picker.launch(arrayOf("*/*")) },
+            onCancelImport = model::cancelImport,
+            onForgetImportError = model::forgetImportError,
+            onChoose = model::choose,
+            onDeleteModel = model::delete,
+            onGift = model::onGift,
+            onOpen = model::setOpen,
+            onSharing = model::setSharing,
+            onInvite = model::invite,
+            onDismiss = model::dismiss,
+            onAnswer = model::answer,
+            onLeave = model::leave,
+            onStart = { wish -> model.start(wish, onOpenTask) },
+            onTask = onOpenTask,
+        )
+    }
+    AgentsScreen(state, model.gift, actions, padding)
+}
+
+/**
+ * Lets the user pick the file of a model. A model has no kind of file that Android knows, so they get to
+ * see everything, and the looking starts where a browser puts what it has downloaded.
+ */
+private object PickModel : ActivityResultContracts.OpenDocument() {
+    private val downloads = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download")
+
+    override fun createIntent(context: Context, input: Array<String>): Intent =
+        super.createIntent(context, input).putExtra(DocumentsContract.EXTRA_INITIAL_URI, downloads)
 }
 
 @Composable

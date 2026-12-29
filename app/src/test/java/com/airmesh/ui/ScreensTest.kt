@@ -4,31 +4,40 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.airmesh.R
+import com.airmesh.agents.ImportException
+import com.airmesh.agents.Stage
 import com.airmesh.bluetooth.Obstacle
 import com.airmesh.data.Accounts
 import com.airmesh.language.Language
 import com.airmesh.language.speaking
 import com.airmesh.ui.kit.Landing
 import com.airmesh.ui.model.AccountWarning
+import com.airmesh.ui.model.AgentsState
 import com.airmesh.ui.model.ChatsState
 import com.airmesh.ui.model.ConversationState
 import com.airmesh.ui.model.Forging
+import com.airmesh.ui.model.Importing
 import com.airmesh.ui.model.KeyCheck
 import com.airmesh.ui.model.KeyTarget
 import com.airmesh.ui.model.Presence
 import com.airmesh.ui.model.RadarState
 import com.airmesh.ui.model.Refusal
+import com.airmesh.ui.model.TaskState
+import com.airmesh.ui.screens.AgentsActions
+import com.airmesh.ui.screens.AgentsScreen
 import com.airmesh.ui.screens.Arrival
 import com.airmesh.ui.screens.ChatInfoSheet
 import com.airmesh.ui.screens.ChatsActions
@@ -39,14 +48,19 @@ import com.airmesh.ui.screens.EntryActions
 import com.airmesh.ui.screens.EntryScreen
 import com.airmesh.ui.screens.EntryState
 import com.airmesh.ui.screens.EntryStep
+import com.airmesh.ui.screens.InviteSheet
 import com.airmesh.ui.screens.JourneySheet
 import com.airmesh.ui.screens.KeySheet
+import com.airmesh.ui.screens.ModelsSheet
 import com.airmesh.ui.screens.MyKeySheet
+import com.airmesh.ui.screens.NewTaskSheet
 import com.airmesh.ui.screens.RadarActions
 import com.airmesh.ui.screens.RadarScreen
 import com.airmesh.ui.screens.SettingsActions
 import com.airmesh.ui.screens.SettingsScreen
 import com.airmesh.ui.screens.StatsScreen
+import com.airmesh.ui.screens.TaskActions
+import com.airmesh.ui.screens.TaskScreen
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Rule
 import org.junit.Test
@@ -275,6 +289,107 @@ abstract class ScreensTest(private val kind: String, private val language: Langu
         compose.onNodeWithText(string(R.string.log_out)).performScrollTo().performClick()
         settle(900)
         shoot("log-out")
+    }
+
+    // Agents --------------------------------------------------------------------------------------
+
+    /** Brings the item of the list with this [index] to the top. */
+    private fun scrollTo(index: Int) {
+        compose.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(index)
+        settle(1_200)
+    }
+
+    @Test
+    fun agents() {
+        compose.show(language) { AgentsScreen(Samples.agents, Samples.agents.habits.gift, AgentsActions(), padding) }
+        settle(3_000)
+        shoot("agents")
+        scrollTo(3)
+        shoot("agents-tasks")
+        scrollTo(10)
+        shoot("agents-mesh")
+    }
+
+    @Test
+    fun agentsOnTheFirstDay() {
+        compose.show(language) { AgentsScreen(AgentsState(loaded = true, name = Samples.card.name), "", AgentsActions(), padding) }
+        settle()
+        shoot("agents-empty")
+        scrollTo(2)
+        shoot("agents-empty-more")
+    }
+
+    @Test
+    fun models() {
+        val state = Samples.agents.copy(importing = Importing(310_000_000, 806_000_000))
+        compose.show(language) {
+            AgentsScreen(state, "", AgentsActions(), padding)
+            ModelsSheet(state, AgentsActions()) {}
+        }
+        settle()
+        shoot("models")
+    }
+
+    @Test
+    fun modelThatIsNoModel() {
+        val state = AgentsState(loaded = true, name = Samples.card.name, importError = ImportException.Reason.NOT_A_MODEL)
+        compose.show(language) {
+            AgentsScreen(state, "", AgentsActions(), padding)
+            ModelsSheet(state, AgentsActions()) {}
+        }
+        settle()
+        shoot("models-error")
+    }
+
+    @Test
+    fun invitation() {
+        compose.show(language) {
+            AgentsScreen(Samples.agents, "", AgentsActions(), padding)
+            InviteSheet(Samples.agents.contacts, {}) {}
+        }
+        settle()
+        shoot("invite")
+    }
+
+    @Test
+    fun newTask() {
+        compose.show(language) {
+            AgentsScreen(Samples.agents, "", AgentsActions(), padding)
+            NewTaskSheet(Samples.agents, {}) {}
+        }
+        settle(1_500)
+        compose.onNodeWithText(string(R.string.task_hint)).performTextInput(Samples.task.text)
+        settle()
+        shoot("task-new")
+    }
+
+    @Test
+    fun taskOnItsWay() {
+        compose.show(language) { TaskScreen(Samples.task, TaskActions()) }
+        settle(3_300)
+        shoot("task")
+        scrollTo(5)
+        shoot("task-parts")
+    }
+
+    @Test
+    fun taskThatIsDone() {
+        compose.show(language) { TaskScreen(Samples.taskDone, TaskActions()) }
+        settle()
+        shoot("task-done")
+        scrollTo(4)
+        shoot("task-done-credits")
+    }
+
+    @Test
+    fun taskOfOneAgentAlone() {
+        val state = TaskState(
+            loaded = true, text = "Γράψε ένα ποίημα για το Αιγαίο", stage = Stage.WORKING, name = Samples.card.name,
+            writing = "Γαλάζιο φως πάνω στο κύμα,\nτο καΐκι γυρίζει αργά", createdAt = Samples.now - 30_000,
+        )
+        compose.show(language) { TaskScreen(state, TaskActions()) }
+        settle()
+        shoot("task-alone")
     }
 
     // Keys ----------------------------------------------------------------------------------------

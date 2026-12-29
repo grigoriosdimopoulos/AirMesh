@@ -1,6 +1,8 @@
 package com.airmesh.di
 
 import android.util.Log
+import com.airmesh.agents.Minds
+import com.airmesh.agents.NativeMinds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -14,6 +16,10 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
+
+    /** What the models of the phone are computed with. */
+    @Provides
+    fun minds(): Minds = NativeMinds
 
     /** For work that has to outlive the screen it was started from. */
     @Provides

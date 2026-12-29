@@ -56,16 +56,18 @@ import kotlin.math.sin
 enum class Tab(val label: Int, val sign: TabSign) {
     CHATS(R.string.tab_chats, TabSign.CHATS),
     RADAR(R.string.tab_radar, TabSign.RADAR),
+    AGENTS(R.string.tab_agents, TabSign.AGENTS),
     STATS(R.string.tab_stats, TabSign.STATS),
     SETTINGS(R.string.tab_settings, TabSign.SETTINGS),
 }
 
 /**
  * The tabs. A golden seal marks the current one. It grows wings and flies along when the pages
- * are swiped, because [position] follows the finger.
+ * are swiped, because [position] follows the finger. [unread] messages are counted at the chats,
+ * and [news] of the agents at theirs.
  */
 @Composable
-fun BottomBar(position: () -> Float, current: Tab, unread: Int, onTab: (Tab) -> Unit, modifier: Modifier = Modifier) {
+fun BottomBar(position: () -> Float, current: Tab, unread: Int, news: Int, onTab: (Tab) -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxWidth()
@@ -87,7 +89,12 @@ fun BottomBar(position: () -> Float, current: Tab, unread: Int, onTab: (Tab) -> 
         ) {
             Tab.entries.forEach { tab ->
                 TabItem(
-                    tab, tab == current, unread = if (tab == Tab.CHATS) unread else 0,
+                    tab, tab == current,
+                    count = when (tab) {
+                        Tab.CHATS -> unread
+                        Tab.AGENTS -> news
+                        else -> 0
+                    },
                     nearness = { (1 - abs(position() - tab.ordinal)).coerceIn(0f, 1f) },
                     onClick = { onTab(tab) },
                     modifier = Modifier.weight(1f),
@@ -140,9 +147,13 @@ private fun DrawScope.drawSeal(position: Float) {
 
 @Composable
 private fun TabItem(
-    tab: Tab, selected: Boolean, unread: Int, nearness: () -> Float, onClick: () -> Unit, modifier: Modifier,
+    tab: Tab, selected: Boolean, count: Int, nearness: () -> Float, onClick: () -> Unit, modifier: Modifier,
 ) {
-    val news = if (unread > 0) pluralStringResource(R.plurals.chats_unread, unread, unread) else null
+    val news = when {
+        count <= 0 -> null
+        tab == Tab.AGENTS -> pluralStringResource(R.plurals.agents_news, count, count)
+        else -> pluralStringResource(R.plurals.chats_unread, count, count)
+    }
     Column(
         modifier
             .fillMaxHeight()
@@ -155,7 +166,7 @@ private fun TabItem(
     ) {
         Box {
             TabIcon(tab.sign, selected, nearness, Modifier.size(24.dp))
-            if (unread > 0) {
+            if (count > 0) {
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
@@ -167,7 +178,7 @@ private fun TabItem(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        if (unread > 99) "99+" else "$unread",
+                        if (count > 99) "99+" else "$count",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = Palette.Ink,

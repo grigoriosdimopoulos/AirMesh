@@ -19,8 +19,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SeenEntity::class,
         SettledEntity::class,
         DayEntity::class,
+        MemberEntity::class,
+        LeadEntity::class,
+        HabitsEntity::class,
+        TaskEntity::class,
+        PartEntity::class,
+        LetterEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(KeyConverters::class)
@@ -30,13 +36,14 @@ abstract class AirMeshDatabase : RoomDatabase() {
     abstract fun phones(): PhoneDao
     abstract fun packets(): PacketDao
     abstract fun days(): DayDao
+    abstract fun agents(): AgentDao
 
     companion object {
         fun open(context: Context, file: String): AirMeshDatabase =
             Room.databaseBuilder(context, AirMeshDatabase::class.java, file)
                 // Version 1 could not deliver messages, so there is nothing in it worth keeping.
                 .fallbackToDestructiveMigrationFrom(1)
-                .addMigrations(ToAccounts)
+                .addMigrations(ToAccounts, ToAgents)
                 .build()
     }
 }
@@ -77,5 +84,29 @@ internal object ToAccounts : Migration(2, 3) {
         "DELETE FROM announces",
         "DELETE FROM seen",
         "DELETE FROM settled",
+    ).forEach(db::execSQL)
+}
+
+/** Agents came with version 3.1: who works for whom, the tasks, and the parcels that are still to be sent. */
+internal object ToAgents : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) = listOf(
+        "CREATE TABLE crew_members (node TEXT NOT NULL, name TEXT NOT NULL, address BLOB NOT NULL, standing INTEGER NOT NULL, " +
+            "introduced INTEGER NOT NULL, model TEXT, gift TEXT NOT NULL, open INTEGER NOT NULL, crew INTEGER NOT NULL, " +
+            "since INTEGER NOT NULL, PRIMARY KEY(node))",
+        "CREATE TABLE crew_leads (node TEXT NOT NULL, name TEXT NOT NULL, address BLOB NOT NULL, standing INTEGER NOT NULL, " +
+            "since INTEGER NOT NULL, PRIMARY KEY(node))",
+        "CREATE TABLE agent_habits (id INTEGER NOT NULL, open INTEGER NOT NULL, sharing INTEGER NOT NULL, gift TEXT NOT NULL, " +
+            "PRIMARY KEY(id))",
+        "CREATE TABLE agent_tasks (id TEXT NOT NULL, fromNode TEXT, text TEXT NOT NULL, context TEXT NOT NULL, council INTEGER NOT NULL, " +
+            "path TEXT NOT NULL, budgetMs INTEGER NOT NULL, hops INTEGER NOT NULL, stage INTEGER NOT NULL, createdAt INTEGER NOT NULL, " +
+            "waitUntil INTEGER, result TEXT, trouble INTEGER, finishedAt INTEGER, workMs INTEGER NOT NULL, " +
+            "unseen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(id))",
+        "CREATE INDEX index_agent_tasks_stage ON agent_tasks (stage)",
+        "CREATE TABLE agent_parts (id TEXT NOT NULL, taskId TEXT NOT NULL, position INTEGER NOT NULL, helper TEXT NOT NULL, " +
+            "helperName TEXT NOT NULL, text TEXT NOT NULL, step INTEGER NOT NULL, shared INTEGER NOT NULL, result TEXT, credit TEXT, " +
+            "refusal INTEGER, sentAt INTEGER, endedAt INTEGER, PRIMARY KEY(id), " +
+            "FOREIGN KEY(taskId) REFERENCES agent_tasks(id) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        "CREATE INDEX index_agent_parts_taskId_position ON agent_parts (taskId, position)",
+        "CREATE TABLE agent_letters (id TEXT NOT NULL, address BLOB NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(id))",
     ).forEach(db::execSQL)
 }

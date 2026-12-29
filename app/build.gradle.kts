@@ -12,17 +12,42 @@ plugins {
 val signing = rootProject.file("signing.properties").takeIf { it.exists() }
     ?.let { file -> Properties().apply { file.inputStream().use(::load) } }
 
+// The models are computed by llama.cpp, whose sources the module llm fetches. See llm/build.gradle.kts.
+val llamaDir: String = providers.gradleProperty("airmesh.llama.dir").orNull ?: project(":llm").projectDir.resolve("llama.cpp").path
+
+/** The kinds of processors the app is built for. Fewer make a build for one kind of phone faster. */
+val abis: List<String> = providers.gradleProperty("airmesh.abis").orNull?.split(',')?.map { it.trim() }
+    ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+
 android {
     namespace = "com.airmesh"
     compileSdk = 34
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "com.airmesh"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "3.0"
+        versionCode = 7
+        versionName = "3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        ndk {
+            abiFilters += abis
+        }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DLLAMA_DIR=$llamaDir", "-DANDROID_STL=c++_static")
+                targets += "airmesh_llm"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("../llm/src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     signingConfigs {
@@ -64,6 +89,8 @@ android {
 
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "DebugProbesKt.bin", "**/*.kotlin_builtins")
+        // Packed, the part that computes is half as large in the file that people pass on to each other.
+        jniLibs.useLegacyPackaging = true
     }
 
     testOptions {
@@ -90,14 +117,35 @@ val androidsForTests by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("androids-for-tests"))
 }
 
+// The sources of llama.cpp have to be there before anything is made of them.
+tasks.matching { it.name.startsWith("configureCMake") }.configureEach {
+    dependsOn(":llm:fetchLlama")
+}
+
 tasks.withType<Test>().configureEach {
     inputs.files(androidsForTests)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", androidsForTests.get().destinationDir.path)
+
+    // One test lets the app think with a real model. It gets what the tests of the module llm compute
+    // with: llama.cpp built for this machine and a small model, see llm/build.gradle.kts.
+    val llm = project(":llm")
+    val plain = providers.gradleProperty("airmesh.llm.plain").map { it.toBoolean() }.getOrElse(false)
+    val library = llm.layout.buildDirectory.file((if (plain) "host-plain/" else "host/") + System.mapLibraryName("airmesh_llm")).map { it.asFile.path }
+    val ownModel = providers.gradleProperty("airmesh.llm.model")
+    val model = ownModel.orElse(llm.layout.projectDirectory.file("models/smollm2-135m-q4_k_m.gguf").asFile.path)
+    dependsOn(":llm:hostLibrary")
+    if (!ownModel.isPresent) dependsOn(":llm:testModel")
+    inputs.property("llmModel", model)
+    doFirst {
+        systemProperty("airmesh.llm.library", library.get())
+        systemProperty("airmesh.llm.model", model.get())
+    }
 }
 
 dependencies {
     implementation(project(":mesh-core"))
+    implementation(project(":llm"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

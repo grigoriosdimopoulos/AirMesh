@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.airmesh.mesh.Identity
@@ -32,6 +33,14 @@ data class UserSettings(
     val calm: Boolean = false,
     /** Message text in notifications. */
     val previews: Boolean = true,
+)
+
+/** What this phone thinks with. */
+data class AgentSettings(
+    /** The file of the model that the user has chosen. */
+    val model: String? = null,
+    /** The model that was put away because the app did not survive it. */
+    val fallen: String? = null,
 )
 
 /** Somebody who has logged in on this phone before. The password is not kept anywhere. */
@@ -81,6 +90,23 @@ class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
             nameWithoutPassword = values[OLD_NAME],
         )
     }.distinctUntilChanged()
+
+    val agent: Flow<AgentSettings> = store.data.map { AgentSettings(it[AGENT_MODEL], it[AGENT_FALLEN]) }.distinctUntilChanged()
+
+    suspend fun chooseModel(file: String?, fallen: String? = null) {
+        store.edit { values ->
+            if (file == null) values.remove(AGENT_MODEL) else values[AGENT_MODEL] = file
+            if (fallen == null) values.remove(AGENT_FALLEN) else values[AGENT_FALLEN] = fallen
+            values.remove(AGENT_DEATHS)
+        }
+    }
+
+    /** The app ended while the model was thinking. Returns how often that has happened in a row. */
+    suspend fun modelFailed(): Int = store.edit { it[AGENT_DEATHS] = (it[AGENT_DEATHS] ?: 0) + 1 }[AGENT_DEATHS] ?: 0
+
+    suspend fun modelWorked() {
+        if (store.data.first()[AGENT_DEATHS] != null) store.edit { it.remove(AGENT_DEATHS) }
+    }
 
     suspend fun setVibration(on: Boolean) = set(VIBRATION, on)
     suspend fun setCalm(on: Boolean) = set(CALM, on)
@@ -146,6 +172,9 @@ class SettingsStore @Inject constructor(@ApplicationContext context: Context) {
         val ACCOUNTS = stringPreferencesKey("accounts")
         val CURRENT = stringPreferencesKey("current")
         val IDENTITY = stringPreferencesKey("identity")
+        val AGENT_MODEL = stringPreferencesKey("agent_model")
+        val AGENT_FALLEN = stringPreferencesKey("agent_fallen")
+        val AGENT_DEATHS = intPreferencesKey("agent_deaths")
 
         // Up to version 2.0.3 a phone had one user, whose key nobody had to know.
         val OLD_NAME = stringPreferencesKey("name")

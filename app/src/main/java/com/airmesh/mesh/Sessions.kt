@@ -1,15 +1,20 @@
 package com.airmesh.mesh
 
 import android.content.Context
+import com.airmesh.agents.Agents
+import com.airmesh.agents.ModelHost
 import com.airmesh.data.Account
 import com.airmesh.data.AirMeshDatabase
 import com.airmesh.data.SettingsStore
 import com.airmesh.language.Speech
+import com.airmesh.notification.AgentAlerts
+import com.airmesh.notification.AgentsLink
 import com.airmesh.notification.ChatLink
 import com.airmesh.notification.MessageAlerts
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +22,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -31,10 +37,17 @@ sealed interface Login {
 
     /** Somebody, with their chats and the part of the mesh that works for them. */
     class Session(
-        val account: Account, val identity: Identity, val database: AirMeshDatabase, val messenger: Messenger,
+        val account: Account,
+        val identity: Identity,
+        val database: AirMeshDatabase,
+        val messenger: Messenger,
+        val agents: Agents,
     ) : Login {
         /** The id of the chat, unless it belongs to another account. */
         fun chatOf(link: ChatLink): Long? = link.chatId.takeIf { link.account == identity.node.toString() }
+
+        /** Whether the agents that are to be opened are those of this account. */
+        fun owns(link: AgentsLink): Boolean = link.account == identity.node.toString()
     }
 }
 
@@ -42,8 +55,10 @@ sealed interface Login {
 @Singleton
 class Sessions @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val settings: SettingsStore,
+    internal val settings: SettingsStore,
     private val speech: Speech,
+    /** The model of the phone, which all accounts share. */
+    val host: ModelHost,
     private val scope: CoroutineScope,
 ) {
     private val _login = MutableStateFlow<Login>(Login.Unknown)
@@ -58,10 +73,18 @@ class Sessions @Inject constructor(
     /** Runs for as long as the app lives. */
     suspend fun run() {
         dropLeftovers()
+        // Before any agent asks for it, the model of the phone has to be known.
+        host.start()
         settings.accounts.map { it.current }.distinctUntilChanged().collectLatest { account ->
             val session = account?.let { enter(it) }
             _login.value = session ?: Login.Nobody
-            if (session == null) MessageAlerts.forgetAll(context) else session.messenger.run(account.name)
+            if (session == null) {
+                MessageAlerts.forgetAll(context)
+                AgentAlerts.forgetAll(context)
+            } else coroutineScope {
+                launch { session.agents.run() }
+                session.messenger.run(account.name)
+            }
         }
     }
 
@@ -72,7 +95,10 @@ class Sessions @Inject constructor(
         val identity = settings.identity() ?: return null
         val database = databases.getOrPut(account.database) { AirMeshDatabase.open(context, account.database) }
         val alerts = MessageAlerts(context, speech, identity.node.toString())
-        return Login.Session(account, identity, database, Messenger(database, identity, settings, alerts, scope))
+        val messenger = Messenger(database, identity, settings, alerts, scope)
+        val agents = Agents(database, identity, account.name, messenger, host, AgentAlerts(context, speech, identity.node.toString()))
+        messenger.desk = agents
+        return Login.Session(account, identity, database, messenger, agents)
     }
 
     /** With [forget] the account and its chats disappear from this phone. */

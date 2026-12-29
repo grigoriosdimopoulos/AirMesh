@@ -19,10 +19,10 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** The phone of somebody else: a second mesh engine that talks to the one inside the app. */
-class Friend(
-    val name: String, private val scope: CoroutineScope, private val identity: Identity = Identity.generate(),
+open class Friend(
+    val name: String, protected val scope: CoroutineScope, protected val identity: Identity = Identity.generate(),
 ) : MeshListener {
-    private val engine = MeshEngine(MemoryStore(), this)
+    protected val engine = MeshEngine(MemoryStore(), this)
     val inbox = CopyOnWriteArrayList<IncomingMessage>()
     val receipts = CopyOnWriteArrayList<IncomingReceipt>()
 

@@ -48,6 +48,7 @@ import com.airmesh.language.Language
 import com.airmesh.language.language
 import com.airmesh.mesh.Login
 import com.airmesh.mesh.MeshEvent
+import com.airmesh.notification.AgentsLink
 import com.airmesh.notification.ChatLink
 import com.airmesh.ui.kit.Glide
 import com.airmesh.ui.kit.Intro
@@ -62,6 +63,7 @@ import com.airmesh.ui.kit.rememberSky
 import com.airmesh.ui.model.AppViewModel
 import com.airmesh.ui.model.ConversationViewModel
 import com.airmesh.ui.model.EntryViewModel
+import com.airmesh.ui.model.TaskViewModel
 import com.airmesh.ui.screens.Arrival
 import com.airmesh.ui.screens.ConversationActions
 import com.airmesh.ui.screens.ConversationScreen
@@ -72,12 +74,20 @@ import com.airmesh.ui.screens.LocalScreenScope
 import com.airmesh.ui.screens.LocalSharedScope
 import com.airmesh.ui.screens.LocalStageScope
 import com.airmesh.ui.screens.MainScreen
+import com.airmesh.ui.screens.Tab
+import com.airmesh.ui.screens.TaskActions
+import com.airmesh.ui.screens.TaskScreen
 import com.airmesh.ui.theme.AirMeshTheme
 import com.airmesh.ui.theme.Palette
 
-/** [chatToOpen] is the chat of a notification that was tapped, reported once through [onChatOpened]. */
+/** What a notification that was tapped wants to see, each reported once it is open. */
+class Links(
+    val chat: ChatLink? = null, val onChatOpened: () -> Unit = {},
+    val agents: AgentsLink? = null, val onAgentsOpened: () -> Unit = {},
+)
+
 @Composable
-fun AirMeshRoot(chatToOpen: ChatLink?, onChatOpened: () -> Unit, app: AppViewModel) {
+fun AirMeshRoot(links: Links, app: AppViewModel) {
     val settings by app.settings.collectAsStateWithLifecycle()
     val login by app.login.collectAsStateWithLifecycle()
     val wanted by app.language.collectAsStateWithLifecycle()
@@ -88,7 +98,7 @@ fun AirMeshRoot(chatToOpen: ChatLink?, onChatOpened: () -> Unit, app: AppViewMod
             Box(Modifier.fillMaxSize().background(Palette.Night)) {
                 val current = settings
                 if (current != null && login != Login.Unknown) Senses(current) {
-                    Stage(login as? Login.Session, app, chatToOpen, onChatOpened)
+                    Stage(login as? Login.Session, app, links)
                     LanguageVeil(wanted, spoken) { spoken = wanted }
                 }
             }
@@ -125,11 +135,13 @@ private fun Senses(settings: UserSettings, content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun Stage(session: Login.Session?, app: AppViewModel, chatToOpen: ChatLink?, onChatOpened: () -> Unit) {
+private fun Stage(session: Login.Session?, app: AppViewModel, links: Links) {
     val landing = remember { Landing() }
     val isNew = rememberSaveable { session == null }
     // Whoever taps a notification wants to read the message right away.
-    var arrival by rememberSaveable { mutableStateOf(if (chatToOpen == null) Arrival.WAITING else Arrival.LANDED) }
+    var arrival by rememberSaveable {
+        mutableStateOf(if (links.chat == null && links.agents == null) Arrival.WAITING else Arrival.LANDED)
+    }
     SharedTransitionLayout(Modifier.fillMaxSize().nightSky()) {
         CompositionLocalProvider(LocalSharedScope provides this) {
             AnimatedContent(
@@ -140,7 +152,7 @@ private fun Stage(session: Login.Session?, app: AppViewModel, chatToOpen: ChatLi
             ) { shown ->
                 CompositionLocalProvider(LocalStageScope provides this) {
                     if (shown == null) Entry(app, landing, arrival)
-                    else key(shown) { Inside(shown, app, landing, arrival, chatToOpen, onChatOpened) }
+                    else key(shown) { Inside(shown, app, landing, arrival, links) }
                 }
             }
         }
@@ -201,21 +213,20 @@ private fun Entry(app: AppViewModel, landing: Landing, arrival: Arrival, model: 
 
 /** All that belongs to one account. */
 @Composable
-private fun Inside(
-    session: Login.Session, app: AppViewModel, landing: Landing, arrival: Arrival, chatToOpen: ChatLink?, onChatOpened: () -> Unit,
-) {
+private fun Inside(session: Login.Session, app: AppViewModel, landing: Landing, arrival: Arrival, links: Links) {
     val touch = LocalTouch.current
     LaunchedEffect(touch) {
         session.messenger.events.collect { if (it is MeshEvent.Received && it.seen) touch.flutter() }
     }
     DisposableEffect(Unit) { onDispose { app.release(session) } }
     CompositionLocalProvider(LocalViewModelStoreOwner provides remember { app.ownerFor(session) }) {
-        Screens(session, app, landing, arrival, chatToOpen, onChatOpened)
+        Screens(session, app, landing, arrival, links)
     }
 }
 
 private const val MAIN = "main"
 private const val CHAT = "chat"
+private const val TASK = "task"
 
 /** The [name] is only there to show the right coin while the chat is still being read. */
 private fun NavHostController.openChat(id: Long, name: String = "") = navigate("$CHAT/$id?name=${Uri.encode(name)}") {
@@ -224,21 +235,49 @@ private fun NavHostController.openChat(id: Long, name: String = "") = navigate("
     launchSingleTop = true
 }
 
+/** One task at a time as well. */
+private fun NavHostController.openTask(id: String) = navigate("$TASK/$id") {
+    popUpTo(MAIN)
+    launchSingleTop = true
+}
+
 @Composable
-private fun Screens(
-    session: Login.Session, app: AppViewModel, landing: Landing, arrival: Arrival, chatToOpen: ChatLink?, onChatOpened: () -> Unit,
-) {
+private fun Screens(session: Login.Session, app: AppViewModel, landing: Landing, arrival: Arrival, links: Links) {
     val navigation = rememberNavController()
-    LaunchedEffect(chatToOpen) {
-        if (chatToOpen == null) return@LaunchedEffect
+    // The tab that "back" is to lead to after a notification.
+    var tab by remember { mutableStateOf<Tab?>(null) }
+    LaunchedEffect(links.chat) {
+        val chat = links.chat ?: return@LaunchedEffect
         // Whoever uses the phone now has no business in the chats of somebody else.
-        session.chatOf(chatToOpen)?.let { navigation.openChat(it) }
-        onChatOpened()
+        session.chatOf(chat)?.let { navigation.openChat(it) }
+        links.onChatOpened()
+    }
+    LaunchedEffect(links.agents) {
+        val agents = links.agents ?: return@LaunchedEffect
+        if (session.owns(agents)) {
+            tab = Tab.AGENTS
+            if (agents.task != null) navigation.openTask(agents.task) else navigation.popBackStack(MAIN, inclusive = false)
+        }
+        links.onAgentsOpened()
     }
     NavHost(navigation, startDestination = MAIN, Modifier.fillMaxSize()) {
         composable(MAIN, exitTransition = { StepBack }, popEnterTransition = { ComeForward }) {
             CompositionLocalProvider(LocalScreenScope provides this) {
-                MainScreen(session, app, landing, arrival, onOpenChat = { id, name -> navigation.openChat(id, name) })
+                MainScreen(
+                    session, app, landing, arrival,
+                    onOpenChat = { id, name -> navigation.openChat(id, name) },
+                    onOpenTask = { navigation.openTask(it) },
+                    wanted = tab, onShown = { tab = null },
+                )
+            }
+        }
+        composable(
+            "$TASK/{${TaskViewModel.ARG_TASK}}",
+            enterTransition = { SlideIn },
+            popExitTransition = { SlideOut },
+        ) {
+            CompositionLocalProvider(LocalScreenScope provides this) {
+                TaskPage(session, onBack = { navigation.popBackStack(MAIN, inclusive = false) })
             }
         }
         composable(
@@ -263,6 +302,23 @@ private val StepBack = scaleOut(tween(MOVE_MS, easing = Glide), 0.94f) + fadeOut
 private val ComeForward = scaleIn(tween(MOVE_MS, easing = Glide), 0.94f) + fadeIn(tween(MOVE_MS))
 private val SlideIn = slideInHorizontally(tween(MOVE_MS, easing = Glide)) { it } + fadeIn(tween(160))
 private val SlideOut = slideOutHorizontally(tween(MOVE_MS, easing = Glide)) { it } + fadeOut(tween(MOVE_MS))
+
+@Composable
+private fun TaskPage(session: Login.Session, onBack: () -> Unit) {
+    val model = hiltViewModel<TaskViewModel, TaskViewModel.Factory> { it.create(session) }
+    val state by model.state.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(model) {
+        model.setVisible(true)
+        onPauseOrDispose { model.setVisible(false) }
+    }
+    val current = state
+    if (current == null) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    val actions = remember(model, onBack) { TaskActions(onBack, onHurry = model::hurry, onCancel = model::cancel, onDelete = model::delete) }
+    TaskScreen(current, actions)
+}
 
 @Composable
 private fun Conversation(session: Login.Session, onBack: () -> Unit) {

@@ -8,6 +8,7 @@ import com.airmesh.R
 internal object Channels {
     const val MESSAGES = "messages"
     const val STATUS = "status"
+    const val AGENTS = "agents"
 
     /** Also gives them new names when they exist already in another language. */
     fun create(context: Context) {
@@ -22,6 +23,12 @@ internal object Channels {
             .setDescription(context.getString(R.string.channel_status_description))
             .setShowBadge(false)
             .build()
-        NotificationManagerCompat.from(context).createNotificationChannelsCompat(listOf(messages, status))
+        val agents = NotificationChannelCompat.Builder(AGENTS, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+            .setName(context.getString(R.string.channel_agents))
+            .setDescription(context.getString(R.string.channel_agents_description))
+            .setLightsEnabled(true)
+            .setLightColor(context.getColor(R.color.gold))
+            .build()
+        NotificationManagerCompat.from(context).createNotificationChannelsCompat(listOf(messages, status, agents))
     }
 }

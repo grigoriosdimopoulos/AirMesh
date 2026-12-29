@@ -1,0 +1,443 @@
+// The bridge between Kotlin and llama.cpp: one model in memory that answers one conversation at a time.
+//
+// Text crosses the border as UTF-8 bytes. Java strings would arrive in a UTF-8 of their own, in which
+// an emoji is six bytes that no model has ever seen, and half a letter at the end of a piece of an
+// answer would stop the app as soon as it became a string here.
+
+#include <jni.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstring>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "llama.h"
+
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
+
+namespace {
+
+// Has to match NativeModel.kt.
+enum Outcome : jint {
+    RUNNING = 0,
+    FINISHED = 1,      // The model said everything it wanted to.
+    CUT_OFF = 2,       // It was not allowed more tokens.
+    STOPPED = 3,       // Somebody asked it to stop.
+    TOO_LONG = -1,     // The conversation does not fit into what the model can hold.
+    BAD_SHAPE = -2,    // The grammar the answer should follow makes no sense.
+    FAILED = -3,
+};
+
+enum Fact : jint {
+    CONTEXT_TOKENS = 0,
+    PROMPT_TOKENS = 1,
+    REUSED_TOKENS = 2,
+    NEW_TOKENS = 3,
+    OUTCOME = 4,
+    TRAINED_TOKENS = 5,
+};
+
+std::once_flag g_started;
+std::mutex g_error_lock;
+std::string g_error;
+bool g_error_goes_on = false;
+
+void remember(const std::string & error) {
+    std::lock_guard<std::mutex> guard(g_error_lock);
+    g_error = error;
+}
+
+void on_log(enum ggml_log_level level, const char * text, void *) {
+    if (level == GGML_LOG_LEVEL_ERROR || (level == GGML_LOG_LEVEL_CONT && g_error_goes_on)) {
+        std::lock_guard<std::mutex> guard(g_error_lock);
+        if (level == GGML_LOG_LEVEL_ERROR) g_error.clear();
+        if (g_error.size() < 2000) g_error += text;
+        g_error_goes_on = true;
+    } else if (level != GGML_LOG_LEVEL_CONT) {
+        g_error_goes_on = false;
+    }
+#ifdef __ANDROID__
+    if (level == GGML_LOG_LEVEL_ERROR) __android_log_write(ANDROID_LOG_ERROR, "AirMeshModel", text);
+    else if (level == GGML_LOG_LEVEL_WARN) __android_log_write(ANDROID_LOG_WARN, "AirMeshModel", text);
+#endif
+}
+
+struct Engine {
+    llama_model * model = nullptr;
+    llama_context * context = nullptr;
+    const llama_vocab * vocab = nullptr;
+    llama_batch_ext * batch = nullptr;
+    llama_sampler * sampler = nullptr;
+    // The grammar that the answer has to follow, if any.
+    llama_sampler * shape = nullptr;
+    std::vector<llama_token_data> choices;
+
+    // What the context remembers, in order. A conversation that goes on starts with the same tokens,
+    // and those do not have to be computed again.
+    std::vector<llama_token> held;
+
+    std::atomic<bool> stop{false};
+    bool ready = false;
+    jint outcome = FINISHED;
+    int32_t left = 0;
+    int32_t prompt_tokens = 0;
+    int32_t reused_tokens = 0;
+    int32_t new_tokens = 0;
+
+    ~Engine() {
+        if (sampler != nullptr) llama_sampler_free(sampler);
+        if (shape != nullptr) llama_sampler_free(shape);
+        if (batch != nullptr) llama_batch_ext_free(batch);
+        if (context != nullptr) llama_free(context);
+        if (model != nullptr) llama_model_free(model);
+    }
+
+    void forget() {
+        llama_memory_clear(llama_get_memory(context), true);
+        held.clear();
+    }
+
+    void end(jint with) {
+        ready = false;
+        outcome = with;
+        if (sampler != nullptr) {
+            llama_sampler_free(sampler);
+            sampler = nullptr;
+        }
+        if (shape != nullptr) {
+            llama_sampler_free(shape);
+            shape = nullptr;
+        }
+    }
+
+    // The next token. Asking the grammar about every token there is takes long, so the model chooses
+    // first, and only when the grammar does not allow its choice it has to choose among what is allowed.
+    llama_token choose() {
+        const float * logits = llama_get_logits_ith(context, -1);
+        if (logits == nullptr) throw std::runtime_error("the model has nothing to choose from");
+        const int32_t count = llama_vocab_n_tokens(vocab);
+        auto all = [&] {
+            choices.resize((size_t) count);
+            for (int32_t i = 0; i < count; ++i) choices[(size_t) i] = llama_token_data{i, logits[i], 0.0f};
+            return llama_token_data_array{choices.data(), choices.size(), -1, false};
+        };
+        auto chosen = [](const llama_token_data_array & from) {
+            if (from.selected < 0 || (size_t) from.selected >= from.size) throw std::runtime_error("the model chose nothing");
+            return from.data[from.selected].id;
+        };
+        llama_token_data_array free = all();
+        llama_sampler_apply(sampler, &free);
+        llama_token token = chosen(free);
+        if (shape != nullptr) {
+            llama_token_data one{token, 1.0f, 0.0f};
+            llama_token_data_array single{&one, 1, -1, false};
+            llama_sampler_apply(shape, &single);
+            if (std::isinf(one.logit)) {
+                llama_token_data_array allowed = all();
+                llama_sampler_apply(shape, &allowed);
+                llama_sampler_apply(sampler, &allowed);
+                token = chosen(allowed);
+            }
+            llama_sampler_accept(shape, token);
+        }
+        llama_sampler_accept(sampler, token);
+        return token;
+    }
+
+    // Computes the tokens that follow the ones the context holds. Only the last one is asked what comes next.
+    jint take(const llama_token * tokens, int32_t count) {
+        const int32_t most = (int32_t) llama_n_batch(context);
+        for (int32_t done = 0; done < count;) {
+            if (stop.load()) return STOPPED;
+            const int32_t now = std::min(most, count - done);
+            llama_batch_ext_clear(batch);
+            for (int32_t i = 0; i < now; ++i) {
+                const int32_t index = llama_batch_ext_add_token(batch, 0, tokens[done + i]);
+                if (index < 0) return FAILED;
+                const llama_pos position = (llama_pos) held.size() + i;
+                llama_batch_ext_set_pos(batch, index, &position);
+            }
+            if (done + now == count) llama_batch_ext_set_output_logits(batch, now - 1, true);
+            const int32_t result = llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch);
+            if (result != 0) {
+                // Part of it may have been taken in, and nobody knows how much.
+                forget();
+                return result == 2 ? STOPPED : result == 1 ? TOO_LONG : FAILED;
+            }
+            held.insert(held.end(), tokens + done, tokens + done + now);
+            done += now;
+        }
+        return RUNNING;
+    }
+};
+
+std::string text_of(JNIEnv * env, jbyteArray bytes) {
+    if (bytes == nullptr) return std::string();
+    const jsize length = env->GetArrayLength(bytes);
+    std::string text((size_t) length, '\0');
+    if (length > 0) env->GetByteArrayRegion(bytes, 0, length, reinterpret_cast<jbyte *>(&text[0]));
+    return text;
+}
+
+jbyteArray bytes_of(JNIEnv * env, const char * text, size_t length) {
+    jbyteArray bytes = env->NewByteArray((jsize) length);
+    if (bytes != nullptr && length > 0) {
+        env->SetByteArrayRegion(bytes, 0, (jsize) length, reinterpret_cast<const jbyte *>(text));
+    }
+    return bytes;
+}
+
+std::vector<llama_token> tokens_of(const llama_vocab * vocab, const std::string & text, bool whole, bool marks) {
+    int32_t count = llama_tokenize(vocab, text.data(), (int32_t) text.size(), nullptr, 0, whole, marks);
+    if (count == INT32_MIN) throw std::runtime_error("too much text");
+    std::vector<llama_token> tokens((size_t) std::abs(count));
+    count = llama_tokenize(vocab, text.data(), (int32_t) text.size(), tokens.data(), (int32_t) tokens.size(), whole, marks);
+    if (count < 0) throw std::runtime_error("the text could not be split into tokens");
+    tokens.resize((size_t) count);
+    return tokens;
+}
+
+// The conversation the way this model was taught to read one.
+std::string written_out(const llama_model * model, const std::vector<llama_chat_message> & turns) {
+    size_t room = 256;
+    for (const auto & turn : turns) room += 2 * std::strlen(turn.content) + 64;
+    std::vector<char> buffer(room);
+    const char * own = llama_model_chat_template(model, nullptr);
+    // A model that brings a way of its own that nobody knows gets the most common one.
+    for (const char * way : {own, (const char *) nullptr}) {
+        int32_t length = llama_chat_apply_template(way, turns.data(), turns.size(), true, buffer.data(), (int32_t) buffer.size());
+        if (length > (int32_t) buffer.size()) {
+            buffer.resize((size_t) length + 1);
+            length = llama_chat_apply_template(way, turns.data(), turns.size(), true, buffer.data(), (int32_t) buffer.size());
+        }
+        if (length >= 0) return std::string(buffer.data(), (size_t) length);
+    }
+    throw std::runtime_error("the conversation could not be written out for the model");
+}
+
+llama_sampler * chooser(const llama_vocab * vocab, float temperature, uint32_t seed) {
+    llama_sampler * chain = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    // Small models like to say the same thing over and over.
+    llama_sampler_chain_add(chain, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.1f, 0.0f, 0.0f));
+    if (temperature <= 0.0f) {
+        llama_sampler_chain_add(chain, llama_sampler_init_greedy());
+    } else {
+        llama_sampler_chain_add(chain, llama_sampler_init_top_k(40));
+        llama_sampler_chain_add(chain, llama_sampler_init_top_p(0.95f, 1));
+        llama_sampler_chain_add(chain, llama_sampler_init_min_p(0.05f, 1));
+        llama_sampler_chain_add(chain, llama_sampler_init_temp(temperature));
+        llama_sampler_chain_add(chain, llama_sampler_init_dist(seed));
+    }
+    return chain;
+}
+
+jint start(JNIEnv * env, Engine * engine, jintArray roles, jobjectArray contents, jint most, jfloat temperature,
+           jbyteArray shape, jint seed) {
+    engine->end(FINISHED);
+    engine->prompt_tokens = 0;
+    engine->reused_tokens = 0;
+    engine->new_tokens = 0;
+
+    const jsize count = env->GetArrayLength(roles);
+    std::vector<jint> codes((size_t) count);
+    env->GetIntArrayRegion(roles, 0, count, codes.data());
+    std::vector<std::string> texts;
+    texts.reserve((size_t) count);
+    std::vector<llama_chat_message> turns;
+    for (jsize i = 0; i < count; ++i) {
+        auto bytes = (jbyteArray) env->GetObjectArrayElement(contents, i);
+        texts.push_back(text_of(env, bytes));
+        env->DeleteLocalRef(bytes);
+        turns.push_back({codes[(size_t) i] == 0 ? "system" : codes[(size_t) i] == 1 ? "user" : "assistant", texts.back().c_str()});
+    }
+
+    const std::string prompt = written_out(engine->model, turns);
+    const std::vector<llama_token> tokens = tokens_of(engine->vocab, prompt, true, true);
+    const int32_t room = (int32_t) llama_n_ctx(engine->context);
+    engine->prompt_tokens = (int32_t) tokens.size();
+    if (tokens.empty() || engine->prompt_tokens + 8 > room) return engine->outcome = TOO_LONG;
+    engine->left = std::min((int32_t) most, room - engine->prompt_tokens);
+
+    size_t same = 0;
+    while (same < engine->held.size() && same < tokens.size() && engine->held[same] == tokens[same]) ++same;
+    // The last token has to be computed in any case, because what follows it is the question.
+    if (same == tokens.size()) --same;
+    if (same < engine->held.size()) {
+        if (llama_memory_seq_rm(llama_get_memory(engine->context), 0, (llama_pos) same, -1)) {
+            engine->held.resize(same);
+        } else {
+            engine->forget();
+            same = 0;
+        }
+    }
+    engine->reused_tokens = (int32_t) same;
+
+    const jint taken = engine->take(tokens.data() + same, (int32_t) (tokens.size() - same));
+    if (taken != RUNNING) return engine->outcome = taken;
+
+    const std::string grammar = text_of(env, shape);
+    if (!grammar.empty()) {
+        engine->shape = llama_sampler_init_grammar(engine->vocab, grammar.c_str(), "root");
+        if (engine->shape == nullptr) return engine->outcome = BAD_SHAPE;
+    }
+    engine->sampler = chooser(engine->vocab, temperature, (uint32_t) seed);
+    engine->ready = true;
+    return engine->outcome = RUNNING;
+}
+
+jbyteArray next(JNIEnv * env, Engine * engine) {
+    if (!engine->ready) return nullptr;
+    if (engine->stop.load()) {
+        engine->end(STOPPED);
+        return nullptr;
+    }
+    if (engine->left <= 0) {
+        engine->end(CUT_OFF);
+        return nullptr;
+    }
+    const llama_token token = engine->choose();
+    if (llama_vocab_is_eog(engine->vocab, token)) {
+        engine->end(FINISHED);
+        return nullptr;
+    }
+    char piece[512];
+    int32_t length = llama_token_to_piece(engine->vocab, token, piece, sizeof(piece), 0, false);
+    if (length < 0) length = 0;
+    --engine->left;
+    ++engine->new_tokens;
+    if (engine->left > 0) {
+        const jint taken = engine->take(&token, 1);
+        if (taken != RUNNING) engine->end(taken == TOO_LONG ? CUT_OFF : taken);
+    }
+    return bytes_of(env, piece, (size_t) length);
+}
+
+}  // namespace
+
+extern "C" {
+
+JNIEXPORT jlong JNICALL Java_com_airmesh_llm_Jni_open(JNIEnv * env, jclass, jbyteArray path, jint tokens, jint threads) {
+    try {
+        std::call_once(g_started, [] {
+            llama_log_set(on_log, nullptr);
+            llama_backend_init();
+        });
+        remember("");
+        auto engine = new Engine();
+        llama_model_params how = llama_model_default_params();
+        how.n_gpu_layers = 0;
+        engine->model = llama_model_load_from_file(text_of(env, path).c_str(), how);
+        if (engine->model == nullptr) {
+            delete engine;
+            return 0;
+        }
+        if (!llama_model_has_decoder(engine->model)) {
+            remember("this model cannot write");
+            delete engine;
+            return 0;
+        }
+        const int32_t trained = llama_model_n_ctx_train(engine->model);
+        int32_t room = tokens > 0 ? tokens : trained;
+        if (trained > 0 && room > trained) room = trained;
+        llama_context_params with = llama_context_default_params();
+        with.n_ctx = (uint32_t) room;
+        with.n_batch = (uint32_t) std::min(room, 512);
+        with.n_ubatch = with.n_batch;
+        with.n_threads = threads;
+        with.n_threads_batch = threads;
+        with.no_perf = true;
+        engine->context = llama_init_from_model(engine->model, with);
+        if (engine->context == nullptr) {
+            delete engine;
+            return 0;
+        }
+        engine->vocab = llama_model_get_vocab(engine->model);
+        engine->batch = llama_batch_ext_init(engine->context);
+        llama_set_abort_callback(engine->context, [](void * data) { return static_cast<Engine *>(data)->stop.load(); }, engine);
+        return reinterpret_cast<jlong>(engine);
+    } catch (const std::exception & error) {
+        remember(error.what());
+        return 0;
+    }
+}
+
+JNIEXPORT void JNICALL Java_com_airmesh_llm_Jni_close(JNIEnv *, jclass, jlong handle) {
+    delete reinterpret_cast<Engine *>(handle);
+}
+
+JNIEXPORT jbyteArray JNICALL Java_com_airmesh_llm_Jni_error(JNIEnv * env, jclass) {
+    std::lock_guard<std::mutex> guard(g_error_lock);
+    return bytes_of(env, g_error.data(), g_error.size());
+}
+
+JNIEXPORT jbyteArray JNICALL Java_com_airmesh_llm_Jni_describe(JNIEnv * env, jclass, jlong handle) {
+    char text[256];
+    const int32_t length = llama_model_desc(reinterpret_cast<Engine *>(handle)->model, text, sizeof(text));
+    return bytes_of(env, text, (size_t) std::max(0, std::min(length, (int32_t) sizeof(text) - 1)));
+}
+
+// The way the model wants a conversation written out, in its own notation. Nothing when it does not say.
+JNIEXPORT jbyteArray JNICALL Java_com_airmesh_llm_Jni_template(JNIEnv * env, jclass, jlong handle) {
+    const char * text = llama_model_chat_template(reinterpret_cast<Engine *>(handle)->model, nullptr);
+    return bytes_of(env, text == nullptr ? "" : text, text == nullptr ? 0 : std::strlen(text));
+}
+
+JNIEXPORT jint JNICALL Java_com_airmesh_llm_Jni_fact(JNIEnv *, jclass, jlong handle, jint which) {
+    auto engine = reinterpret_cast<Engine *>(handle);
+    switch (which) {
+        case CONTEXT_TOKENS: return (jint) llama_n_ctx(engine->context);
+        case PROMPT_TOKENS: return engine->prompt_tokens;
+        case REUSED_TOKENS: return engine->reused_tokens;
+        case NEW_TOKENS: return engine->new_tokens;
+        case OUTCOME: return engine->outcome;
+        case TRAINED_TOKENS: return llama_model_n_ctx_train(engine->model);
+        default: return 0;
+    }
+}
+
+JNIEXPORT jint JNICALL Java_com_airmesh_llm_Jni_count(JNIEnv * env, jclass, jlong handle, jbyteArray text) {
+    try {
+        return (jint) tokens_of(reinterpret_cast<Engine *>(handle)->vocab, text_of(env, text), false, false).size();
+    } catch (const std::exception & error) {
+        remember(error.what());
+        return -1;
+    }
+}
+
+JNIEXPORT void JNICALL Java_com_airmesh_llm_Jni_stop(JNIEnv *, jclass, jlong handle, jboolean stop) {
+    reinterpret_cast<Engine *>(handle)->stop.store(stop == JNI_TRUE);
+}
+
+JNIEXPORT jint JNICALL Java_com_airmesh_llm_Jni_start(
+        JNIEnv * env, jclass, jlong handle, jintArray roles, jobjectArray contents, jint most, jfloat temperature,
+        jbyteArray shape, jint seed) {
+    auto engine = reinterpret_cast<Engine *>(handle);
+    try {
+        return start(env, engine, roles, contents, most, temperature, shape, seed);
+    } catch (const std::exception & error) {
+        remember(error.what());
+        engine->forget();
+        engine->end(FAILED);
+        return FAILED;
+    }
+}
+
+JNIEXPORT jbyteArray JNICALL Java_com_airmesh_llm_Jni_next(JNIEnv * env, jclass, jlong handle) {
+    auto engine = reinterpret_cast<Engine *>(handle);
+    try {
+        return next(env, engine);
+    } catch (const std::exception & error) {
+        remember(error.what());
+        engine->forget();
+        engine->end(FAILED);
+        return nullptr;
+    }
+}
+
+}  // extern "C"

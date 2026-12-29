@@ -1,6 +1,7 @@
 package com.airmesh
 
 import android.Manifest
+import android.app.Dialog
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Intent
@@ -11,16 +12,20 @@ import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -45,6 +50,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import java.time.Duration
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -76,14 +82,19 @@ abstract class AppTest(animations: Boolean = true) {
         compose.mainClock.advanceTimeByFrame()
     }
 
-    /** Lets time pass everywhere until something has happened. */
-    protected fun until(what: String, condition: () -> Boolean) {
-        repeat(500) {
+    /**
+     * Lets time pass everywhere until something has happened, for a few [seconds] at most. Those are
+     * seconds of the clock on the wall, because other phones and models take their time on that one, and
+     * a machine that runs many tests at once is slow.
+     */
+    protected fun until(what: String, seconds: Int = 20, condition: () -> Boolean) {
+        val end = System.nanoTime() + seconds * 1_000_000_000L
+        do {
             if (condition()) return
             pass(FRAME)
             Thread.sleep(10)
-        }
-        compose.shoot("story/failed")
+        } while (System.nanoTime() < end)
+        compose.shoot("story/failed-${javaClass.simpleName}")
         throw AssertionError("Never happened: $what")
     }
 
@@ -98,8 +109,9 @@ abstract class AppTest(animations: Boolean = true) {
 
     protected fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 
-    protected fun showsMark(@StringRes description: Int) =
-        compose.onAllNodes(hasContentDescription(string(description))).fetchSemanticsNodes().isNotEmpty()
+    protected fun showsMark(@StringRes description: Int) = showsMark(string(description))
+
+    protected fun showsMark(description: String) = compose.onAllNodes(hasContentDescription(description)).fetchSemanticsNodes().isNotEmpty()
 
     protected fun awaitText(text: String) = until("\"$text\" is on the screen") { shows(text) }
 
@@ -127,17 +139,64 @@ abstract class AppTest(animations: Boolean = true) {
     }
 
     /** What the test library has for this waits for a clock that only moves in [pass]. */
-    private fun comeIntoView(thing: SemanticsNodeInteraction) {
+    private fun comeIntoView(thing: SemanticsNodeInteraction, always: Boolean = false) {
         val node = thing.fetchSemanticsNode()
-        if (node.boundsInRoot.height >= node.size.height - 1) return
+        if (!always && node.boundsInRoot.height >= node.size.height - 1) return
         val page = generateSequence(node.parent) { it.parent }.firstOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config } ?: return
         val away = node.positionInRoot.y + node.size.height / 2f - page.boundsInRoot.center.y
         compose.runOnUiThread { page.config[SemanticsActions.ScrollBy].action!!(0f, away) }
         pass(700)
     }
 
+    /**
+     * Goes through a list from its top until something on it says [text]. A long list only makes what it
+     * shows, so nothing further down can be found before.
+     */
+    protected fun scrollTo(text: String) {
+        // The pages of the tabs lie side by side in a list of their own.
+        val lists = hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        for (index in 0 until 40) {
+            val list = compose.onAllNodes(lists).onFirst().fetchSemanticsNode()
+            try {
+                compose.runOnUiThread { list.config[SemanticsActions.ScrollToIndex].action!!(index) }
+            } catch (e: IllegalArgumentException) {
+                // That was the end of the list.
+                break
+            }
+            pass(160)
+            val found = compose.onAllNodesWithText(text).fetchSemanticsNodes().indexOfFirst { it.hasAPlace() }
+            if (found >= 0) {
+                // It may have just come up behind the tabs, where no finger gets to it.
+                comeIntoView(compose.onAllNodesWithText(text)[found], always = true)
+                return
+            }
+        }
+        throw AssertionError("Nothing in the list says \"$text\"")
+    }
+
+    /** A list also prepares what comes next, which exists then without being anywhere on the screen. */
+    private fun SemanticsNode.hasAPlace() = generateSequence(layoutInfo) { it.parentInfo }.all { it.isPlaced } && boundsInRoot.height > 0f
+
     /** Counted from the top. */
     protected fun field(index: Int = 0): SemanticsNodeInteraction = compose.onAllNodes(hasSetTextAction())[index]
+
+    /** The sheet that lies over everything else, if there is one. */
+    protected fun sheet(): Dialog? = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }
+
+    protected fun closeSheet() {
+        compose.runOnUiThread { sheet()!!.onBackPressed() }
+        until("the sheet is gone") { sheet() == null }
+        pass(300)
+    }
+
+    /** A button on a sheet, when the page below has one that says the same. */
+    protected fun pressOnSheet(text: String) {
+        awaitText(text)
+        val button = compose.onAllNodes(hasText(text) and hasClickAction()).onLast()
+        comeIntoView(button)
+        button.performClick()
+        pass(FRAME)
+    }
 
     protected fun send(text: String) {
         field().performTextInput(text)

@@ -21,8 +21,9 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: The mesh and the app
-        run: ./gradlew :mesh-core:test :app:testDebugUnitTest --continue
+      # The models are computed for real: llama.cpp is built for this machine, and a small model is fetched.
+      - name: The mesh, the models and the app
+        run: ./gradlew :mesh-core:test :llm:test :app:testDebugUnitTest --continue
       - name: Keep the reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -30,8 +31,36 @@ jobs:
           name: reports
           path: |
             mesh-core/build/reports/tests
+            llm/build/reports/tests
             app/build/reports/tests
-            app/build/frames/story/failed.png
+            app/build/frames/story/failed*.png
+
+  arm:
+    name: Models on the kind of processor phones have
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      # The emulators further down are computers like this one is not: phones have ARM processors, and no
+      # emulator of one is fast enough to think. So the part of the app that computes is built here the
+      # way it is built for phones, without anything that only some processors can do, and has to give
+      # sensible answers with a real model. Android itself is not needed for that, and is not there.
+      - name: What it takes to build it
+        run: |
+          if ! { command -v cmake && command -v g++ && command -v make; } > /dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -qq -y cmake g++ make
+          fi
+      - run: ./gradlew :llm:test --configure-on-demand -Pairmesh.llm.plain=true
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports of the models on ARM
+          path: llm/build/reports/tests
 
   apk:
     name: APK
@@ -44,11 +73,18 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       # Without the private key it is signed with one that changes every time, which is good enough for a test.
-      - run: ./gradlew :app:assembleRelease
+      # The model is for the phones whose agents think with it.
+      - run: ./gradlew :app:assembleRelease :llm:testModel
       - uses: actions/upload-artifact@v4
         with:
           name: AirMesh
           path: app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model
+          path: llm/models/smollm2-135m-q4_k_m.gguf
+          compression-level: 0
+          retention-days: 1
       # An update needs an older version with the same key. This is the first one that people have got, from before passwords.
       - uses: actions/checkout@v4
         with:
@@ -74,6 +110,7 @@ jobs:
         # The Bluetooth of emulators reaches others from Android 13 on.
         include:
           - { version: 14, api: "34", phones: 3, animations: 0, gpu: lavapipe, renderer: skiavk }
+          - { title: Agents with a real model, script: agents, version: 14, api: "34", phones: 3, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { title: An update from 2.0, script: an_update, version: 14, api: "34", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 17, api: "37.0", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 16, api: "36", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
@@ -101,6 +138,10 @@ jobs:
         with:
           name: AirMesh 2.0
           path: before
+      - uses: actions/download-artifact@v4
+        if: matrix.script == 'agents'
+        with:
+          name: model
       - name: Allow hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -142,6 +183,7 @@ jobs:
       - name: Use AirMesh
         env:
           BEFORE: before/app-release.apk
+          MODEL: smollm2-135m-q4_k_m.gguf
         run: python3 -u .github/${{ matrix.script || matrix.phones == 1 && 'one_phone' || matrix.phones == 2 && 'two_phones' || 'three_phones' }}.py app-release.apk pictures
       - name: Show the pictures
         if: always()
