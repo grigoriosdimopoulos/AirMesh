@@ -119,6 +119,11 @@ def thoughts(phone):
     return re.findall(r"AirMeshModel.*: (\w+) took \d+ ms", phone.log())
 
 
+def libraries(phone):
+    """Which of its builds of llama.cpp the app of a phone has computed with, as the app has noted it."""
+    return set(re.findall(r"AirMeshModel.*computed by (\w+)", phone.log()))
+
+
 def gives_task(phone, text, before=lambda: None):
     """Writes a task into the sheet for it and sends it off. [before] changes what the sheet suggests."""
     phone.scroll_to("New task", back=True)
@@ -207,6 +212,12 @@ def _():
     # Ariadne splits, does her part and sums up. Nikos splits his part again, and Markos only gets to work.
     if asked["Markos"] != ["PART"] or "PLAN" not in asked["Nikos"] or "SUMMARY" not in asked["Ariadne"]:
         raise NotThere(f"The models were asked for something else than expected: {asked}")
+    # The app has faster builds of what it computes with for newer phones. These phones are played by a
+    # machine of another kind, which gets the one for everybody. Markos was the last to read his model,
+    # so what his app noted about that is certain to be in the log still.
+    for phone in (ariadne, nikos, markos):
+        if libraries(phone) - {"airmesh_llm"} or not libraries(markos):
+            raise NotThere(f"{phone.name} computed with {libraries(phone)}, and Markos with {libraries(markos)}")
     return (
         f"It took {took:.0f} s. The models were asked for {asked}. "
         f"The app of Ariadne has {memory(ariadne)} MB with the model in its memory"

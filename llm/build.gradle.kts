@@ -83,6 +83,7 @@ abstract class HostLibrary @Inject constructor(private val exec: ExecOperations)
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val bridge: DirectoryProperty
     @get:Input abstract val commit: Property<String>
     @get:Input abstract val plain: Property<Boolean>
+    @get:Input abstract val step: Property<String>
     @get:Internal abstract val llama: DirectoryProperty
     @get:OutputDirectory abstract val into: DirectoryProperty
 
@@ -92,7 +93,7 @@ abstract class HostLibrary @Inject constructor(private val exec: ExecOperations)
         // What only some processors can do makes a model faster on this machine. A phone gets none of it.
         val extras = listOf("NATIVE", "AVX", "AVX2", "BMI2", "FMA", "F16C").map { "-DGGML_$it=${if (plain.get()) "OFF" else "ON"}" }
         exec.exec {
-            commandLine(listOf("cmake", "-S", bridge.get().asFile.path, "-B", out.path, "-DLLAMA_DIR=${llama.get().asFile.path}") + extras)
+            commandLine(listOf("cmake", "-S", bridge.get().asFile.path, "-B", out.path, "-DLLAMA_DIR=${llama.get().asFile.path}", "-DAIRMESH_STEP=${step.get()}") + extras)
         }
         exec.exec {
             commandLine("cmake", "--build", out.path, "--target", "airmesh_llm", "--parallel", Runtime.getRuntime().availableProcessors().toString())
@@ -103,17 +104,21 @@ abstract class HostLibrary @Inject constructor(private val exec: ExecOperations)
 /**
  * The library for the machine that runs the tests, so that they compute with real models. With
  * `-Pairmesh.llm.plain=true` it is built the way the app is built for phones: without anything that
- * only the processor of this machine can do.
+ * only the processor of this machine can do. With `-Pairmesh.llm.step=dot` or `mm` it is one of the
+ * faster ones that the app has for newer phones, see src/main/cpp/CMakeLists.txt, and the machine has
+ * to have an ARM processor that has got that far.
  */
-val plainLibrary = providers.gradleProperty("airmesh.llm.plain").map { it.toBoolean() }.orElse(false)
+val libraryStep = providers.gradleProperty("airmesh.llm.step").orElse("")
+val plainLibrary = providers.gradleProperty("airmesh.llm.plain").map { it.toBoolean() }.orElse(false).zip(libraryStep) { plain, step -> plain || step.isNotEmpty() }
 val hostLibrary by tasks.registering(HostLibrary::class) {
     description = "Builds llama.cpp and the bridge to it for this machine."
     dependsOn(fetchLlama)
     bridge = layout.projectDirectory.dir("src/main/cpp")
     commit = llamaCommit
     plain = plainLibrary
+    step = libraryStep
     llama = llamaDir
-    into = layout.buildDirectory.dir(plainLibrary.map { if (it) "host-plain" else "host" })
+    into = layout.buildDirectory.dir(plainLibrary.zip(libraryStep) { plain, step -> if (step.isNotEmpty()) "host-$step" else if (plain) "host-plain" else "host" })
 }
 
 abstract class FetchModel : DefaultTask() {
@@ -172,19 +177,24 @@ val testModel by tasks.registering(FetchModel::class) {
 }
 
 tasks.test {
-    val library = hostLibrary.flatMap { it.into }.map { it.file(System.mapLibraryName("airmesh_llm")).asFile.path }
+    val library = hostLibrary.flatMap { it.into }.zip(libraryStep) { into, step ->
+        into.file(System.mapLibraryName(if (step.isEmpty()) "airmesh_llm" else "airmesh_llm_$step")).asFile.path
+    }
     // Another model for the tests, with `-Pairmesh.llm.model=…`.
     val own = providers.gradleProperty("airmesh.llm.model")
     if (!own.isPresent) dependsOn(testModel)
     val model = own.orElse(testModel.flatMap { it.target }.map { it.asFile.path })
     dependsOn(hostLibrary)
     inputs.property("model", model)
+    val step = libraryStep
+    inputs.property("step", step)
     // A model that is good enough to judge its answers, for the trials in Lab.kt.
     val lab = providers.gradleProperty("airmesh.llm.lab")
     val labOnly = providers.gradleProperty("airmesh.llm.lab.only")
     doFirst {
         systemProperty("airmesh.llm.library", library.get())
         systemProperty("airmesh.llm.model", model.get())
+        systemProperty("airmesh.llm.step", step.get())
         lab.orNull?.let { systemProperty("airmesh.llm.lab", it) }
         labOnly.orNull?.let { systemProperty("airmesh.llm.lab.only", it) }
     }

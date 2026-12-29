@@ -1,11 +1,16 @@
 package com.airmesh.agents
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
+import android.system.OsConstants
 import android.util.Log
 import com.airmesh.data.SettingsStore
+import com.airmesh.llm.Library
 import com.airmesh.llm.ModelBrain
 import com.airmesh.llm.ModelException
 import com.airmesh.llm.NativeModel
@@ -37,9 +42,10 @@ fun interface Minds {
     fun open(file: File, label: String, contextTokens: Int, threads: Int): OpenMind
 }
 
-/** Computes with llama.cpp, which is part of the app. */
-object NativeMinds : Minds {
+/** Computes with llama.cpp, which is part of the app in a build for every kind of processor. */
+class NativeMinds @Inject constructor(private val processor: PhoneProcessor) : Minds {
     override fun open(file: File, label: String, contextTokens: Int, threads: Int): OpenMind {
+        NativeModel.load(wanted = processor.library())
         val engine = NativeModel.open(file.path, contextTokens, threads)
         return object : OpenMind, Brain by ModelBrain(engine, label) {
             override fun close() = engine.close()
@@ -74,6 +80,7 @@ class ModelHost @Inject constructor(
     private val settings: SettingsStore,
     minds: Minds,
     private val scope: CoroutineScope,
+    private val processor: PhoneProcessor,
 ) {
     /** What reads the models. A test puts something here that needs no phone to compute on. */
     @Volatile var minds: Minds = minds
@@ -105,7 +112,12 @@ class ModelHost @Inject constructor(
         val files = shelf.refresh()
         var chosen = settings.agent.first().model
         val died = withContext(Dispatchers.IO) { canary.takeIf { it.exists() }?.let { file -> file.readText().also { file.delete() } } }
-        if (died != null && died == chosen) {
+        if (died != null && processor.library() != Library.PLAIN && endedOnAnInstruction()) {
+            // That was not the model. The processor does not know what it says it knows, so every model
+            // is computed with what all processors know from now on, and this one gets another go.
+            Log.w(TAG, "The processor did not know an instruction of ${processor.library().file}")
+            processor.distrust()
+        } else if (died != null && died == chosen) {
             // Once may have been bad luck. Twice, and it would go on like that every time the app comes back.
             if (settings.modelFailed() >= MAX_DEATHS) {
                 Log.w(TAG, "$died ended the app again and is put away")
@@ -116,6 +128,17 @@ class ModelHost @Inject constructor(
         _fallen.value = settings.agent.first().fallen
         _mind.value = Mind(files.firstOrNull { it.file == chosen })
         started = true
+    }
+
+    /** Whether the app ended the last time because the processor met an instruction that it does not know. */
+    private fun endedOnAnInstruction(): Boolean {
+        // Older phones do not say how an app ended.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val last = runCatching {
+            context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull()
+        }.getOrNull() ?: return false
+        return last.status == OsConstants.SIGILL &&
+            (last.reason == ApplicationExitInfo.REASON_CRASH_NATIVE || last.reason == ApplicationExitInfo.REASON_SIGNALED)
     }
 
     /** The model to think with, or null when the user has chosen none. */
@@ -206,7 +229,8 @@ class ModelHost @Inject constructor(
                 show(file, Mind.State.BROKEN)
                 throw BrainException("this phone cannot run models", e)
             }
-            Log.i(TAG, "${file.label} is in the memory after ${SystemClock.elapsedRealtime() - begin} ms, with room for $room tokens and ${threads()} threads")
+            val by = NativeModel.library?.let { ", computed by ${it.file}" }.orEmpty()
+            Log.i(TAG, "${file.label} is in the memory after ${SystemClock.elapsedRealtime() - begin} ms, with room for $room tokens and ${threads()} threads$by")
             open = file.file to mind
             return mind
         }

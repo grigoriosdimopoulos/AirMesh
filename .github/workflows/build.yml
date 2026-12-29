@@ -55,6 +55,17 @@ jobs:
             sudo apt-get update -qq && sudo apt-get install -qq -y cmake g++ make
           fi
       - run: ./gradlew :llm:test --configure-on-demand -Pairmesh.llm.plain=true
+      # Newer phones get the same again, built with what their processors can do more, and the app takes
+      # the fastest that a phone is good for: see Processor.kt. This machine has such a processor too.
+      - name: The same with what newer processors can do
+        run: |
+          grep -m1 Features /proc/cpuinfo
+          ./gradlew :llm:test --configure-on-demand -Pairmesh.llm.step=dot
+          if grep -qw i8mm /proc/cpuinfo; then
+            ./gradlew :llm:test --configure-on-demand -Pairmesh.llm.step=mm
+          else
+            echo "::notice::The processor of this machine does not multiply matrices of small numbers, so the library for those that do was not tried."
+          fi
       - name: Keep the reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -73,8 +84,44 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       # Without the private key it is signed with one that changes every time, which is good enough for a test.
-      # The model is for the phones whose agents think with it.
-      - run: ./gradlew :app:assembleRelease :llm:testModel
+      # The model is for the phones whose agents think with it. The programs are what the app computes
+      # with on phones, made of the same files as its libraries, to be tried without Android.
+      - run: ./gradlew :app:assembleRelease :app:trialPrograms :llm:testModel
+      # A library that needs more of a processor than the app asks a phone for would end the app there. No
+      # machine here is old enough to tell, so processors are played: one from before the newer
+      # instructions, which has to run what every phone with 64 bits gets, one of the first that knew
+      # some of them, which has to run the first of the faster libraries, and for the library of phones
+      # with 32 bits one that can do no more than Android asks of them: it does not even divide. That
+      # the played ones are as old as they should be shows in what they cannot run.
+      - name: Old processors can run what is for them
+        run: |
+          set -o pipefail
+          sudo apt-get update -qq && sudo apt-get install -qq -y qemu-user
+          chmod +x app/build/try/*
+          model=llm/models/smollm2-135m-q4_k_m.gguf
+          can() {
+            echo "A $1 with $2:"
+            ${3:-qemu-aarch64} -cpu $1 app/build/try/$2 $model 1 0 | tee answer.txt
+            grep -q "ANSWER.*Paris" answer.txt
+          }
+          cannot() {
+            echo "A $1 with $2, which is too much for it:"
+            if qemu-aarch64 -cpu $1 app/build/try/$2 $model 1 0; then
+              echo "::error::A $1 should not be able to run $2"
+              exit 1
+            fi
+          }
+          can cortex-a53 airmesh_try
+          can cortex-a76 airmesh_try_dot
+          can cortex-a710 airmesh_try_mm
+          can cortex-a9 airmesh_try_32 qemu-arm
+          cannot cortex-a53 airmesh_try_dot
+          cannot cortex-a76 airmesh_try_mm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programs
+          path: app/build/try
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         with:
           name: AirMesh
@@ -96,6 +143,65 @@ jobs:
         with:
           name: AirMesh 2.0
           path: before/app/build/outputs/apk/release/app-release.apk
+
+  processors:
+    name: The libraries of the app on the kind of processor phones have
+    needs: apk
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: programs
+      - uses: actions/download-artifact@v4
+        with:
+          name: model
+      # What the app computes with on a phone, on a processor of the same kind and without anything
+      # played: every library has to answer a question, has to be built with what it says, and says how
+      # fast it reads and writes here.
+      - name: Every library answers, and how fast
+        run: |
+          set -o pipefail
+          chmod +x airmesh_try*
+          grep -m1 Features /proc/cpuinfo
+          model=smollm2-135m-q4_k_m.gguf
+          tried() {
+            ./$1 $model 2 96 | tee answer.txt
+            grep -q "ANSWER.*Paris" answer.txt
+          }
+          # What a library is built with, and what it must not be built with.
+          built() {
+            for word in $1; do
+              grep -q "BUILT WITH.* $word = 1" answer.txt || { echo "::error::It should be built with $word"; exit 1; }
+            done
+            for word in $2; do
+              if grep -q "BUILT WITH.* $word = 1" answer.txt; then echo "::error::It should not be built with $word"; exit 1; fi
+            done
+          }
+          tried airmesh_try
+          built "NEON" "DOTPROD FP16_VA MATMUL_INT8 SVE"
+          tried airmesh_try_dot
+          built "NEON DOTPROD FP16_VA" "MATMUL_INT8 SVE"
+          if grep -qw i8mm /proc/cpuinfo; then
+            tried airmesh_try_mm
+            built "NEON DOTPROD FP16_VA MATMUL_INT8" "SVE"
+          else
+            echo "::notice::The processor of this machine does not multiply matrices of small numbers, so the library for those that do was not tried."
+          fi
+      # The small model shows that everything works. How long a phone thinks is a question for a model of
+      # the size that phones run, which is most of a gigabyte to fetch: with [speed] in the message of a commit.
+      - name: And with a model of the size that phones run
+        if: contains(github.event.head_commit.message, '[speed]')
+        run: |
+          set -o pipefail
+          blob=c4f57d451e9fb625057cdf8f387ace2febb509a131bd0d1e77c10af35b0dbebd
+          token=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:ai/gemma3:pull" | jq -r .token)
+          curl -fsSL -H "Authorization: Bearer $token" -o gemma3-1b.gguf "https://registry-1.docker.io/v2/ai/gemma3/blobs/sha256:$blob"
+          echo "$blob  gemma3-1b.gguf" | sha256sum -c -
+          for threads in 1 4; do
+            ./airmesh_try gemma3-1b.gguf $threads 64
+            ./airmesh_try_dot gemma3-1b.gguf $threads 64
+            if grep -qw i8mm /proc/cpuinfo; then ./airmesh_try_mm gemma3-1b.gguf $threads 64; fi
+          done
 
   phones:
     name: ${{ matrix.title || matrix.phones == 1 && 'One phone' || matrix.phones == 2 && 'Two phones in one room' || 'Three phones' }}, Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}

@@ -4,6 +4,7 @@ import com.airmesh.agents.Downloads
 import com.airmesh.agents.Mind
 import com.airmesh.agents.Minds
 import com.airmesh.agents.NativeMinds
+import com.airmesh.agents.PhoneProcessor
 import com.airmesh.agents.Stage
 import com.airmesh.agents.Standing
 import com.airmesh.agents.Step
@@ -26,7 +27,8 @@ class RealModelInAppTest : AgentsAppTest() {
         // A phone finds the engine inside the app. Here it is the one that was built for this machine.
         NativeModel.load(checkNotNull(System.getProperty("airmesh.llm.library")))
         // With one thread, because the machine is busy with the other tests: see ModelHost.threads.
-        host.minds = Minds { file, label, tokens, _ -> NativeMinds.open(file, label, tokens, 1) }
+        val native = NativeMinds(PhoneProcessor(app))
+        host.minds = Minds { file, label, tokens, _ -> native.open(file, label, tokens, 1) }
         moveInAs("Odysseus")
         val zoe = Colleague("Zoe", world)
         befriend(zoe)

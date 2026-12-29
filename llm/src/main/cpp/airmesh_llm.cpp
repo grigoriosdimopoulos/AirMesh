@@ -376,6 +376,12 @@ JNIEXPORT jbyteArray JNICALL Java_com_airmesh_llm_Jni_error(JNIEnv * env, jclass
     return bytes_of(env, g_error.data(), g_error.size());
 }
 
+// What this build of the library makes use of in a processor, in the words of llama.cpp.
+JNIEXPORT jbyteArray JNICALL Java_com_airmesh_llm_Jni_built(JNIEnv * env, jclass) {
+    const char * text = llama_print_system_info();
+    return bytes_of(env, text, strlen(text));
+}
+
 JNIEXPORT jbyteArray JNICALL Java_com_airmesh_llm_Jni_describe(JNIEnv * env, jclass, jlong handle) {
     char text[256];
     const int32_t length = llama_model_desc(reinterpret_cast<Engine *>(handle)->model, text, sizeof(text));

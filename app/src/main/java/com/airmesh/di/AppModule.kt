@@ -19,7 +19,7 @@ object AppModule {
 
     /** What the models of the phone are computed with. */
     @Provides
-    fun minds(): Minds = NativeMinds
+    fun minds(native: NativeMinds): Minds = native
 
     /** For work that has to outlive the screen it was started from. */
     @Provides

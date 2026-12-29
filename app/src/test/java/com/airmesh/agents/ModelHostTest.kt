@@ -1,8 +1,12 @@
 package com.airmesh.agents
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
+import android.system.OsConstants
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.airmesh.AirMeshApp
+import com.airmesh.llm.Library
 import com.airmesh.llm.ModelException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,8 +26,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowActivityManager
 import org.robolectric.shadows.ShadowPowerManager
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** The models of a phone: how they get in, which one thinks, and what it costs the phone. */
@@ -47,7 +54,8 @@ class ModelHostTest {
     fun end() = scope.cancel()
 
     /** The app after a start: nothing of what it knew is left but its files. */
-    private fun host(minds: Minds = this.minds) = ModelHost(app, ModelShelf(app), settings, minds, scope).apply { awakeMs = 150 }
+    private fun host(minds: Minds = this.minds, processor: PhoneProcessor = PhoneProcessor(app)) =
+        ModelHost(app, ModelShelf(app), settings, minds, scope, processor).apply { awakeMs = 150 }
 
     private fun put(file: String, name: String? = "Gemma 3 1B", weight: Int = 4_096) =
         File(ModelShelf(app).directory.apply { mkdirs() }, file).writeBytes(TestModels.bytes(name, weight = weight))
@@ -174,6 +182,78 @@ class ModelHostTest {
         assertNull(fourth.fallen.value)
         assertEquals("heavy.gguf", fourth.mind.value.model?.file)
         assertNull(settings.agent.first().fallen)
+    }
+
+    /** A phone whose processor says that it has got as far as the faster builds of the library need. */
+    private fun newer() = PhoneProcessor(app, "aarch64", emptyList()) {
+        "processor\t: 0\nFeatures\t: fp asimd crc32 atomics fphp asimdhp asimdrdm asimddp\nCPU implementer\t: 0x41\nCPU part\t: 0xd0b\n"
+    }
+
+    /** What Android remembers of the end of the app. */
+    private fun ended(reason: Int, status: Int) = shadowOf(app.getSystemService(ActivityManager::class.java)).addApplicationExitInfo(
+        ShadowActivityManager.ApplicationExitInfoBuilder.newBuilder().setProcessName(app.packageName).setReason(reason).setStatus(status).build(),
+    )
+
+    @Test
+    fun `a processor that did not know an instruction is not asked again, and the model stays`() = runBlocking {
+        put("gemma.gguf")
+        settings.chooseModel("gemma.gguf")
+        assertEquals(Library.DOT, newer().library())
+
+        // The app ended on an instruction of the faster library while the model was thinking.
+        canary.writeText("gemma.gguf")
+        ended(ApplicationExitInfo.REASON_CRASH_NATIVE, OsConstants.SIGILL)
+        val second = host(processor = newer())
+        second.start()
+        assertEquals("It was not the model", "gemma.gguf", second.mind.value.model?.file)
+        assertNull(second.fallen.value)
+        assertFalse(canary.exists())
+        assertEquals("From now on what every processor knows", Library.PLAIN, newer().library())
+
+        // With that one, a model is given up like on any other phone: when it ends the app twice in a row.
+        canary.writeText("gemma.gguf")
+        ended(ApplicationExitInfo.REASON_CRASH_NATIVE, OsConstants.SIGILL)
+        val third = host(processor = newer())
+        third.start()
+        assertEquals("The time before did not count against it", "gemma.gguf", third.mind.value.model?.file)
+        canary.writeText("gemma.gguf")
+        ended(ApplicationExitInfo.REASON_CRASH_NATIVE, OsConstants.SIGILL)
+        val fourth = host(processor = newer())
+        fourth.start()
+        assertEquals("gemma.gguf", fourth.fallen.value)
+    }
+
+    @Test
+    fun `a phone that does not let its processor be read gets what every phone can run`() {
+        assertEquals(Library.PLAIN, PhoneProcessor(app, "aarch64", emptyList()) { throw IOException("nothing to read here") }.library())
+        assertEquals(Library.PLAIN, PhoneProcessor(app, "x86_64", emptyList()) { "flags\t: sse4_2 avx2\n" }.library())
+        assertEquals(Library.PLAIN, PhoneProcessor(app, "aarch64", listOf("samsungexynos9810")) { "Features\t: crc32 atomics fphp asimdhp asimdrdm asimddp\n" }.library())
+    }
+
+    @Test
+    fun `an app that ended for another reason keeps its faster library`() = runBlocking {
+        put("heavy.gguf", "Llama 3.1 8B")
+        settings.chooseModel("heavy.gguf")
+
+        // Android needed the memory, or the model was more than the phone could hold.
+        canary.writeText("heavy.gguf")
+        ended(ApplicationExitInfo.REASON_LOW_MEMORY, 0)
+        val second = host(processor = newer())
+        second.start()
+        assertEquals(Library.DOT, newer().library())
+        assertEquals("heavy.gguf", second.mind.value.model?.file)
+
+        canary.writeText("heavy.gguf")
+        ended(ApplicationExitInfo.REASON_CRASH_NATIVE, OsConstants.SIGSEGV)
+        val third = host(processor = newer())
+        third.start()
+        assertEquals(Library.DOT, newer().library())
+        assertEquals("That was the model", "heavy.gguf", third.fallen.value)
+
+        // An end on an instruction long ago, while nothing was thinking, says nothing about the library.
+        ended(ApplicationExitInfo.REASON_CRASH_NATIVE, OsConstants.SIGILL)
+        host(processor = newer()).start()
+        assertEquals(Library.DOT, newer().library())
     }
 
     @Test

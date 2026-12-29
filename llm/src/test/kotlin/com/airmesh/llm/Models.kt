@@ -12,7 +12,22 @@ internal object Models {
      */
     const val THREADS = 1
 
-    fun load() = NativeModel.load(System.getProperty("airmesh.llm.library"))
+    /** The build of the library that the tests were given: see `airmesh.llm.step` in build.gradle.kts. */
+    val library: Library = System.getProperty("airmesh.llm.step").orEmpty().let { step ->
+        if (step.isEmpty()) Library.PLAIN else Library.entries.first { it.file.endsWith("_$step") }
+    }
+
+    /** What the processor of this machine is good for. */
+    val able: Library = Processor.library(
+        System.getProperty("os.arch").orEmpty(),
+        runCatching { File("/proc/cpuinfo").readText() }.getOrDefault(""),
+    )
+
+    fun load() {
+        // A processor that has not got as far as the library needs would end the tests without a word.
+        check(library <= able) { "the processor of this machine is good for $able and not for $library" }
+        NativeModel.load(System.getProperty("airmesh.llm.library"), library)
+    }
 
     fun open(file: File = this.file, contextTokens: Int = 2_048, threads: Int = THREADS): NativeModel {
         load()

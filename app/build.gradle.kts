@@ -1,4 +1,5 @@
 import java.util.Properties
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application)
@@ -15,6 +16,8 @@ val signing = rootProject.file("signing.properties").takeIf { it.exists() }
 // The models are computed by llama.cpp, whose sources the module llm fetches. See llm/build.gradle.kts.
 val llamaDir: String = providers.gradleProperty("airmesh.llama.dir").orNull ?: project(":llm").projectDir.resolve("llama.cpp").path
 
+val cmakeVersion = "3.22.1"
+
 /** The kinds of processors the app is built for. Fewer make a build for one kind of phone faster. */
 val abis: List<String> = providers.gradleProperty("airmesh.abis").orNull?.split(',')?.map { it.trim() }
     ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
@@ -28,8 +31,8 @@ android {
         applicationId = "com.airmesh"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "3.1"
+        versionCode = 8
+        versionName = "3.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
@@ -46,7 +49,7 @@ android {
     externalNativeBuild {
         cmake {
             path = file("../llm/src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
+            version = cmakeVersion
         }
     }
 
@@ -120,6 +123,49 @@ val androidsForTests by tasks.registering(Sync::class) {
 // The sources of llama.cpp have to be there before anything is made of them.
 tasks.matching { it.name.startsWith("configureCMake") }.configureEach {
     dependsOn(":llm:fetchLlama")
+}
+
+/**
+ * What the app computes with on phones, as programs: the library for every phone with 64 bits, the ones
+ * for newer processors and the one for phones with 32 bits, each put together with
+ * llm/src/main/cpp/airmesh_try.cpp out of the very files that the libraries of the app were made of.
+ * They run where there is a processor like the ones in phones and no Android, and that is where they
+ * are tried: see .github/workflows/build.yml.
+ */
+abstract class TrialPrograms @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+    @get:Internal abstract val built: DirectoryProperty
+    @get:Internal abstract val cmake: Property<String>
+    @get:OutputDirectory abstract val into: DirectoryProperty
+
+    @TaskAction
+    fun make() {
+        // Where the libraries were made the last time.
+        val made = built.get().asFile.listFiles().orEmpty()
+            .filter { it.resolve("arm64-v8a/.ninja_log").isFile }.maxByOrNull { it.resolve("arm64-v8a/.ninja_log").lastModified() }
+            ?: error("the app has to be built for arm64-v8a first")
+        val out = into.get().asFile
+        out.deleteRecursively()
+        out.mkdirs()
+        fun program(dir: File, ending: String = "") {
+            exec.exec { commandLine(cmake.get(), "--build", dir.path, "--target", "airmesh_try") }
+            dir.listFiles().orEmpty().filter { it.isFile && it.name.startsWith("airmesh_try") }.forEach { it.copyTo(out.resolve(it.name + ending)) }
+        }
+        val home = made.resolve("arm64-v8a")
+        program(home)
+        // The faster ones are made in places of their own inside.
+        home.listFiles().orEmpty().filter { it.resolve("build.ninja").isFile }.sorted().forEach { program(it) }
+        made.resolve("armeabi-v7a").takeIf { it.resolve("build.ninja").isFile }?.let { program(it, "_32") }
+    }
+}
+
+val trialPrograms by tasks.registering(TrialPrograms::class) {
+    description = "Makes programs out of the libraries for phones, to try them without Android."
+    dependsOn("externalNativeBuildRelease")
+    // What there is to do is known where the libraries are made.
+    outputs.upToDateWhen { false }
+    built = layout.projectDirectory.dir(".cxx/RelWithDebInfo")
+    cmake = android.sdkDirectory.resolve("cmake/$cmakeVersion/bin/cmake").path
+    into = layout.buildDirectory.dir("try")
 }
 
 tasks.withType<Test>().configureEach {

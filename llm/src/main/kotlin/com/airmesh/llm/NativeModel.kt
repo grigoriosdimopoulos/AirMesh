@@ -153,14 +153,38 @@ class NativeModel private constructor(private val handle: Long) : AutoCloseable 
         private const val NEW_TOKENS = 3
         private const val OUTCOME = 4
 
-        private var loaded = false
+        /** The build of llama.cpp that computes here, once there is one. */
+        @Volatile
+        var library: Library? = null
+            private set
 
-        /** Has to be called once before anything else. [file] is the library when it is not part of the app. */
+        /**
+         * Has to be called once before anything else, and only the first call counts: a program holds one
+         * build of llama.cpp. [wanted] is the one that the processor is good for, see [Processor]. [file]
+         * is the library when it is not part of the app.
+         */
         @Synchronized
-        fun load(file: String? = null) {
-            if (loaded) return
-            if (file != null) System.load(file) else System.loadLibrary("airmesh_llm")
-            loaded = true
+        fun load(file: String? = null, wanted: Library = Library.PLAIN) {
+            if (library != null) return
+            library = when {
+                file != null -> wanted.also { System.load(file) }
+                wanted == Library.PLAIN -> wanted.also { System.loadLibrary(it.file) }
+                else -> try {
+                    wanted.also { System.loadLibrary(it.file) }
+                } catch (e: UnsatisfiedLinkError) {
+                    // An app that was put together without the faster ones still has the one for everybody.
+                    Library.PLAIN.also { System.loadLibrary(it.file) }
+                }
+            }
+        }
+
+        /**
+         * What the library that computes here makes use of in a processor, in the words of llama.cpp:
+         * "CPU : NEON = 1 | DOTPROD = 1 |" and so on.
+         */
+        fun built(): String {
+            load()
+            return String(Jni.built(), Charsets.UTF_8).trim().trimEnd('|').trim()
         }
 
         /**
@@ -184,6 +208,7 @@ internal object Jni {
     @JvmStatic external fun open(path: ByteArray, tokens: Int, threads: Int): Long
     @JvmStatic external fun close(handle: Long)
     @JvmStatic external fun error(): ByteArray
+    @JvmStatic external fun built(): ByteArray
     @JvmStatic external fun describe(handle: Long): ByteArray
     @JvmStatic external fun template(handle: Long): ByteArray
     @JvmStatic external fun fact(handle: Long, which: Int): Int
