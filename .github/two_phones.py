@@ -7,7 +7,7 @@ import re
 import time
 
 from phones import (
-    PACKAGE, PASSWORD, NotThere, Phone, every_language, finish, first_minute, hidden, install, no_crash, phones,
+    PACKAGE, PAGE, PASSWORD, NotThere, Phone, every_language, finish, first_minute, hidden, install, no_crash, phones,
     seconds_on_air, seconds_until, start, step,
 )
 
@@ -306,7 +306,7 @@ def _():
     ariadne.picture("same-key")
     if ariadne.read_key() != nikos.key:
         raise NotThere(f"The other phone makes {ariadne.read_key()} of it instead of {nikos.key}")
-    ariadne.scroll_to("No, try again")
+    ariadne.scroll_to("No, try again", low=PAGE)
     ariadne.tap("No, try again")
     ariadne.await_("Welcome back")
     ariadne.back()

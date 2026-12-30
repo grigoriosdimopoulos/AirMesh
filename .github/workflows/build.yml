@@ -371,16 +371,25 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           # The screen gets the size that the scenarios show, 411 dp wide. A screen of 1080 by 2400 that
           # shows a smaller one enlarged is put together pixel by pixel where there is no graphics card.
+          # It is the screen of a phone without a hole for the camera. Such a hole is measured in pixels
+          # of the screen, and on a small one it made the bar at the top a sixth of the height.
+          device=pixel
           if [ "$ANIMATIONS" = 1 ]; then screen="360 800 160"; else screen="540 1200 240"; fi
-          read -r width height density <<< "$screen"
+          # Android 13 keeps a Pixel 6 as it comes. Its tool for reading the screen leaves out as much at
+          # the lower end as the keys of Android and the hole take, and on the small screen that was all
+          # of the tabs.
+          if [ "${{ matrix.version }}" = 13 ]; then device=pixel_6 screen=""; fi
           for number in $(seq ${{ matrix.phones }}); do
-            echo no | avdmanager create avd --name "phone$number" --package "$IMAGE" --device pixel_6
+            echo no | avdmanager create avd --name "phone$number" --package "$IMAGE" --device "$device"
             settings="$ANDROID_AVD_HOME/phone$number.avd/config.ini"
-            for line in "hw.lcd.width=$width" "hw.lcd.height=$height" "hw.lcd.density=$density"; do
-              if grep -q "^${line%%=*}=" "$settings"; then sed -i "s/^${line%%=*}=.*/$line/" "$settings"; else echo "$line" >> "$settings"; fi
-            done
-            # A skin that is named after a size is one, and it would win.
-            sed -i -E "s/^(skin\.(name|path))=.*/\1=${width}x$height/" "$settings"
+            if [ -n "$screen" ]; then
+              read -r width height density <<< "$screen"
+              for line in "hw.lcd.width=$width" "hw.lcd.height=$height" "hw.lcd.density=$density"; do
+                if grep -q "^${line%%=*}=" "$settings"; then sed -i "s/^${line%%=*}=.*/$line/" "$settings"; else echo "$line" >> "$settings"; fi
+              done
+              # A skin that is named after a size is one, and it would win.
+              sed -i -E "s/^(skin\.(name|path))=.*/\1=${width}x$height/" "$settings"
+            fi
           done
           grep -E "^(hw\.lcd|skin)\." "$ANDROID_AVD_HOME/phone1.avd/config.ini"
           df -h / | tail -1

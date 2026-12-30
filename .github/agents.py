@@ -13,7 +13,7 @@ import os
 import re
 import time
 
-from phones import PACKAGE, NotThere, Phone, finish, first_minute, install, no_crash, seconds_until, start, step
+from phones import PACKAGE, PAGE, NotThere, Phone, finish, first_minute, install, no_crash, seconds_until, start, step
 
 MODEL = os.environ["MODEL"]
 # What the phones call the file, and what the model says it is called.
@@ -25,8 +25,6 @@ TASK = "Plan a day in Athens"
 # What the app puts in front of a parcel for agents, for a phone whose app is too old to know them.
 NOTICE = "for the agent of the app"
 OVER = re.compile("Done|Came to nothing|Cancelled")
-# How far down the page of a task goes: it has no tabs below it, only the keys of Android.
-PAGE = 0.95
 
 ariadne = Phone("emulator-5554", "Ariadne")
 nikos = Phone("emulator-5556", "Nikos")

@@ -23,6 +23,8 @@ ANIMATIONS = os.environ.get("ANIMATIONS", "1") != "0"
 BUSY = 20
 # And so long between two questions from then on: a question is work for a phone as well.
 REST = 4
+# How far down a page without tabs goes, as a share of the height: only the keys of Android lie below it.
+PAGE = 0.95
 RENDERER = os.environ.get("RENDERER", "")
 TAGS = [f"AirMesh{part}:V" for part in (
     "", "Radio", "Host", "Client", "Advertiser", "Scanner", "Service", "Messenger", "Alerts", "Agents", "Model", "Models",
@@ -322,7 +324,7 @@ class Phone:
         """
         Down to something on a page that is higher than the screen, or [back] up to it. It has to end
         above [low], a share of the height: the tabs cover what lies further down. A page without tabs
-        can show its end lower than that, and cannot be moved any further then.
+        can show its end lower than that, and cannot be moved any further then: there [low] is [PAGE].
         """
         width, height = (int(side) for side in re.findall(r"(\d+)x(\d+)", self.sh("wm size"))[-1])
         for _ in range(swipes):
@@ -638,7 +640,10 @@ def start():
         if RENDERER:
             phone.sh(f"setprop debug.hwui.renderer {RENDERER}")
         phone.picture("started")
-        print(f"    The screen of {phone.name}: {', '.join(phone.sh('wm size; wm density').splitlines())}", flush=True)
+        # A hole for the camera makes the bar at the top higher, and it does not shrink with the screen.
+        hole = re.search(r"DisplayCutout\{insets=Rect\(([^)]*)\)", phone.sh("dumpsys display"))
+        print(f"    The screen of {phone.name}: {', '.join(phone.sh('wm size; wm density').splitlines())},"
+              f" {'cut out of its edges: ' + hole[1] if hole else 'nothing is cut out of it'}", flush=True)
         # An emulator that was too slow to say so at its start gives every app 16 MB and no more.
         print(f"    Memory for an app of {phone.name}: {phone.sh('getprop dalvik.vm.heapgrowthlimit') or 'no limit'}"
               f" of {phone.sh('getprop dalvik.vm.heapsize') or 'nothing'}", flush=True)
