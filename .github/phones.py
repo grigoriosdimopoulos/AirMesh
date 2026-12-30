@@ -626,7 +626,8 @@ def start():
         phone.adb("wait-for-device")
         phone.sh("svc power stayon true; wm dismiss-keyguard; settings put global package_verifier_enable 0")
         phone.sh("settings put secure stylus_handwriting_enabled 0")
-        # Less pixels. Without a graphics card every one of them costs time.
+        # Less pixels. Without a graphics card every one of them costs time. The workflow gives the
+        # emulators a screen of this size, so that nothing has to be enlarged either.
         phone.sh("wm size 360x800; wm density 140" if ANIMATIONS else "wm size 540x1200; wm density 210")
         for kind in ("animator_duration", "window_animation", "transition_animation"):
             phone.sh(f"settings put global {kind}_scale {int(ANIMATIONS)}")
@@ -637,6 +638,7 @@ def start():
         if RENDERER:
             phone.sh(f"setprop debug.hwui.renderer {RENDERER}")
         phone.picture("started")
+        print(f"    The screen of {phone.name}: {', '.join(phone.sh('wm size; wm density').splitlines())}", flush=True)
         # An emulator that was too slow to say so at its start gives every app 16 MB and no more.
         print(f"    Memory for an app of {phone.name}: {phone.sh('getprop dalvik.vm.heapgrowthlimit') or 'no limit'}"
               f" of {phone.sh('getprop dalvik.vm.heapsize') or 'nothing'}", flush=True)

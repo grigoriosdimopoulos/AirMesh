@@ -312,8 +312,9 @@ jobs:
     name: ${{ matrix.title || matrix.phones == 1 && 'One phone' || matrix.phones == 2 && 'Two phones in one room' || 'Three phones' }}, Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}
     needs: apk
     runs-on: ubuntu-latest
-    # Two phones with all animations take 48 minutes when everything goes well.
-    timeout-minutes: 75
+    # Two phones with all animations take 41 to 58 minutes when everything goes well, depending on the
+    # computer they get, and a slower one than those has been seen.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -368,9 +369,20 @@ jobs:
           sdkmanager platform-tools emulator "$IMAGE" > /dev/null
           sudo apt-get update -qq && sudo apt-get install -qq -y libpulse0 > /dev/null
           mkdir -p "$ANDROID_AVD_HOME"
+          # The screen gets the size that the scenarios show, 411 dp wide. A screen of 1080 by 2400 that
+          # shows a smaller one enlarged is put together pixel by pixel where there is no graphics card.
+          if [ "$ANIMATIONS" = 1 ]; then screen="360 800 160"; else screen="540 1200 240"; fi
+          read -r width height density <<< "$screen"
           for number in $(seq ${{ matrix.phones }}); do
             echo no | avdmanager create avd --name "phone$number" --package "$IMAGE" --device pixel_6
+            settings="$ANDROID_AVD_HOME/phone$number.avd/config.ini"
+            for line in "hw.lcd.width=$width" "hw.lcd.height=$height" "hw.lcd.density=$density"; do
+              if grep -q "^${line%%=*}=" "$settings"; then sed -i "s/^${line%%=*}=.*/$line/" "$settings"; else echo "$line" >> "$settings"; fi
+            done
+            # A skin that is named after a size is one, and it would win.
+            sed -i -E "s/^(skin\.(name|path))=.*/\1=${width}x$height/" "$settings"
           done
+          grep -E "^(hw\.lcd|skin)\." "$ANDROID_AVD_HOME/phone1.avd/config.ini"
           df -h / | tail -1
       - name: Switch on
         run: |
