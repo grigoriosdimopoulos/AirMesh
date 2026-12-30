@@ -19,6 +19,8 @@ PACKAGE = "com.airmesh"
 APK = sys.argv[1]
 PICTURES = sys.argv[2] if len(sys.argv) > 2 else "pictures"
 ANIMATIONS = os.environ.get("ANIMATIONS", "1") != "0"
+# After so many seconds without an answer the animations of a phone stand still until it has read its screen.
+BUSY = 20
 RENDERER = os.environ.get("RENDERER", "")
 TAGS = [f"AirMesh{part}:V" for part in (
     "", "Radio", "Host", "Client", "Advertiser", "Scanner", "Service", "Messenger", "Alerts", "Agents", "Model", "Models",
@@ -93,17 +95,32 @@ class Phone:
         Everything on the screen as (label, bounds).
 
         The tool that reads it gives an app one second to answer. A slow computer that has to draw all
-        the animations often needs longer, so the tool may have to ask again and again.
+        the animations often needs longer, so the tool may have to ask again and again. On a very slow
+        one it could ask forever: what draws without a break never gets to the question. Then the
+        animations stand still until there is an answer, as they do for whoever has switched them off.
         """
-        until = time.time() + patience
-        while True:
-            begin = time.time()
-            found = self.look()
-            if found is not None:
-                return found
-            self.silent += time.time() - begin
-            if time.time() > until:
-                return []
+        since = time.time()
+        still = False
+        try:
+            while True:
+                begin = time.time()
+                found = self.look()
+                if found is not None:
+                    return found
+                self.silent += time.time() - begin
+                if time.time() > since + patience:
+                    return []
+                if ANIMATIONS and not still and time.time() > since + BUSY:
+                    print(f"    {self.name} is too busy drawing to answer, so its animations have to wait", flush=True)
+                    self.animate(False)
+                    still = True
+        finally:
+            if still:
+                self.animate(True)
+
+    def animate(self, moves):
+        """Switches the animations of Android on or off. AirMesh looks at that every 20 seconds."""
+        self.sh(f"settings put global animator_duration_scale {int(moves)}")
 
     def look(self):
         """What [screen] returns, or None when there was no answer."""

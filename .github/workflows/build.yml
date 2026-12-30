@@ -375,6 +375,8 @@ jobs:
       - name: Switch on
         run: |
           emulator -version | head -1
+          # Not all of these computers are equally fast, and with two phones that draw it matters.
+          lscpu | grep -E "^(CPU\(s\)|Model name)" || true
           # Fewer frames leave more time for everything else.
           start() {
             nohup emulator -avd "phone$1" -port $((5552 + 2 * $1)) -no-window -no-audio -no-boot-anim -no-snapshot \
