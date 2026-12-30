@@ -168,12 +168,27 @@ class Town(
         /** What others gave this one to do. */
         val served: List<Task> get() = store.tasks.values.filter { it.from != null }
 
-        /** Lets the agent of [other] work for this one, with both having said yes. */
+        /**
+         * Lets the agent of [other] work for this one, with both having said yes.
+         *
+         * In real time and on a busy computer a parcel takes longer than it should. Nobody can say yes
+         * to what they have not been asked yet, so both sides wait for what the other has sent.
+         */
         suspend fun hire(other: Citizen) {
             agency.invite(other.address, other.name)
             delay(latencyMs * 2)
+            until("${other.name} was never asked by $name") { other.store.lead(node)?.standing == Standing.ASKED }
             other.agency.answer(node, joins = true)
             delay(latencyMs * 2)
+            until("${other.name} never said yes to $name") { store.member(other.node)?.standing == Standing.JOINED }
+        }
+
+        private suspend fun until(otherwise: String, there: suspend () -> Boolean) {
+            repeat(PATIENCE) {
+                if (there()) return
+                delay(latencyMs)
+            }
+            error(otherwise)
         }
 
         fun leaveTown() {
@@ -191,6 +206,11 @@ class Town(
 
     /** Brings a parcel a second time, as the mesh does when a phone went off at the wrong moment. */
     suspend fun again(from: Citizen, to: Citizen, parcel: Parcel) = to.agency.receive(from.address, from.name, parcel)
+
+    private companion object {
+        /** How often somebody looks whether something has arrived before they give up. */
+        const val PATIENCE = 500
+    }
 
     private fun carry() {
         val ready = waiting.filter { it.to !in away && it.from.node !in away && it.to in citizens }
