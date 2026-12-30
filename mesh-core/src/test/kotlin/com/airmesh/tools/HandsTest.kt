@@ -213,6 +213,25 @@ class HandsTest {
     }
 
     @Test
+    fun `where a place lies is said in another case than it is called in`() {
+        fun place(where: String) = """{"name":"Χώρα","latitude":37.1,"longitude":25.4,"elevation":10.0,"country":"Ελλάδα","admin1":"Αιγαίο","admin2":"$where"}"""
+        val places = listOf("Σπάρτη", "Νάξος", "Χανιά", "Σέρρες", "Άρτα", "Χίος", "Π.Ε. Τρικάλων").joinToString(",") { place(it) }
+        val web = CannedWeb("name=Χώρα&" to """{"results":[$places]}""", "geocoding" to "{}", "forecast" to forecast)
+        fun taken(input: String) = Weather(web).let { it.noted(input, use(it, input)) }
+        assertEquals("Χώρα (Νάξος, Αιγαίο, Ελλάδα)", taken("Χώρα Νάξου"))
+        assertEquals("Χώρα (Χανιά, Αιγαίο, Ελλάδα)", taken("Χώρα Χανίων"))
+        assertEquals("Χώρα (Σέρρες, Αιγαίο, Ελλάδα)", taken("τον καιρό στη Χώρα Σερρών σήμερα"))
+        assertEquals("Χώρα (Χίος, Αιγαίο, Ελλάδα)", taken("Χώρα Χίου"))
+        assertEquals("Χώρα (Π.Ε. Τρικάλων, Αιγαίο, Ελλάδα)", taken("Χώρα, Τρίκαλα"))
+        // Sparta has the letters of Arta in its middle, and is another place.
+        assertEquals("Χώρα (Άρτα, Αιγαίο, Ελλάδα)", taken("Χώρα Άρτας"))
+        // Where nobody knows the place that was said, it is the first one, and the others are named.
+        assertEquals("Χώρα (Σπάρτη, Αιγαίο, Ελλάδα)", taken("Χώρα Ατλαντίδας"))
+        assertTrue("Άλλα μέρη με αυτό το όνομα: Χώρα (Νάξος, Αιγαίο, Ελλάδα); " in use(Weather(web), "Χώρα Ατλαντίδας"))
+        assertFalse("Άλλα μέρη" in use(Weather(web), "Χώρα Νάξου"))
+    }
+
+    @Test
     fun `what is noted of the weather is which place it was`() {
         val weather = Weather(CannedWeb("name=Ελάτη&" to elati, "geocoding" to """{"generationtime_ms":0.2}""", "forecast" to forecast))
         // Three villages are called like this one. Whoever looks at what the agent did sees which one it took.

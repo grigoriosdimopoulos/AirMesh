@@ -50,8 +50,10 @@ class Weather(private val web: Web) : Tool {
             if (places.isNotEmpty()) break
         }
         if (places.isEmpty()) throw ToolException(Deed.Outcome.NOTHING, "No place called \"${words.joinToString(" ")}\" was found. Give the name of a town or a village.")
-        val wanted = hint.map { folded(it).take(5) }.filter { it.length >= 3 }
-        val meant = places.firstOrNull { place -> wanted.isNotEmpty() && wanted.all { part -> place.where.any { part in folded(it) } } }
+        // Where a place lies is said in another case than it is called in: Χανίων for Χανιά, Νάξου for Νάξος. Words
+        // begin the same in every case, so the beginning of the word is what is looked for, at the beginning of a word.
+        val wanted = hint.map { folded(it) }.map { it.take((it.length - 2).coerceIn(3, 5)) }.filter { it.length >= 3 }
+        val meant = places.firstOrNull { place -> wanted.isNotEmpty() && wanted.all { stem -> place.where.any { begins(it, stem) } } }
         val place = meant ?: places.first()
 
         val forecast = Json.read(
@@ -159,6 +161,17 @@ class Weather(private val web: Web) : Tool {
             "the|weather|forecast|today|tomorrow|tonight|now|this|next|week|weekend|in|at|for|" +
                 "καιρός|καιρό|καιρού|πρόγνωση|σήμερα|αύριο|απόψε|τώρα|στην|στη|στον|στο|στα|στους|στις|για|την|τη|τον|το",
         )
+
+        /** Whether one of the words of [where] begins with [stem]. */
+        private fun begins(where: String, stem: String): Boolean {
+            val text = folded(where)
+            var at = text.indexOf(stem)
+            while (at >= 0) {
+                if (at == 0 || !text[at - 1].isLetterOrDigit()) return true
+                at = text.indexOf(stem, at + 1)
+            }
+            return false
+        }
 
         private fun named(date: String?, greek: Boolean): String = try {
             LocalDate.parse(date.orEmpty()).format(if (greek) dayInGreek else day)

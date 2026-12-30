@@ -64,9 +64,13 @@ class LiveTest {
         val noted = hands.getValue("weather").noted("Ελάτη", village)
         println("    noted: $noted")
         assertTrue(noted.startsWith("Ελάτη (") && noted.endsWith(")"), noted)
+        // Where it lies is said in another case than the service calls it in: Τρικάλων for Τρίκαλα, Ιωαννίνων for Ιωάννινα.
         val there = found("weather", "Ελάτη Τρικάλων")
-        assertTrue(there.lines().first().let { "Ελάτη" in it && "Τρικάλων" in it }, there)
+        assertTrue(there.lines().first().let { "Ελάτη" in it && "Τρίκαλ" in it }, there)
         assertTrue("Άλλα μέρη" !in there, "Whoever has said which one is meant is not told about the others: $there")
+        val other = found("weather", "Ελάτη Ιωαννίνων")
+        assertTrue(other.lines().first().let { "Ελάτη" in it && "Ιωάνν" in it }, other)
+        assertTrue("Άλλα μέρη" !in other, other)
         val asked = found("weather", "καιρός σήμερα στην Ελάτη")
         assertTrue("Ο καιρός, Ελάτη" in asked, asked)
     }

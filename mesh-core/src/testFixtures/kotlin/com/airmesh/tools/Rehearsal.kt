@@ -70,7 +70,7 @@ object Rehearsal {
         used(weather, "Ελάτη", "Elati", "the weather in Elati today", "Ο καιρός στην Ελάτη αύριο", "ΚΑΙΡΌΣ ΕΛΆΤΗ", "weather")
         // A service that knows the names of places and nothing else, as the real one: where a place lies is said behind its name.
         val named = Weather(CannedWeb("name=Ελάτη&" to Answers.elati, "name=Athens&" to Answers.athens, "geocoding" to "{}", "forecast" to Answers.forecast))
-        used(named, "Ελάτη Ζακύνθου", "τον καιρό στην Ελάτη Κοζάνης σήμερα", "Athens", "Athens Georgia")
+        used(named, "Ελάτη Ζακύνθου", "τον καιρό στην Ελάτη Κοζάνης σήμερα", "Athens", "Athens Georgia", "ΑΘΉΝΑ", "Athens, OHIO")
         listOf("Ελάτη", "Ελάτη Ζακύνθου", "Athens", "the weather in Athens, Ohio").forEach { place ->
             note("weather noted: $place") { named.noted(place, runBlocking { named.use(place) }) }
         }
