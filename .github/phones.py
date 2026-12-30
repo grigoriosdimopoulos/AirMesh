@@ -19,8 +19,10 @@ PACKAGE = "com.airmesh"
 APK = sys.argv[1]
 PICTURES = sys.argv[2] if len(sys.argv) > 2 else "pictures"
 ANIMATIONS = os.environ.get("ANIMATIONS", "1") != "0"
-# After so many seconds without an answer the animations of a phone stand still until it has read its screen.
+# After so many seconds without an answer the animations of all phones stand still until the screen has been read.
 BUSY = 20
+# And so long between two questions from then on: a question is work for a phone as well.
+REST = 4
 RENDERER = os.environ.get("RENDERER", "")
 TAGS = [f"AirMesh{part}:V" for part in (
     "", "Radio", "Host", "Client", "Advertiser", "Scanner", "Service", "Messenger", "Alerts", "Agents", "Model", "Models",
@@ -52,6 +54,15 @@ class NotThere(Exception):
     pass
 
 
+def among(found, wanted):
+    """The last thing with this label in what a screen showed, which is the one furthest down."""
+    matches = [
+        bounds for label, bounds in found
+        if (wanted.fullmatch(label) if isinstance(wanted, re.Pattern) else label == wanted)
+    ]
+    return matches[-1] if matches else None
+
+
 class Phone:
     pictures = 0
     # What a restart would wipe out.
@@ -62,6 +73,8 @@ class Phone:
     lies_in = {}
     # Seconds that went by with the tool that reads the screen getting no answer.
     silent = 0.0
+    # How often it was said what keeps a phone busy. The first times say it all.
+    told = 0
 
     def __init__(self, serial, name, runs_free=True):
         """[runs_free] is the answer to the question whether the app may always run in the background."""
@@ -98,6 +111,10 @@ class Phone:
         the animations often needs longer, so the tool may have to ask again and again. On a very slow
         one it could ask forever: what draws without a break never gets to the question. Then the
         animations stand still until there is an answer, as they do for whoever has switched them off.
+
+        Those of all phones do: they share one computer, and a phone that nobody looks at draws as
+        much as the one that is asked. And the questions come more slowly from then on, because every
+        one of them makes all apps of a phone describe themselves, which keeps it from answering too.
         """
         since = time.time()
         still = False
@@ -107,20 +124,40 @@ class Phone:
                 found = self.look()
                 if found is not None:
                     return found
-                self.silent += time.time() - begin
                 if time.time() > since + patience:
+                    self.silent += time.time() - begin
+                    if still:
+                        self.busy("although all animations stand still")
                     return []
                 if ANIMATIONS and not still and time.time() > since + BUSY:
-                    print(f"    {self.name} is too busy drawing to answer, so its animations have to wait", flush=True)
-                    self.animate(False)
+                    print(f"    {self.name} is too busy drawing to answer, so all animations have to wait", flush=True)
+                    self.busy("while everything moves")
+                    for phone in phones:
+                        phone.animate(False)
                     still = True
+                if still:
+                    time.sleep(REST)
+                self.silent += time.time() - begin
         finally:
             if still:
-                self.animate(True)
+                for phone in phones:
+                    phone.animate(True)
 
     def animate(self, moves):
         """Switches the animations of Android on or off. AirMesh looks at that every 20 seconds."""
         self.sh(f"settings put global animator_duration_scale {int(moves)}")
+
+    def busy(self, when):
+        """Says what a phone that does not answer is busy with, for whoever has to find out why."""
+        if Phone.told >= 6:
+            return
+        Phone.told += 1
+        drew = self.speed(PACKAGE, lambda: time.sleep(4))
+        # Twice, because the first time is about everything since the phone started.
+        threads = self.sh("top -H -b -n 2 -d 2 -m 8", timeout=30).split("\n\n")[-1].splitlines()[-9:]
+        print(f"    What {self.name} is busy with {when}: AirMesh drew {drew} in four seconds, and these work the most:", flush=True)
+        for thread in threads:
+            print(f"      {' '.join(thread.split())[:150]}", flush=True)
 
     def look(self):
         """What [screen] returns, or None when there was no answer."""
@@ -173,11 +210,7 @@ class Phone:
 
     def find(self, wanted):
         """The last thing on the screen with this label, which is the one furthest down."""
-        matches = [
-            bounds for label, bounds in self.screen()
-            if (wanted.fullmatch(label) if isinstance(wanted, re.Pattern) else label == wanted)
-        ]
-        return matches[-1] if matches else None
+        return among(self.screen(), wanted)
 
     def switched(self, wanted):
         """Whether the switch with this label is on. None when the screen has no such switch."""
@@ -203,7 +236,13 @@ class Phone:
                 if bounds:
                     return bounds
             if time.time() - begin - min(self.silent - silent, 3 * seconds) > seconds:
-                labels = self.labels()
+                # What is there now counts as well: a phone that did not answer all that time may show it for long.
+                found = self.screen()
+                for one in wanted:
+                    bounds = among(found, one)
+                    if bounds:
+                        return bounds
+                labels = [label for label, _ in found]
                 if not labels:
                     print(f"    What it is busy with:\n{self.sh('timeout 5 uiautomator events')[-3000:]}", flush=True)
                 raise NotThere(f"{self.name} does not see {wanted}, but {labels}")
