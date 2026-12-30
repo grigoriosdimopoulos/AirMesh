@@ -15,20 +15,54 @@ import java.math.RoundingMode
 class Calculator : Tool {
     override val name = "calculator"
     override val about = "computes exactly. Give the calculation in numbers."
-    override val shown = listOf("How much is 18% of 2,450?" to "2450 * 0.18", "Πόσο κάνει 349 επί 12;" to "349 * 12")
 
     /**
-     * A calculation takes two numbers, or one and a sign of what to do with it. One number alone is a
-     * day, a year or the third part of a plan. And the few sums that are written in words, a model gets
-     * right by itself.
+     * Twice as a sum, and then as people ask who do not think of sums: with the comma of a Greek price,
+     * and with a number that the task does not say because everybody knows it. That one both ways, or a
+     * small model divides whatever has a month and a year in it.
+     */
+    override val shown = listOf(
+        "How much is 18% of 2,450?" to "2450 * 0.18",
+        "Πόσο κάνει 349 επί 12;" to "349 * 12",
+        "Πήρα 3 εισιτήρια προς 4,50 ευρώ. Πόσα έδωσα;" to "3 * 4.50",
+        "Μια συνδρομή κοστίζει 1.080 ευρώ τον χρόνο. Πόσο είναι τον μήνα;" to "1080 / 12",
+        "Δίνω 45 ευρώ τον μήνα για το κινητό. Πόσα είναι τον χρόνο;" to "45 * 12",
+    )
+    override val exact = true
+
+    /**
+     * A calculation takes two numbers, or one and a sign of what to do with it, or one and somebody who
+     * asks how much: what comes to 1.450 a month comes to twelve times that in a year. One number alone
+     * is a day, a year or the third part of a plan.
      */
     override fun suits(task: String): Boolean {
-        val numbers = number.findAll(task).count()
-        return numbers >= 2 || (numbers == 1 && task.any { it in SIGNS })
+        val numbers = Figures.number.findAll(task).count()
+        return numbers >= 2 || (numbers == 1 && (task.any { it in SIGNS } || howMuch.containsMatchIn(folded(task))))
     }
 
-    /** The sum alone, as the model wrote it. What it thought comes of it is not asked for, and nobody gets to read it again. */
-    override fun asked(input: String): String = sum(input)
+    /**
+     * The sum alone, in signs, with the numbers of the task as the task means them. What the model
+     * thought comes of it is not asked for, and nobody gets to read it again. A number with nothing to
+     * do is no sum.
+     */
+    override fun asked(input: String, task: String): String = computed(input)?.let { signs(Figures.meant(it, task)) }.orEmpty()
+
+    /** A sum is read by whoever asked for it, so it is written as they write: 40 * 1,789 = 71,56 in Greek. */
+    override fun put(text: String, task: String): String = Figures.written(text, task)
+
+    /**
+     * Whether an answer says what came of the sum: the number itself, or as much of it as an answer
+     * cares to say, 6,62 for 6,61764705882. Numbers are read as the language of the task writes them,
+     * so that 18.800 in a Greek answer is not taken for 18,8.
+     */
+    override fun says(answer: String, found: String, task: String): Boolean {
+        val greek = Figures.greek(task)
+        val came = found.substringAfterLast(" = ", "").removePrefix("-")
+        val result = (if (Figures.number.matches(came)) Figures.worth(came, greek) else null) ?: return true
+        return Figures.number.findAll(answer).mapNotNull { Figures.worth(it.value, greek) }.any { said ->
+            said.compareTo(result) == 0 || (said.scale() < result.scale() && result.setScale(said.scale(), RoundingMode.HALF_UP).compareTo(said) == 0)
+        }
+    }
 
     /** A sum with what comes of it says all that the sum says. */
     override fun noted(input: String, found: String): String = if (found.length <= Deed.MAX_INPUT) found else input
@@ -60,11 +94,13 @@ class Calculator : Tool {
         private val EXACT = MathContext(MOST_DIGITS, RoundingMode.HALF_EVEN)
         private const val SHOWN_DIGITS = 12
 
-        /** A number as people write it, with whatever sets its thousands and its fractions apart: 1.350 and 26,2 are one each. */
-        private val number = Regex("[0-9]+(?:[.,][0-9]+)*")
-
         /** What says next to one number alone that something is to be computed with it. */
         private const val SIGNS = "%√^!²³"
+
+        /** And who says so in words, without accents and in small letters. */
+        private val howMuch = wholeWords(
+            "how much|how many|calculate|compute|work out|ποσο|ποση|ποσα|ποσες|ποσοι|ποσους|ποσων|υπολογισε|υπολογισετε|διπλασιο|τριπλασιο|μισο|μισα|ριζα",
+        )
 
         private val words = listOf(
             wholeWords("to the power of|raised to|εις την|υψωμένο στην?") to "^",
@@ -80,9 +116,6 @@ class Calculator : Tool {
         )
 
         // Digits are named one by one here: what else counts as one is something that phones and the machines of the tests do not agree on.
-        private val grouped = Regex("(?<![0-9.,])[0-9]{1,3}(,[0-9]{3})+(?![0-9,])")
-        private val european = Regex("(?<![0-9.,])[0-9]{1,3}(\\.[0-9]{3})+,[0-9]+(?![0-9.,])")
-        private val comma = Regex("(?<=[0-9]),(?=[0-9])")
         private val between = Regex("(?<=[0-9)])\\s*[x×·∙⋅]\\s*(?=[0-9(])")
         private val word = Regex("\\p{L}[\\p{L}\\p{Nd}]*")
 
@@ -103,25 +136,23 @@ class Calculator : Tool {
          * it, "17 * 23 = 456", or to say all of it as a sentence, "17 times 23 is 456". The calculator is
          * asked because that is not to be believed: only the side that has something to compute counts.
          */
-        internal fun sum(input: String): String {
-            val sides = input.split(same).flatMap { it.split(said) }.map { it.trim() }.filter { it.isNotEmpty() }
-            fun computes(side: String): Boolean = signs(side).let { signs ->
-                signs.any { it in '0'..'9' } && (signs.any { it in DOES } || signs.split(' ').any { it in doing })
-            }
-            return sides.firstOrNull(::computes) ?: sides.firstOrNull { side -> side.any { it in '0'..'9' } } ?: input.trim()
+        private fun computed(input: String): String? = sides(input).firstOrNull { side ->
+            val signs = signs(side)
+            signs.any { it in '0'..'9' } && (signs.any { it in DOES } || signs.split(' ').any { it in doing })
         }
 
+        private fun sides(input: String) = input.split(same).flatMap { it.split(said) }.map { it.trim() }.filter { it.isNotEmpty() }
+
         /** What a model wrote, as the signs that a sum is written in. */
-        internal fun written(input: String): String = signs(sum(input))
+        internal fun written(input: String): String =
+            signs(computed(input) ?: sides(input).firstOrNull { side -> side.any { it in '0'..'9' } } ?: input)
 
         private fun signs(sum: String): String {
             var text = sum.trim().lowercase()
             words.forEach { (word, sign) -> text = word.replace(text, " $sign ") }
             text = between.replace(text, " * ").replace('÷', '/').replace('−', '-').replace('–', '-').replace("**", "^")
-            // 1.234,56 as it is written in Greece, 2,450 as it is written in America, and 2,5 for two and a half.
-            text = european.replace(text) { it.value.replace(".", "").replace(',', '.') }
-            text = grouped.replace(text) { it.value.replace(",", "") }
-            text = comma.replace(text, ".")
+            // 1.234,56 and 2,450 and 2,5 for two and a half: whoever writes a sum writes it as in English, or so that it is clear.
+            text = Figures.number.replace(text) { Figures.worth(it.value, greek = false)?.toPlainString() ?: it.value }
             // What money and measures are written with says nothing about how much it is, and neither does "how much is".
             text = text.filter { it !in "€$£?" }.trimEnd(';', '.', ' ')
             text = word.replace(power.replace(text, "\u0001")) { if (it.value in known) it.value else " " }.replace('\u0001', 'e')

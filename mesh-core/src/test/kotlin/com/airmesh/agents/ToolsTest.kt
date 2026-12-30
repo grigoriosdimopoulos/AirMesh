@@ -24,9 +24,16 @@ class ToolsTest {
     }
 
     /** The model of this one asks for [lines], one after the other, when it is asked which tools it needs. */
-    private fun Town.Citizen.wants(vararg lines: String) {
+    /** What the model of somebody asks its tools for, one answer after the other, and what it then [answers] if not what it was asked. */
+    private fun Town.Citizen.wants(vararg lines: String, answers: String? = null) {
         var asked = 0
-        script.answer = { thought -> if (thought.asked == Asked.TOOLS) lines.getOrNull(asked++) ?: Calls.NONE else null }
+        script.answer = { thought ->
+            when (thought.asked) {
+                Asked.TOOLS -> lines.getOrNull(asked++) ?: Calls.NONE
+                Asked.ANSWER -> answers
+                else -> null
+            }
+        }
     }
 
     private val Thought.heard get() = rounds.map { round -> round.heard.joinToString("") { it.text } }
@@ -65,6 +72,8 @@ class ToolsTest {
         assertTrue(asking.rules.startsWith("You choose the tools for an assistant on a phone."), asking.rules)
         assertTrue("\n- weather: does what a test needs.\n- calculator: does what a test needs.\n" in asking.rules, asking.rules)
         assertTrue("Greek" !in asking.rules && "Ελάτη" !in asking.rules, "Nothing in the rules is about this task, so no model reads them twice")
+        // The day, for whoever asks how long ago something was. Not the time, or it would be read again every minute.
+        assertTrue(asking.rules.endsWith("\n\nToday is Thursday, 1 January 1970."), asking.rules)
         assertEquals("Task: Τι καιρό έχει σήμερα στην Ελάτη", asking.text)
         assertEquals(listOf("Τι καιρό έχει σήμερα στην Ελάτη"), asking.question.filter { it.foreign }.map { it.text })
         // It is shown how: every tool in two languages, tasks that take none in between, and one that takes two.
@@ -155,6 +164,111 @@ class ToolsTest {
         val heard = anna.script.thoughts.last().text
         assertTrue("calculator: 17 * 23\n17 * 23 = 391\n\nweather: Ελάτη\nΟ καιρός, Ελάτη (Π.Ε. Τρικάλων, Θεσσαλία, Ελλάδα), υψόμετρο 905 μέτρα:\n" in heard, heard)
         assertFalse("456" in heard, heard)
+        // And what was computed is said to be exact, or a small model computes again by itself and believes itself.
+        assertTrue(
+            heard.endsWith(
+                "If what was found does not answer the task, say what is missing and answer from what you know. " +
+                    "The calculator has done the sum, and it is exact: 17 * 23 = 391. Do not compute again yourself, and round what has many digits. The number that answers the task is 391.",
+            ),
+            heard,
+        )
+    }
+
+    @Test
+    fun `the numbers of a task are computed as the task means them`() = town {
+        val anna = citizen("Anna")
+        anna.hands = listOf(Calculator(), Weather(CannedWeb("geocoding" to Answers.elati, "forecast" to Answers.forecast)))
+        // As a model wrote it that has learnt its sums in English: the comma of the price is gone.
+        anna.wants("calculator: 40 * 1789")
+        val fuel = anna.agency.start("Έβαλα 40 λίτρα βενζίνη με 1,789 το λίτρο. Πόσα έδωσα;")
+        delay(2_500)
+        // Whoever looks at what the agent did, and the model that answers, read it as the task is written.
+        assertEquals(listOf(Deed("calculator", "40 * 1,789 = 71,56", Deed.Outcome.DONE)), anna.task(fuel).deeds)
+        assertTrue("calculator: 40 * 1,789\n40 * 1,789 = 71,56\n\n" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+        // Whoever only had a sum done is not asked whether that answers the task, and is told the number once more, last.
+        assertTrue(
+            anna.script.thoughts.last().text.endsWith(
+                "\n\nAnswer the task now, in Greek, in a sentence with the number that the calculator found for it. " +
+                    "The calculator has done the sum, and it is exact: 40 * 1,789 = 71,56. Do not compute again yourself, and round what has many digits. The number that answers the task is 71,56.",
+            ),
+            anna.script.thoughts.last().text,
+        )
+
+        // It was shown what is not obvious about a sum: the comma of a Greek price, and a number that everybody knows, both ways.
+        val shown = anna.script.thoughts.first { it.asked == Asked.TOOLS }.examples.map { it.question to it.answer }
+        assertEquals(
+            listOf(
+                "Task: Πήρα 3 εισιτήρια προς 4,50 ευρώ. Πόσα έδωσα;" to "calculator: 3 * 4.50",
+                "Task: Μια συνδρομή κοστίζει 1.080 ευρώ τον χρόνο. Πόσο είναι τον μήνα;" to "calculator: 1080 / 12",
+                "Task: Δίνω 45 ευρώ τον μήνα για το κινητό. Πόσα είναι τον χρόνο;" to "calculator: 45 * 12",
+            ),
+            shown.filter { it.second.startsWith("calculator: ") }.drop(2).take(3),
+        )
+        assertEquals("none", shown.last().second, "And last a task that takes no tool, or everything would take one")
+
+        // And the dot of the thousands is taken for the one of a fraction.
+        anna.wants("calculator: 2.350 * 0.17")
+        val share = anna.agency.start("Πόσο είναι το 17% του 2.350;")
+        delay(2_500)
+        assertEquals(listOf(Deed("calculator", "2350 * 0,17 = 399,5", Deed.Outcome.DONE)), anna.task(share).deeds)
+
+        // A number with nothing to do is no sum. Then nothing is computed, and the model answers as it would alone.
+        anna.wants("calculator: 2500")
+        val coffee = anna.agency.start("Αγόρασα 3 καφέδες προς 2,50 ευρώ. Πόσα πλήρωσα;")
+        delay(2_500)
+        assertEquals(Stage.DONE, anna.task(coffee).stage)
+        assertEquals(emptyList(), anna.task(coffee).deeds)
+        assertFalse("2500" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+        assertFalse("computed" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+
+        // Only what was computed is called exact, and what the weather service said is not.
+        anna.wants("weather: Ελάτη")
+        anna.agency.start("Τι καιρό έχει στην Ελάτη; Έχω 2 μέρες και 3 φίλους.")
+        delay(2_500)
+        assertTrue("Ο καιρός, Ελάτη" in anna.script.thoughts.last().text)
+        assertFalse("computed" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+    }
+
+    @Test
+    fun `what was computed is in the answer, whatever the model made of it`() = town {
+        val anna = citizen("Anna")
+        anna.hands = listOf(Calculator(), Weather(CannedWeb("geocoding" to Answers.elati, "forecast" to Answers.forecast)))
+        val bill = "Το ρεύμα ήρθε 186,30 για 2 μήνες. Πόσο είναι ο μήνας;"
+        // As a small model answered on a phone, with the right number in front of it.
+        anna.wants("calculator: 186.30 / 2", answers = "Ο μήνας είναι 2.")
+        val wrong = anna.agency.start(bill)
+        delay(2_500)
+        assertEquals("Ο μήνας είναι 2.\n\n186,30 / 2 = 93,15", anna.task(wrong).result)
+
+        // An answer that says it is left as it is, also when it says less of it.
+        anna.wants("calculator: 186.30 / 2", answers = "Ο μήνας βγαίνει περίπου 93 ευρώ.")
+        val right = anna.agency.start(bill)
+        delay(2_500)
+        assertEquals("Ο μήνας βγαίνει περίπου 93 ευρώ.", anna.task(right).result)
+
+        // Two sums, of which the answer says one. And what the weather is like is not looked for in an answer.
+        anna.wants("calculator: 186.30 / 2\ncalculator: 186.30 * 6\nweather: Ελάτη", answers = "Τον μήνα 93,15 ευρώ.")
+        val two = anna.agency.start("$bill Και πόσο είναι τον χρόνο; Τι καιρό έχει στην Ελάτη;")
+        delay(3_500)
+        assertEquals("Τον μήνα 93,15 ευρώ.\n\n186,30 * 6 = 1117,8", anna.task(two).result)
+
+        // What has no end is said as people say it, and an answer that says that much says it.
+        anna.wants("calculator: 186.30 / 7", answers = "Περίπου 26,61 ευρώ.")
+        val week = anna.agency.start("Το ρεύμα ήρθε 186,30 για 7 εβδομάδες. Πόσο είναι η εβδομάδα;")
+        delay(2_500)
+        assertEquals("Περίπου 26,61 ευρώ.", anna.task(week).result)
+        assertEquals(listOf(Deed("calculator", "186,30 / 7 = 26,6142857143", Deed.Outcome.DONE)), anna.task(week).deeds)
+        assertTrue(
+            anna.script.thoughts.last().text.endsWith("it is exact: 186,30 / 7 = 26,6142857143. Do not compute again yourself, and round what has many digits. The number that answers the task is about 26,61."),
+            anna.script.thoughts.last().text,
+        )
+
+        // A sum that could not be computed has nothing to say.
+        anna.wants("calculator: 186.30 / 0", answers = "Δεν γίνεται.")
+        val none = anna.agency.start(bill)
+        delay(2_500)
+        assertEquals("Δεν γίνεται.", anna.task(none).result)
+        assertEquals(listOf(Deed("calculator", "186,30 / 0", Deed.Outcome.REFUSED)), anna.task(none).deeds)
     }
 
     @Test

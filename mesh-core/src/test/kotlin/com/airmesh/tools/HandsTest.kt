@@ -9,6 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The tools of an agent, with an internet that says what a test wants it to say. */
@@ -90,17 +91,21 @@ class HandsTest {
         listOf(
             "17 * 23 = 456" to "17 * 23",
             "17 * 23" to "17 * 23",
-            " 17 times 23 is 456. " to "17 times 23",
-            "Το 17% του 2350 είναι 400" to "Το 17% του 2350",
-            "Πόσο κάνει 349 επί 12;" to "349 επί 12;",
+            // In signs, whatever it was written in.
+            " 17 times 23 is 456. " to "17 * 23",
+            "Το 17% του 2350 είναι 400" to "17% * 2350",
+            "Πόσο κάνει 349 επί 12;" to "349 * 12",
             "x = 17 * 23" to "17 * 23",
             "10 / 4 ≈ 2.4" to "10 / 4",
-            "= 5" to "5",
-            "how much is the fish" to "how much is the fish",
+            // A number with nothing to do is no sum, and neither is anything without a number.
+            "= 5" to "",
+            "2500" to "",
+            "450 λεπτά σε ώρες" to "",
+            "how much is the fish" to "",
             "" to "",
         ).forEach { (wrote, sum) ->
-            assertEquals(sum, calculator.asked(wrote), wrote)
-            assertEquals(sum, calculator.asked(calculator.asked(wrote)), "Twice is the same as once: $wrote")
+            assertEquals(sum, calculator.asked(wrote, "How much is it?"), wrote)
+            assertEquals(sum, calculator.asked(calculator.asked(wrote, ""), ""), "Twice is the same as once: $wrote")
         }
         // What is noted of it is the sum with what comes of it, as long as it can be read at a glance.
         assertEquals("17 * 23 = 391", calculator.noted("17 * 23", use(calculator, "17 * 23")))
@@ -109,15 +114,180 @@ class HandsTest {
     }
 
     @Test
+    fun `a number is worth what whoever wrote it means`() {
+        // As it is written, in Greek, in English.
+        listOf(
+            Triple("2350", "2350", "2350"),
+            Triple("2.350", "2350", "2.350"),
+            Triple("2,350", "2.350", "2350"),
+            Triple("12.500", "12500", "12.500"),
+            Triple("1.234,50", "1234.50", "1234.50"),
+            Triple("1,234.50", "1234.50", "1234.50"),
+            Triple("1.000.000", "1000000", "1000000"),
+            Triple("1,000,000", "1000000", "1000000"),
+            Triple("1.234.567,8", "1234567.8", "1234567.8"),
+            // Only thousands come in threes, and none of them begin with nothing.
+            Triple("2,5", "2.5", "2.5"),
+            Triple("2.5", "2.5", "2.5"),
+            Triple("89,90", "89.90", "89.90"),
+            Triple("3.14159", "3.14159", "3.14159"),
+            Triple("0,125", "0.125", "0.125"),
+            Triple("0.125", "0.125", "0.125"),
+            Triple("1234.500", "1234.500", "1234.500"),
+        ).forEach { (written, greek, english) ->
+            assertEquals(greek, Figures.worth(written, greek = true)?.toPlainString(), "$written in Greek")
+            assertEquals(english, Figures.worth(written, greek = false)?.toPlainString(), "$written in English")
+        }
+        listOf("30.12.2026", "1.2.3", "1,2,3", "12.34.567", "1.234,567.8", "0.123.456").forEach { written ->
+            assertNull(Figures.worth(written, greek = true), written)
+            assertNull(Figures.worth(written, greek = false), written)
+        }
+    }
+
+    @Test
+    fun `the numbers of a sum mean what they mean in the task`() {
+        val calculator = Calculator()
+        // The task, what a model wrote, and what the calculator is asked for.
+        listOf(
+            // The marks got lost, stayed as they were, or became those of another language. It is the same number,
+            // and it keeps every digit that the task has.
+            Triple("Πόσο κάνουν 2,350 κιλά επί 8 ευρώ το κιλό;", "2350 * 8", "2.350 * 8"),
+            Triple("Πόσο κάνουν 2,350 κιλά επί 8 ευρώ το κιλό;", "2,350 * 8", "2.350 * 8"),
+            Triple("Πόσο κάνουν 2,350 κιλά επί 8 ευρώ το κιλό;", "2.350 * 8", "2.350 * 8"),
+            Triple("Έβαλα 40 λίτρα βενζίνη με 1,789 το λίτρο. Πόσα έδωσα;", "40 * 1789", "40 * 1.789"),
+            Triple("Πόσο είναι το 17% του 2.350;", "2.350 * 0.17", "2350 * 0.17"),
+            Triple("Πόσο είναι το 17% του 2.350;", "2,350 * 0.17", "2350 * 0.17"),
+            Triple("Πόσο είναι το 17% του 2.350;", "2350 * 17%", "2350 * 17%"),
+            Triple("Πόσο κάνει η ρίζα του 1.764;", "sqrt(1.764)", "sqrt(1764)"),
+            Triple("Πόσα είναι 1.234,50 + 765,50;", "1.234,50 + 76550", "1234.50 + 765.50"),
+            Triple("Μοίρασε 1.000.000 ευρώ σε 8 άτομα", "1.000.000 / 8", "1000000 / 8"),
+            Triple("Πόσο κάνει 0,125 επί 8;", "0125 * 8", "0.125 * 8"),
+            Triple("Το ρεύμα ήρθε 186,30 για 2 μήνες", "186.30 / 2", "186.30 / 2"),
+            Triple("What is 15% of 1,240?", "1.240 * 0.15", "1240 * 0.15"),
+            Triple("What is 1.125 times 8?", "1125 * 8", "1.125 * 8"),
+            // Twice the same number, and all of a longer sum.
+            Triple("Πόσο κάνει 1,789 επί 40 και 1,789 επί 50;", "1789 * 40 + 1789 * 50", "1.789 * 40 + 1.789 * 50"),
+            // What the task does not have, the model came up with, and it writes that as in English.
+            Triple("Αν πληρώνω 1.450 ευρώ τον μήνα, πόσα είναι τον χρόνο;", "1.450 * 12", "1450 * 12"),
+            Triple("Αύξηση 12,5% σε 1.600 ευρώ", "1600 * 1.125", "1600 * 1.125"),
+            // Fifteen in words has the digits of 1,5, which the sum has already.
+            Triple("Δεκαπέντε κιλά προς 1,5 ευρώ", "15 * 1.5", "15 * 1.5"),
+            Triple("15 κιλά προς 1,5 ευρώ", "15 * 1.5", "15 * 1.5"),
+            // The 10 of the logarithm is not the 1,0 of the task.
+            Triple("Ο λογάριθμος του 1,0 συν 5", "log10(5) + 5", "log10(5) + 5"),
+            // A name of another alphabet makes no other language, and one letter that everybody uses makes no Greek.
+            Triple("iPhone 15 Pro Max προς 1.250 ευρώ, επί 2", "1.250 * 2", "1250 * 2"),
+            Triple("π times 2,350", "pi * 2,350", "pi * 2350"),
+            // Whoever wrote the task counts more than what a model made of it.
+            Triple("Πόσο είναι το 17% του 2.350;\nCalculate 17% of 2.350", "2.350 * 0.17", "2350 * 0.17"),
+            Triple("Πόσο είναι το 17% του 2.350;\nCalculate 17% of 2,350", "2350 * 0.17", "2350 * 0.17"),
+            // A date is no number, and a line without words is written like the others.
+            Triple("Από 30.12.2026 και 7 μέρες", "30 + 7", "30 + 7"),
+            Triple("Πρόσθεσε αυτά:\n1.250\n3.400", "1.250 + 3.400", "1250 + 3400"),
+        ).forEach { (task, wrote, asked) ->
+            assertEquals(asked, calculator.asked(wrote, task), "\"$wrote\" for \"$task\"")
+            assertEquals(asked, calculator.asked(asked, task), "Twice is the same as once: $wrote")
+        }
+        // And it comes to what it should.
+        assertEquals("2.350 * 8 = 18.8", use(calculator, calculator.asked("2350 * 8", "Πόσο κάνουν 2,350 κιλά επί 8 ευρώ το κιλό;")))
+        assertEquals("1000000 / 8 = 125000", use(calculator, calculator.asked("1.000.000 / 8", "Μοίρασε 1.000.000 ευρώ σε 8 άτομα")))
+        assertEquals("0.125 * 8 = 1", use(calculator, "0,125 * 8"))
+    }
+
+    @Test
+    fun `a sum is written the way the task writes its numbers`() {
+        val calculator = Calculator()
+        val fuel = "Έβαλα 40 λίτρα βενζίνη με 1,789 το λίτρο. Πόσα έδωσα;"
+        assertEquals("40 * 1,789", calculator.put("40 * 1.789", fuel))
+        assertEquals("40 * 1,789 = 71,56", calculator.put("40 * 1.789 = 71.56", fuel))
+        assertEquals("40 * 1.789 = 71.56", calculator.put("40 * 1.789 = 71.56", "I got 40 liters at 1.789 each. How much did I pay?"))
+        // A calculator sets no thousands apart, so there is nothing to take for something else.
+        assertEquals("1450 * 12 = 17400", calculator.put("1450 * 12 = 17400", "Αν πληρώνω 1.450 ευρώ τον μήνα, πόσα είναι τον χρόνο;"))
+        assertEquals("(22,5 / 340) * 100 = 6,61764705882", calculator.put("(22.5 / 340) * 100 = 6.61764705882", "Έκανα 340 χιλιόμετρα με 22,5 λίτρα."))
+        // Only what stands between two digits is a part of a number.
+        assertEquals("This cannot be computed: there is no such number.", calculator.put("This cannot be computed: there is no such number.", "Πόσο κάνει 1 διά 0;"))
+        assertEquals("Give only numbers and signs, like 2450 * 0,18.", calculator.put("Give only numbers and signs, like 2450 * 0.18.", "Πόσο κάνει 1 διά 0;"))
+        // Every other tool says what it found as it found it.
+        assertEquals("3.5 °C", Weather(CannedWeb()).put("3.5 °C", fuel))
+    }
+
+    @Test
+    fun `a result with no end is told as people say it`() {
+        listOf(
+            "6.61764705882" to "about 6.62",
+            "6,61764705882" to "about 6,62",
+            "120,833333333" to "about 120,83",
+            "-0.333333333333" to "about -0.333",
+            "0,000123456789" to "about 0,000123",
+            // And what comes to a round number that way is said as one.
+            "0.99999999" to "about 1",
+            "2.50000001" to "about 2.5",
+            // What is short enough is said as it is.
+            "93,15" to "93,15",
+            "42164.708" to "42164.708",
+            "0.0625" to "0.0625",
+            "17400" to "17400",
+            "1.07150860719E+301" to "1.07150860719E+301",
+            "" to "",
+        ).forEach { (result, said) -> assertEquals(said, com.airmesh.agents.Errand.said(result), result) }
+    }
+
+    @Test
+    fun `whether an answer says what was computed is read the way the task writes its numbers`() {
+        val calculator = Calculator()
+        // The task, what was computed, and answers that say it and that do not.
+        fun check(task: String, found: String, says: List<String>, not: List<String>) {
+            says.forEach { assertTrue(calculator.says(it, found, task), "\"$it\" says \"$found\"") }
+            not.forEach { assertFalse(calculator.says(it, found, task), "\"$it\" does not say \"$found\"") }
+        }
+        check(
+            "Το ρεύμα ήρθε 186,30 για 2 μήνες. Πόσο είναι ο μήνας;", "186,30 / 2 = 93,15",
+            // As it is, as a calculator writes, and as much of it as somebody cares to say.
+            says = listOf("Ο μήνας βγαίνει 93,15 ευρώ.", "Ο μήνας είναι 93.15 ευρώ.", "93,150 ευρώ", "Περίπου 93 ευρώ τον μήνα.", "Κάπου 93,2 ευρώ."),
+            not = listOf("Ο μήνας είναι 2.", "Ο μήνας είναι 186,30 ευρώ.", "93,1 ευρώ", "Ενενήντα τρία ευρώ.", ""),
+        )
+        check(
+            "Αν πληρώνω 1.450 ευρώ νοίκι τον μήνα, πόσα είναι τον χρόνο;", "1450 * 12 = 17400",
+            says = listOf("Τον χρόνο δίνεις 17.400 ευρώ.", "17400 ευρώ", "17.400,00 €"),
+            // In Greek that is seventeen and four tenths.
+            not = listOf("Ο χρόνος έχει 12 μήνες.", "17,400 ευρώ", "1.450 ευρώ τον μήνα"),
+        )
+        check(
+            "Πόσο κάνουν 2,350 κιλά επί 8 ευρώ το κιλό;", "2,350 * 8 = 18,8",
+            says = listOf("Κάνουν 18,8 ευρώ.", "18,80 ευρώ", "2,350 * 8 = 18.8"),
+            // Eighteen thousand eight hundred, to whoever reads Greek.
+            not = listOf("2.350 κιλά επί 8 ευρώ το κιλό είναι 18.800 ευρώ.", "19.600 ευρώ"),
+        )
+        check(
+            "I drove 340 km with 22.5 liters of fuel. How many liters per 100 km?", "(22.5 / 340) * 100 = 6.61764705882",
+            // A comma with two digits behind it sets no thousands apart, whoever writes it.
+            says = listOf("6.62 liters per 100 km", "About 6.6 liters.", "6.61764705882", "Almost 7 liters.", "6,62 liters"),
+            not = listOf("22.5 liters per 340 km", "6.5 liters", "6,617 liters"),
+        )
+        check("How much is 1,450 times 12?", "1450 * 12 = 17400", says = listOf("That is 17,400.", "17400"), not = listOf("17.400", "12 months"))
+        check("How much is 5 minus 8?", "5 - 8 = -3", says = listOf("It is -3.", "Minus 3."), not = listOf("It is 13."))
+        // Where nothing came of it that is a number, there is nothing that an answer could be missing.
+        assertTrue(calculator.says("No idea.", "This cannot be computed: there is no such number.", "1 / 0"))
+        assertTrue(calculator.says("No idea.", "2 ^ 1000 = 1.07150860719E+301", "2 ^ 1000"))
+        // And no other tool is asked: what the weather is like can be said in a thousand ways.
+        assertTrue(Weather(CannedWeb()).says("No idea.", "3.5 °C", "weather"))
+    }
+
+    @Test
     fun `the calculator is for tasks with numbers in them`() {
         val calculator = Calculator()
-        listOf("How much is 18% of 2,450?", "Πόσο κάνει 349 επί 12;", "17x23", "What is 20% as a fraction?", "√144", "Πόσο είναι το 12!", "5² + 1").forEach {
+        listOf(
+            "How much is 18% of 2,450?", "Πόσο κάνει 349 επί 12;", "17x23", "What is 20% as a fraction?", "√144", "Πόσο είναι το 12!", "5² + 1",
+            // The other number is in the words: a year has twelve months, and an hour sixty minutes.
+            "Αν πληρώνω 1.450 ευρώ νοίκι τον μήνα, πόσα είναι τον χρόνο;", "ΠΟΣΕΣ ΩΡΕΣ ΕΙΝΑΙ 450 ΛΕΠΤΑ;", "How many minutes are 3 hours?",
+            "Το διπλάσιο του 845", "ποσο κανουν τα μισα απο 250",
+        ).forEach {
             assertTrue(calculator.suits(it), it)
         }
         // One number alone is a day, a year or the third part of a plan, however it is written.
         listOf(
             "Write a poem about the sea.", "Τι καιρό έχει σήμερα στην Ελάτη;", "", "Plan 3 days on Naxos", "Anna's plan, part 1",
-            "Τι έγινε το 1821;", "Tell me about the 1.350 islands", "Πες μου για τα 26,2 χιλιόμετρα",
+            "Τι έγινε το 1821;", "Tell me about the 1.350 islands", "Πες μου για τα 26,2 χιλιόμετρα", "Τι ποσοστό πήρε το 1981;",
         ).forEach { assertFalse(calculator.suits(it), it) }
         // Every other tool leaves it to the model.
         assertTrue(Weather(CannedWeb()).suits("Write a poem about the sea."))

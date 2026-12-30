@@ -61,9 +61,23 @@ object Rehearsal {
             "17 * 23 = 456", "17 times 23 is 456", "17 ΕΠΊ 23 ΚΆΝΕΙ 456", "το 15% του 80 είναι 14", "10 / 4 ≈ 2.4", "x = 17 * 23", "this is 2 + 2",
         )
         listOf("17 * 23 = 456", "17 ΕΠΊ 23 ΚΆΝΕΙ 456", "Πόσο κάνει 349 επί 12;", "το 15% του 80 ΕΊΝΑΙ 14", "how much is the fish")
-            .forEach { wrote -> note("calculator asked: $wrote") { calculator.asked(wrote) } }
+            .forEach { wrote -> note("calculator asked: $wrote") { calculator.asked(wrote, "") } }
+        // With the numbers as the task means them.
+        listOf(
+            "Πόσο κάνουν 2,350 κιλά επί 8 ευρώ το κιλό;" to "2350 * 8", "ΠΌΣΟ ΕΊΝΑΙ ΤΟ 17% ΤΟΥ 2.350;" to "2.350 * 0.17", "What is 15% of 1,240?" to "1.240 * 0.15",
+            "Μοίρασε 1.000.000 ευρώ σε 8 άτομα" to "1.000.000 / 8", "Ἀπὸ 1.250 δραχμὰς" to "1.250 / 2", "π times 2,350" to "pi * 2,350", "Από 30.12.2026 και 7 μέρες" to "30 + 7",
+        ).forEach { (task, wrote) -> note("calculator asked: $wrote, for: $task") { calculator.asked(wrote, task).let { "$it → ${runBlocking { calculator.use(it) }}" } } }
+        // As the task writes its numbers, and whether an answer says what came of it.
+        listOf("Έβαλα 40 λίτρα βενζίνη με 1,789 το λίτρο." to "40 * 1.789 = 71.56", "I got 40 liters at 1.789 each." to "40 * 1.789 = 71.56", "ΠΌΣΟ ΚΆΝΕΙ 1 ΔΙΆ 3;" to "1 / 3 = 0.333333333333")
+            .forEach { (task, found) -> note("calculator put: $found, for: $task") { calculator.put(found, task) } }
+        listOf(
+            Triple("Το ρεύμα ήρθε 186,30 για 2 μήνες.", "186,30 / 2 = 93,15", listOf("Ο μήνας είναι 93,15 ευρώ.", "Ο μήνας είναι 2.", "Περίπου 93 ευρώ.", "93.15", "93,1")),
+            Triple("Πληρώνω 1.450 ευρώ τον μήνα.", "1450 * 12 = 17400", listOf("17.400 ευρώ", "17,400 ευρώ", "17400", "12 μήνες")),
+            Triple("I pay 1,450 a month.", "1450 * 12 = 17400", listOf("17,400 a year", "17.400 a year", "12 months")),
+            Triple("How much is 5 minus 8?", "5 - 8 = -3", listOf("It is -3.", "It is 13.")),
+        ).forEach { (task, found, answers) -> note("calculator says: $found, for: $task") { answers.joinToString("\n") { "$it → ${calculator.says(it, found, task)}" } } }
         note("calculator noted") { calculator.noted("17 * 23", runBlocking { calculator.use("17 * 23") }) }
-        listOf("How much is 17 times 23?", "Πόσο κάνει 17 επί 23;", "Το 15% του λογαριασμού", "Plan a day in Athens", "Anna's plan, part 1", "٣ + ٤", "Τι καιρό έχει;")
+        listOf("How much is 17 times 23?", "Πόσο κάνει 17 επί 23;", "Το 15% του λογαριασμού", "Plan a day in Athens", "Anna's plan, part 1", "٣ + ٤", "Τι καιρό έχει;", "ΠΌΣΕΣ ΏΡΕΣ ΕΊΝΑΙ 450 ΛΕΠΤΆ;", "Το διπλάσιο του 845", "Τι ποσοστό πήρε το 1981;")
             .forEach { task -> note("calculator suits: $task") { calculator.suits(task).toString() } }
 
         val weather = Weather(CannedWeb("geocoding" to Answers.elati, "forecast" to Answers.forecast))

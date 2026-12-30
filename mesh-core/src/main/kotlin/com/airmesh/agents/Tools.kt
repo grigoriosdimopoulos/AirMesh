@@ -33,6 +33,24 @@ interface Tool {
      */
     val fetches: Boolean get() = false
 
+    /**
+     * Whether what it finds is beyond doubt, as what was computed is. A small model that is not told so
+     * computes again by itself, and believes itself.
+     */
+    val exact: Boolean get() = false
+
+    /**
+     * [text], which it was asked or which it found, the way the [task] writes such things. Numbers are
+     * written differently from language to language, and whoever reads an answer reads them their way.
+     */
+    fun put(text: String, task: String): String = text
+
+    /**
+     * Whether an [answer] says what it [found] for the [task]. What does not is said after the answer,
+     * as it was found: a small model that was given the right number may still write another.
+     */
+    fun says(answer: String, found: String, task: String): Boolean = true
+
     /** Whether it can be used on this phone at this moment. */
     fun ready(): Boolean = true
 
@@ -44,11 +62,13 @@ interface Tool {
     fun suits(task: String): Boolean = true
 
     /**
-     * What of [input] it is asked for. A model writes more than that: with a sum, what it thinks comes
-     * of it. Only this is given to the tool, shown to those who watch, and put before the model that
-     * answers. What a model made up must not come back to it as something that a tool was asked or said.
+     * What of [input] it is asked for, to do the [task]. A model writes more than that: with a sum, what
+     * it thinks comes of it. Only this is given to the tool, shown to those who watch, and put before the
+     * model that answers. What a model made up must not come back to it as something that a tool was
+     * asked or said. Nothing at all when there is nothing in it that this tool could do, and then it is
+     * not used.
      */
-    fun asked(input: String): String = input
+    fun asked(input: String, task: String): String = input
 
     /**
      * What is noted of a use that worked, for those who look at what an agent did: what it was given,

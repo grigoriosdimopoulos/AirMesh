@@ -179,7 +179,9 @@ class Lab {
     /**
      * What a model does with tools: which ones it asks for, and what it makes of what they found. The
      * internet is made up, so that it says the same every time. Runs with `-Pairmesh.llm.lab.tools=@<file>`,
-     * one question a line. A question that begins with "[down]" is asked while no service answers.
+     * one question a line. A question that begins with "[down]" is asked while no service answers. With
+     * `-Pairmesh.llm.lab.hands=calculator` the phone has only the tools that are named, as one whose
+     * owner keeps the agent off the internet.
      */
     @Test
     fun tools() {
@@ -200,7 +202,9 @@ class Lab {
                     val town = Town(scope, System::currentTimeMillis, latencyMs = 20)
                     val web = madeUp()
                     val anna = town.citizen("Anna", Watched("Anna", ModelBrain(engine, name), whole))
+                    val named = System.getProperty("airmesh.llm.lab.hands")?.split(',')?.map { it.trim() }
                     anna.hands = Hands.all(web, { java.util.Locale.forLanguageTag("el-GR") }, { java.time.ZoneId.of("Europe/Athens") })
+                        .filter { named == null || it.name in named }
                     for (question in questions) {
                         say()
                         say("═══ $question ═══")

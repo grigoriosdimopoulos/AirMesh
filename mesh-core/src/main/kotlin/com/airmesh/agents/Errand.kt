@@ -67,16 +67,29 @@ class Errand internal constructor(
                     return@buildList
                 }
                 val worked = found.any { it.worked }
+                val computed = found.filter { it.worked && exact(it) }
                 add(Passage(if (worked) "Found just now, for the task below:\n\n" else "Looked up just now, for the task below, without finding anything:\n\n"))
                 done.forEach { addAll(found(it)) }
                 addAll(asked)
-                add(Passage("\n\n$closing" + if (worked) FROM_IT else WITHOUT_IT))
+                // Whoever only had a sum done is not asked whether that answers the task: a small model then answers something else.
+                add(Passage("\n\n$closing" + if (computed.size == found.size) WITH_IT else if (worked) FROM_IT else WITHOUT_IT))
+                // Said once more, and last: a small model that reads a sum far up computes again by itself, and believes itself.
+                if (computed.isNotEmpty()) {
+                    add(Passage(COMPUTED))
+                    add(Passage(computed.joinToString("; ") { it.text.trim() }, foreign = true))
+                    add(Passage(SO))
+                    add(Passage(computed.joinToString(" and ") { said(it.text.substringAfterLast(" = ").trim()) }, foreign = true))
+                    add(Passage("."))
+                }
             },
             maxTokens = plain.maxTokens,
-            temperature = plain.temperature,
+            // What was computed is said and not made up: there is little to choose from.
+            temperature = if (found.any { it.worked && exact(it) }) minOf(plain.temperature, SOBER) else plain.temperature,
             about = plain.about,
         )
     }
+
+    private fun exact(found: Found) = tools.firstOrNull { it.name == found.call.tool }?.exact == true
 
     /** Who the model is while it chooses. Nothing in it is about the task, so no model reads it twice. */
     private val chooser: String = buildString {
@@ -86,6 +99,8 @@ class Errand internal constructor(
         append("\nWrite one line for every tool that the task takes: the name of the tool, a colon, and what to give it. ")
         append("Most tasks take one tool or none. Write ${Calls.NONE} for a task that takes no tool: ")
         append("writing, explaining, translating, advice, and knowledge that does not change.")
+        // The day, for whoever asks how long ago something was. Not the time: this is read once and kept, as long as it stays the same.
+        append("\n\nToday is ${now.substringBeforeLast(", ")}.")
     }
 
     /**
@@ -98,6 +113,8 @@ class Errand internal constructor(
         add(Example(TASK + "Write a short poem about the sea.", Calls.NONE))
         tools.forEach { with(it, 1) }
         add(Example(TASK + "Εξήγησε με απλά λόγια τι είναι ο πληθωρισμός.", Calls.NONE))
+        // What a tool has more to show than how it is asked for in two languages.
+        tools.forEach { tool -> (2 until tool.shown.size).forEach { with(tool, it) } }
         // Two at once, for the task that asks two things.
         tools.filter { it.shown.isNotEmpty() }.let { listOfNotNull(it.firstOrNull(), it.lastOrNull()).distinct() }.takeIf { it.size == 2 }?.let { two ->
             add(
@@ -126,12 +143,37 @@ class Errand internal constructor(
 
         private const val TASK = "Task: "
 
+        /** How freely a model writes that has a computed number to say. */
+        private const val SOBER = 0.2f
+
         /** What the tool that reads a page is called, wherever a model is asked whether to read one. */
         const val READS = "page"
 
         /** How the task is closed when there is something to answer from, and when there is not. */
         private const val FROM_IT = ", from what was found. Say it as something that you know, and do not mention tools or searching. " +
             "If what was found does not answer the task, say what is missing and answer from what you know."
+        private const val WITH_IT = ", in a sentence with the number that the calculator found for it."
+        private const val COMPUTED = " The calculator has done the sum, and it is exact: "
+
+        // Word for word what the model that this was measured with does best with. Without the middle of it, the same
+        // model said how many months a year has, six times out of six, when it was asked what 1.450 a month come to in a year.
+        private const val SO = ". Do not compute again yourself, and round what has many digits. The number that answers the task is "
+
+        /** A number with more behind its point than anybody says, whichever way the point is written. */
+        private val long = Regex("(-?)([0-9]+)([.,])([0-9]{5,})")
+
+        /**
+         * A [result] as somebody would say it: 6.61764705882 is about 6.62, and 0.000123456 about
+         * 0.000123. A model that is told to round does it now and then.
+         */
+        internal fun said(result: String): String {
+            val (sign, whole, point, rest) = long.matchEntire(result)?.destructured ?: return result
+            // Two places, or as many as it takes for three digits that say something.
+            val places = if (whole.any { it != '0' }) 2 else rest.indexOfFirst { it != '0' } + 3
+            if (places >= rest.length) return result
+            val rounded = java.math.BigDecimal("$whole.$rest").setScale(places, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+            return "about $sign" + rounded.replace(".", point)
+        }
         private const val WITHOUT_IT = ". Say first, in one sentence, that you could not look it up just now. Then answer from what you know yourself."
 
         private const val MORE = "This was found. If one of these pages has to be read to do the task well, write $READS, a colon and its address. " +

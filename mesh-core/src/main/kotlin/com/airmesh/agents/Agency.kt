@@ -670,8 +670,9 @@ class Agency(
      */
     private suspend fun act(brain: Brain, chore: Chore, errand: Errand, deeds: MutableList<Deed>): String {
         val done = ArrayList<Errand.Done>()
-        // What the model may fetch: from the places that the task names, and what its tools find.
-        val task = chore.task.text + " " + chore.task.context + " " + chore.part?.text.orEmpty()
+        // What the model may fetch: from the places that the task names, and what its tools find. What the task is a
+        // part of comes first, because that is what a person wrote.
+        val task = listOf(chore.task.context, chore.task.text, chore.part?.text.orEmpty()).filter { it.isNotBlank() }.joinToString("\n")
         val found = StringBuilder()
 
         suspend fun carryOut(calls: List<Call>) {
@@ -679,11 +680,13 @@ class Agency(
                 calls.joinToString("\n") { "${it.tool}: ${it.input}" },
                 calls.map { call ->
                     val tool = errand.tools.first { it.name == call.tool }
-                    _writing.value = Writing(chore.task.id, chore.part?.id, chore.task.stage, "", call)
+                    // Whoever reads what is asked of a tool reads it as the task is written.
+                    val asked = call.copy(input = tool.put(call.input, task))
+                    _writing.value = Writing(chore.task.id, chore.part?.id, chore.task.stage, "", asked)
                     val (text, deed) = use(tool, call, task, found.toString())
                     deeds += deed
                     if (tool.leads && deed.outcome == Deed.Outcome.DONE) found.append(' ').append(text)
-                    Errand.Found(call, text, deed.outcome == Deed.Outcome.DONE)
+                    Errand.Found(asked, text, deed.outcome == Deed.Outcome.DONE)
                 },
             )
         }
@@ -698,7 +701,7 @@ class Agency(
         // only what the tool is asked for goes on from here.
         val calls = Calls.read(wrote, errand.tools.map { it.name }).mapNotNull { call ->
             val tool = errand.tools.first { it.name == call.tool }
-            if (tool.suits(task)) call.copy(input = tool.asked(call.input)) else null
+            if (tool.suits(task)) call.copy(input = tool.asked(call.input, task)).takeIf { it.input.isNotBlank() } else null
         }.distinct()
         if (calls.isNotEmpty()) {
             carryOut(calls)
@@ -716,7 +719,12 @@ class Agency(
                 Calls.read(more, listOf(reader!!.name)).firstOrNull { it.input in pages }?.let { carryOut(listOf(it)) }
             }
         }
-        return think(brain, chore, errand.answering(done))
+        val answer = think(brain, chore, errand.answering(done))
+        // What was computed is in the answer, whatever the model made of it.
+        val unsaid = done.flatMap { it.found }.filter { found ->
+            found.worked && found.text.length <= Deed.MAX_INPUT && !errand.tools.first { it.name == found.call.tool }.says(answer, found.text, task)
+        }.map { it.text.trim() }.distinct()
+        return if (unsaid.isEmpty()) answer else answer.trimEnd() + "\n\n" + unsaid.joinToString("\n")
     }
 
     /** What [tool] finds for [call], in words for the model, and what to note about it. Never fails. */
@@ -725,6 +733,8 @@ class Agency(
             return "This address was neither in the task nor in what a tool found, so it is not read." to
                 Deed(call.tool, call.input, Deed.Outcome.REFUSED)
         }
+        // What is noted of it is read by the owner of the phone, as they write themselves.
+        val asked = tool.put(call.input, task)
         var by = ""
         return try {
             val text = try {
@@ -737,15 +747,15 @@ class Agency(
                 by = lender.name
                 borrow(lender, call)
             }
-            val found = clip(text).ifBlank { throw ToolException(Deed.Outcome.NOTHING, "Nothing was found.") }
-            found to Deed(call.tool, tool.noted(call.input, found), Deed.Outcome.DONE, by)
+            val found = tool.put(clip(text), task).ifBlank { throw ToolException(Deed.Outcome.NOTHING, "Nothing was found.") }
+            found to Deed(call.tool, tool.noted(asked, found), Deed.Outcome.DONE, by)
         } catch (e: ToolException) {
-            (e.message ?: "It did not work.") to Deed(call.tool, call.input, e.outcome, by)
+            (e.message ?: "It did not work.") to Deed(call.tool, asked, e.outcome, by)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             // Also what is no fault of the tool: a page can be written so that reading it takes more than a phone has.
-            "It did not work." to Deed(call.tool, call.input, Deed.Outcome.FAILED, by)
+            "It did not work." to Deed(call.tool, asked, Deed.Outcome.FAILED, by)
         }
     }
 
