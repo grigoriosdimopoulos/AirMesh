@@ -44,6 +44,19 @@ interface Tool {
     fun suits(task: String): Boolean = true
 
     /**
+     * What of [input] it is asked for. A model writes more than that: with a sum, what it thinks comes
+     * of it. Only this is given to the tool, shown to those who watch, and put before the model that
+     * answers. What a model made up must not come back to it as something that a tool was asked or said.
+     */
+    fun asked(input: String): String = input
+
+    /**
+     * What is noted of a use that worked, for those who look at what an agent did: what it was given,
+     * unless what came [found] of it says that and more in as few words.
+     */
+    fun noted(input: String, found: String): String = input
+
+    /**
      * Does it and says what came of it, in words a model can read. [input] is what a model wrote and
      * may be anything at all.
      *

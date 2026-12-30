@@ -24,6 +24,14 @@ class Weather(private val web: Web) : Tool {
 
     override fun ready(): Boolean = web.open()
 
+    /** Which place it was. Villages share their names, and whoever looks at what the agent did sees which one it took. */
+    override fun noted(input: String, found: String): String {
+        // The first line of what it found, and of nothing else: the phone of somebody else may have found it, with an app of another time.
+        val head = found.lineSequence().firstOrNull().orEmpty()
+        val place = listOf(IN, IN_GREEK).firstOrNull { head.startsWith(it) && head.endsWith(":") }?.let { head.removePrefix(it).removeSuffix(":").replace(height, "") }
+        return place?.takeIf { it.isNotBlank() && ':' !in it } ?: input
+    }
+
     private class Place(val name: String, val where: List<String>, val latitude: Double, val longitude: Double, val height: Double?) {
         val title: String get() = if (where.isEmpty()) name else "$name (${where.joinToString(", ")})"
     }
@@ -43,7 +51,8 @@ class Weather(private val web: Web) : Tool {
         }
         if (places.isEmpty()) throw ToolException(Deed.Outcome.NOTHING, "No place called \"${words.joinToString(" ")}\" was found. Give the name of a town or a village.")
         val wanted = hint.map { folded(it).take(5) }.filter { it.length >= 3 }
-        val place = places.firstOrNull { place -> wanted.isNotEmpty() && wanted.all { part -> place.where.any { part in folded(it) } } } ?: places.first()
+        val meant = places.firstOrNull { place -> wanted.isNotEmpty() && wanted.all { part -> place.where.any { part in folded(it) } } }
+        val place = meant ?: places.first()
 
         val forecast = Json.read(
             web.read(
@@ -57,7 +66,7 @@ class Weather(private val web: Web) : Tool {
         val greek = language == "el"
         fun say(english: String, inGreek: String) = if (greek) inGreek else english
         return buildString {
-            append(say("The weather in ${place.title}", "Ο καιρός, ${place.title}"))
+            append(say(IN, IN_GREEK)).append(place.title)
             place.height?.takeIf { it >= 300 }?.roundToInt()?.let { append(say(", $it m above the sea", ", υψόμετρο $it μέτρα")) }
             append(":\n")
             val now = forecast.of("current")
@@ -90,20 +99,24 @@ class Weather(private val web: Web) : Tool {
                 at("weather_code")?.let { append(", ${sky(it.toInt(), greek)}") }
                 val wet = (at("precipitation_sum") ?: 0.0).let { "%.1f".format(Locale.ROOT, it) }
                 val chance = at("precipitation_probability_max")?.roundToInt()
+                // What falls on a day that freezes, or from a sky that snows, may be snow: whoever asks whether it will snow
+                // wants to read that. And nobody wants to read about snow in the middle of the summer.
+                val snowy = low <= FREEZES || at("weather_code")?.toInt()?.let { it in 71..77 || it in 85..86 } == true
+                val falls = if (snowy) say("rain or snow", "βροχής ή χιονιού") else say("rain", "βροχής")
                 when {
                     wet != "0.0" -> {
-                        append(say(", $wet mm of rain or snow", ", $wet χιλιοστά βροχής ή χιονιού"))
+                        append(say(", $wet mm of $falls", ", $wet χιλιοστά $falls"))
                         if (chance != null) append(say(" (chance $chance%)", " (πιθανότητα $chance%)"))
                     }
-                    chance != null && chance >= 30 -> append(say(", chance of rain $chance%", ", πιθανότητα βροχής $chance%"))
+                    chance != null && chance >= 30 -> append(say(", chance of $falls $chance%", ", πιθανότητα $falls $chance%"))
                     else -> append(say(", dry", ", χωρίς βροχή"))
                 }
                 at("wind_speed_10m_max")?.roundToInt()?.takeIf { it >= 30 }?.let { append(say(", wind up to $it km/h", ", άνεμος έως $it χλμ/ώρα")) }
                 append(".\n")
             }
             if (days.isEmpty() && now.of("temperature_2m").number() == null) throw ToolException(Deed.Outcome.FAILED, "The weather service answered with nothing.")
-            // Villages share their names. Whoever meant another one can say where it is.
-            val others = places.filter { it !== place }.map { it.title }.distinct().take(3)
+            // Villages share their names. Whoever meant another one can say where it is, and whoever has said so is not told again.
+            val others = if (meant != null) emptyList() else places.filter { it !== place }.map { it.title }.distinct().take(3)
             if (others.isNotEmpty()) append(say("Other places with this name: ", "Άλλα μέρη με αυτό το όνομα: ") + others.joinToString("; ") + ".")
         }.trim()
     }
@@ -128,6 +141,16 @@ class Weather(private val web: Web) : Tool {
 
     companion object {
         private const val DAYS = 7
+
+        /** The coldest that a day gets, in degrees, from which on what falls may be snow. */
+        private const val FREEZES = 1
+
+        /** How what it found begins, before the name of the place. */
+        private const val IN = "The weather in "
+        private const val IN_GREEK = "Ο καιρός, "
+
+        /** How high a place lies, as it is said behind its name. */
+        private val height = Regex(", (?:[0-9]+ m above the sea|υψόμετρο [0-9]+ μέτρα)$")
         private val day = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
         private val dayInGreek = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.forLanguageTag("el"))
 

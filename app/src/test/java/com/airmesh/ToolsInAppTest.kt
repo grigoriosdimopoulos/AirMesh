@@ -137,7 +137,8 @@ class ToolsInAppTest : AgentsAppTest() {
         // The model answered from what the tool found.
         val answered = minds.brain.thoughts.last().text
         assertTrue(answered, "The weather in Elati" in answered && "light snow" in answered)
-        assertEquals(listOf(Deed("weather", "Elati", Deed.Outcome.DONE)), deeds(second))
+        // Which place of that name it was is what is kept of it.
+        assertEquals(listOf(Deed("weather", "Elati (Thessaly, Greece)", Deed.Outcome.DONE)), deeds(second))
         // Two questions went out, and all that anybody got to know is the name of the place.
         assertEquals(2, internet.asked.size)
         assertTrue(internet.asked.toString(), internet.asked.all { it.startsWith("https://") && "open-meteo.com" in it })

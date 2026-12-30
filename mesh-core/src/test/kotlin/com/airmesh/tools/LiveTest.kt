@@ -60,8 +60,13 @@ class LiveTest {
         // A village that shares its name with others, as a model names it: alone, with where it is, and in a sentence.
         val village = found("weather", "Ελάτη")
         assertTrue("Ο καιρός, Ελάτη" in village && "Σήμερα" in village, village)
+        // What is noted of it, for those who look at what the agent did, says which of them it was.
+        val noted = hands.getValue("weather").noted("Ελάτη", village)
+        println("    noted: $noted")
+        assertTrue(noted.startsWith("Ελάτη (") && noted.endsWith(")"), noted)
         val there = found("weather", "Ελάτη Τρικάλων")
         assertTrue(there.lines().first().let { "Ελάτη" in it && "Τρικάλων" in it }, there)
+        assertTrue("Άλλα μέρη" !in there, "Whoever has said which one is meant is not told about the others: $there")
         val asked = found("weather", "καιρός σήμερα στην Ελάτη")
         assertTrue("Ο καιρός, Ελάτη" in asked, asked)
     }

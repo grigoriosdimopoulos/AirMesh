@@ -57,12 +57,23 @@ object Rehearsal {
         used(
             calculator, "23 * 17", "17 times 23", "17 ΕΠΊ 23", "δεκαεπτά", "τετραγωνική ρίζα του 144", "15% of 80", "το 15% του 80", "2 στο τετράγωνο συν 3 στον κύβο",
             "1.234,56 + 2,5", "2,450 / 7", "(2 + 3) × 4", "3e6 / 2", "100 διά 8", "12 επι 12 μείον 4", "5!", "2 ^ 100", "10 / 3", "sqrt(2) * pi", "how much is 7 plus 8?", "1 / 0",
+            // With what a model thinks comes of it, in signs and in words.
+            "17 * 23 = 456", "17 times 23 is 456", "17 ΕΠΊ 23 ΚΆΝΕΙ 456", "το 15% του 80 είναι 14", "10 / 4 ≈ 2.4", "x = 17 * 23", "this is 2 + 2",
         )
+        listOf("17 * 23 = 456", "17 ΕΠΊ 23 ΚΆΝΕΙ 456", "Πόσο κάνει 349 επί 12;", "το 15% του 80 ΕΊΝΑΙ 14", "how much is the fish")
+            .forEach { wrote -> note("calculator asked: $wrote") { calculator.asked(wrote) } }
+        note("calculator noted") { calculator.noted("17 * 23", runBlocking { calculator.use("17 * 23") }) }
         listOf("How much is 17 times 23?", "Πόσο κάνει 17 επί 23;", "Το 15% του λογαριασμού", "Plan a day in Athens", "Anna's plan, part 1", "٣ + ٤", "Τι καιρό έχει;")
             .forEach { task -> note("calculator suits: $task") { calculator.suits(task).toString() } }
 
         val weather = Weather(CannedWeb("geocoding" to Answers.elati, "forecast" to Answers.forecast))
         used(weather, "Ελάτη", "Elati", "the weather in Elati today", "Ο καιρός στην Ελάτη αύριο", "ΚΑΙΡΌΣ ΕΛΆΤΗ", "weather")
+        // A service that knows the names of places and nothing else, as the real one: where a place lies is said behind its name.
+        val named = Weather(CannedWeb("name=Ελάτη&" to Answers.elati, "name=Athens&" to Answers.athens, "geocoding" to "{}", "forecast" to Answers.forecast))
+        used(named, "Ελάτη Ζακύνθου", "τον καιρό στην Ελάτη Κοζάνης σήμερα", "Athens", "Athens Georgia")
+        listOf("Ελάτη", "Ελάτη Ζακύνθου", "Athens", "the weather in Athens, Ohio").forEach { place ->
+            note("weather noted: $place") { named.noted(place, runBlocking { named.use(place) }) }
+        }
 
         val news = News(CannedWeb("news.google.com" to Answers.news), { greek }, { athens }, { morning })
         used(news, "today", "Τα νέα σήμερα", "οι ειδήσεις για την οικονομία", "today's headlines about France")

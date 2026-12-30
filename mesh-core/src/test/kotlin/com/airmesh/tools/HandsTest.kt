@@ -68,8 +68,44 @@ class HandsTest {
             "100!" to "9.33262154439E+157",
             "2 ^ -2" to "0.25",
             "1 / 1e20" to "1E-20",
+            // A model adds what it thinks comes of it, which is what nobody asked it for.
+            "17 * 23 = 456" to "391",
+            "17 times 23 is 456" to "391",
+            "17 επί 23 κάνει 456" to "391",
+            "Το 15% του 80 είναι 14" to "12",
+            "10 / 4 ≈ 2.4" to "2.5",
+            "x = 17 * 23" to "391",
+            "391 = 17 * 23" to "391",
+            "the result is 5 + 3" to "8",
+            "2 + 2 = 2 * 3" to "4",
+            "3 - 8 = -5" to "-5",
+            "sqrt(144) = 13" to "12",
         )
         assertEquals(emptyList(), sums.map { (asked, expected) -> Triple(asked, expected, runCatching { use(calculator, asked).substringAfter(" = ") }.getOrElse { it.toString() }) }.filter { it.second != it.third })
+    }
+
+    @Test
+    fun `of what a model wrote, the calculator takes the sum and not what the model thinks comes of it`() {
+        val calculator = Calculator()
+        listOf(
+            "17 * 23 = 456" to "17 * 23",
+            "17 * 23" to "17 * 23",
+            " 17 times 23 is 456. " to "17 times 23",
+            "Το 17% του 2350 είναι 400" to "Το 17% του 2350",
+            "Πόσο κάνει 349 επί 12;" to "349 επί 12;",
+            "x = 17 * 23" to "17 * 23",
+            "10 / 4 ≈ 2.4" to "10 / 4",
+            "= 5" to "5",
+            "how much is the fish" to "how much is the fish",
+            "" to "",
+        ).forEach { (wrote, sum) ->
+            assertEquals(sum, calculator.asked(wrote), wrote)
+            assertEquals(sum, calculator.asked(calculator.asked(wrote)), "Twice is the same as once: $wrote")
+        }
+        // What is noted of it is the sum with what comes of it, as long as it can be read at a glance.
+        assertEquals("17 * 23 = 391", calculator.noted("17 * 23", use(calculator, "17 * 23")))
+        val long = (1..60).joinToString(" + ")
+        assertEquals(long, calculator.noted(long, use(calculator, long)))
     }
 
     @Test
@@ -121,7 +157,7 @@ class HandsTest {
             Ο καιρός, Ελάτη (Π.Ε. Τρικάλων, Θεσσαλία, Ελλάδα), υψόμετρο 905 μέτρα:
             Τώρα, εκεί η ώρα είναι 09:15: 3 °C (αίσθηση -1 °C), ασθενής χιονόπτωση, άνεμος 12 χλμ/ώρα, υγρασία 86%.
             Σήμερα: από -1 έως 5 °C, χιονόπτωση, 4.3 χιλιοστά βροχής ή χιονιού (πιθανότητα 90%).
-            Αύριο, Τετάρτη 30 Δεκεμβρίου: από -2 έως 6 °C, συννεφιά, πιθανότητα βροχής 35%.
+            Αύριο, Τετάρτη 30 Δεκεμβρίου: από -2 έως 6 °C, συννεφιά, πιθανότητα βροχής ή χιονιού 35%.
             Πέμπτη 31 Δεκεμβρίου: από -3 έως 9 °C, καθαρός ουρανός, χωρίς βροχή, άνεμος έως 44 χλμ/ώρα.
             Άλλα μέρη με αυτό το όνομα: Ελάτη (Π.Ε. Κοζάνης, Δυτική Μακεδονία, Ελλάδα); Ελάτη (Π.Ε. Ζακύνθου, Ιόνια Νησιά, Ελλάδα).
             """.trimIndent(),
@@ -138,12 +174,22 @@ class HandsTest {
             The weather in Elati (Π.Ε. Τρικάλων, Thessaly, Ελλάδα), 905 m above the sea:
             Now, at 09:15 there: 3 °C (feels like -1 °C), light snow, wind 12 km/h, humidity 86%.
             Today: -1 to 5 °C, snow, 4.3 mm of rain or snow (chance 90%).
-            Tomorrow, Wednesday 30 December: -2 to 6 °C, overcast, chance of rain 35%.
+            Tomorrow, Wednesday 30 December: -2 to 6 °C, overcast, chance of rain or snow 35%.
             Thursday 31 December: -3 to 9 °C, clear sky, dry, wind up to 44 km/h.
             """.trimIndent(),
             use(Weather(english), "Elati").substringBefore("\nOther places"),
         )
         assertTrue("name=Elati&count=8&language=en" in english.asked[0], english.asked[0])
+        // Where it does not freeze, what falls and what may fall is rain. From a sky that snows it is snow, however warm the day is said to get.
+        val mild = CannedWeb(
+            "geocoding" to elati,
+            "forecast" to forecast.replace("\"temperature_2m_min\":[-1.4,-2.0,-3.5]", "\"temperature_2m_min\":[3.4,2.0,8.1]")
+                .replace("\"weather_code\":[73,3,0]", "\"weather_code\":[73,3,63]").replace("\"precipitation_sum\":[4.25,0.0,0.0]", "\"precipitation_sum\":[4.25,0.0,7.5]"),
+        )
+        val warmer = use(Weather(mild), "Ελάτη")
+        assertTrue("Σήμερα: από 3 έως 5 °C, χιονόπτωση, 4.3 χιλιοστά βροχής ή χιονιού (πιθανότητα 90%).\n" in warmer, warmer)
+        assertTrue("Αύριο, Τετάρτη 30 Δεκεμβρίου: από 2 έως 6 °C, συννεφιά, πιθανότητα βροχής 35%.\n" in warmer, warmer)
+        assertTrue("Πέμπτη 31 Δεκεμβρίου: από 8 έως 9 °C, βροχή, 7.5 χιλιοστά βροχής, άνεμος έως 44 χλμ/ώρα.\n" in warmer, warmer)
         // Every kind of sky has its words in both languages.
         (0..99).forEach { code -> assertTrue(isGreek(Weather.sky(code, greek = true)) && !isGreek(Weather.sky(code)), "$code") }
     }
@@ -157,10 +203,31 @@ class HandsTest {
         val parts = listOf("name=Ελάτη Κοζάνης&", "name=Ελάτη&", "latitude=40.05&longitude=21.8")
         assertEquals(parts, web.asked.zip(parts).map { (asked, part) -> part.takeIf { it in asked } ?: asked })
         assertEquals(3, web.asked.size)
+        // Whoever has said which one is meant is not told about the others.
+        assertFalse("Άλλα μέρη" in text, text)
+        assertTrue("Άλλα μέρη με αυτό το όνομα: Ελάτη (Π.Ε. Κοζάνης" in use(Weather(web), "τον καιρό στην Ελάτη σήμερα"))
 
         val english = CannedWeb("geocoding" to """{"results":[{"name":"Lisbon","latitude":38.7167,"longitude":-9.1333,"elevation":45.0,"country":"Portugal","admin1":"Lisbon"}]}""", "forecast" to forecast)
         assertTrue(use(Weather(english), "the weather in Lisbon tomorrow").startsWith("The weather in Lisbon (Portugal):"), "Low places do not say how high they are")
         assertTrue("name=Lisbon&count=8&language=en" in english.asked.first())
+    }
+
+    @Test
+    fun `what is noted of the weather is which place it was`() {
+        val weather = Weather(CannedWeb("name=Ελάτη&" to elati, "geocoding" to """{"generationtime_ms":0.2}""", "forecast" to forecast))
+        // Three villages are called like this one. Whoever looks at what the agent did sees which one it took.
+        assertEquals("Ελάτη (Π.Ε. Τρικάλων, Θεσσαλία, Ελλάδα)", weather.noted("Ελάτη", use(weather, "Ελάτη")))
+        assertEquals("Ελάτη (Π.Ε. Ζακύνθου, Ιόνια Νησιά, Ελλάδα)", weather.noted("Ελάτη Ζακύνθου", use(weather, "Ελάτη Ζακύνθου")), "A low place")
+        val english = Weather(CannedWeb("name=Athens&" to Answers.athens, "geocoding" to """{"generationtime_ms":0.2}""", "forecast" to forecast))
+        assertEquals("Athens (Nomarchía Athínas, Attica, Greece)", english.noted("Athens", use(english, "Athens")))
+        assertEquals("Athens (Clarke County, Georgia, United States)", english.noted("Athens Georgia", use(english, "Athens Georgia")))
+        val alone = Weather(CannedWeb("geocoding" to """{"results":[{"name":"Monaco","latitude":43.7,"longitude":7.4,"elevation":400.0}]}""", "forecast" to forecast))
+        assertEquals("Monaco", alone.noted("the weather in Monaco", use(alone, "the weather in Monaco")), "A place that lies in nothing, and high")
+        // What it was given, where what came of it is from another time.
+        assertEquals("Athens", english.noted("Athens", "Sunny."))
+        assertEquals("Athens", english.noted("Athens", ""))
+        assertEquals("Athens", english.noted("Athens", "The weather in Athens: 3 °C, light snow."))
+        assertEquals("Athens", english.noted("Athens", "The weather in Athens, as of 9:15:"))
     }
 
     @Test

@@ -27,6 +27,12 @@ class Calculator : Tool {
         return numbers >= 2 || (numbers == 1 && task.any { it in SIGNS })
     }
 
+    /** The sum alone, as the model wrote it. What it thought comes of it is not asked for, and nobody gets to read it again. */
+    override fun asked(input: String): String = sum(input)
+
+    /** A sum with what comes of it says all that the sum says. */
+    override fun noted(input: String, found: String): String = if (found.length <= Deed.MAX_INPUT) found else input
+
     override suspend fun use(input: String): String {
         val sum = written(input)
         if (sum.none { it.isDigit() } || sum.length > LONGEST) throw ToolException(Deed.Outcome.REFUSED, HOW)
@@ -84,9 +90,32 @@ class Calculator : Tool {
         private val power = Regex("(?<=[0-9])e(?=[+-]?[0-9])")
         private val known = setOf("sqrt", "cbrt", "abs", "round", "floor", "ceil", "min", "max", "ln", "log", "log10", "log2", "exp", "pi", "π", "e", "mod")
 
+        /** What stands between a sum and what comes of it, in signs and in words. */
+        private val same = Regex("[=≈≃≅→]")
+        private val said = wholeWords("equals|is|are|makes|gives|ίσον|ισούται με|ισούται|κάνει|κάνουν|είναι")
+
+        /** What there is to do with numbers, besides the signs for it. */
+        private val doing = setOf("sqrt", "cbrt", "abs", "round", "floor", "ceil", "min", "max", "ln", "log", "log10", "log2", "exp", "mod")
+        private const val DOES = "+-*/:^%!√("
+
+        /**
+         * The sum in what a model wrote. Asked for a sum, a model likes to add what it thinks comes of
+         * it, "17 * 23 = 456", or to say all of it as a sentence, "17 times 23 is 456". The calculator is
+         * asked because that is not to be believed: only the side that has something to compute counts.
+         */
+        internal fun sum(input: String): String {
+            val sides = input.split(same).flatMap { it.split(said) }.map { it.trim() }.filter { it.isNotEmpty() }
+            fun computes(side: String): Boolean = signs(side).let { signs ->
+                signs.any { it in '0'..'9' } && (signs.any { it in DOES } || signs.split(' ').any { it in doing })
+            }
+            return sides.firstOrNull(::computes) ?: sides.firstOrNull { side -> side.any { it in '0'..'9' } } ?: input.trim()
+        }
+
         /** What a model wrote, as the signs that a sum is written in. */
-        internal fun written(input: String): String {
-            var text = input.trim().substringBefore('=').lowercase()
+        internal fun written(input: String): String = signs(sum(input))
+
+        private fun signs(sum: String): String {
+            var text = sum.trim().lowercase()
             words.forEach { (word, sign) -> text = word.replace(text, " $sign ") }
             text = between.replace(text, " * ").replace('÷', '/').replace('−', '-').replace('–', '-').replace("**", "^")
             // 1.234,56 as it is written in Greece, 2,450 as it is written in America, and 2,5 for two and a half.

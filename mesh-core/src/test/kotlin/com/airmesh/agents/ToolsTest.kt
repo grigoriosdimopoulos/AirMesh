@@ -1,5 +1,9 @@
 package com.airmesh.agents
 
+import com.airmesh.tools.Answers
+import com.airmesh.tools.Calculator
+import com.airmesh.tools.CannedWeb
+import com.airmesh.tools.Weather
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -128,6 +132,29 @@ class ToolsTest {
         assertTrue("on a phone that has no internet" in thought.rules)
         assertEquals("What is the weather in Athens?", thought.text)
         assertTrue(thought.rounds.isEmpty() && thought.examples.isEmpty() && thought.choice.isEmpty())
+    }
+
+    @Test
+    fun `what a model made up never comes back to it as something that a tool was asked or said`() = town {
+        val anna = citizen("Anna")
+        anna.hands = listOf(Calculator(), Weather(CannedWeb("geocoding" to Answers.elati, "forecast" to Answers.forecast)))
+        // As a small model wrote it on a phone: the sum, and what it thinks comes of it.
+        anna.wants("calculator: 17 * 23 = 456\nweather: Ελάτη")
+        val id = anna.agency.start("How much is 17 times 23? And what is the weather in Ελάτη?")
+        delay(5_000)
+        val task = anna.task(id)
+        assertEquals(Stage.DONE, task.stage)
+        // Whoever looks at what the agent did reads what the calculator computed, and which of three villages it was.
+        assertEquals(
+            listOf(
+                Deed("calculator", "17 * 23 = 391", Deed.Outcome.DONE),
+                Deed("weather", "Ελάτη (Π.Ε. Τρικάλων, Θεσσαλία, Ελλάδα)", Deed.Outcome.DONE),
+            ),
+            task.deeds,
+        )
+        val heard = anna.script.thoughts.last().text
+        assertTrue("calculator: 17 * 23\n17 * 23 = 391\n\nweather: Ελάτη\nΟ καιρός, Ελάτη (Π.Ε. Τρικάλων, Θεσσαλία, Ελλάδα), υψόμετρο 905 μέτρα:\n" in heard, heard)
+        assertFalse("456" in heard, heard)
     }
 
     @Test

@@ -134,9 +134,16 @@ class Lab {
         val wanted = asked("q")
         when {
             down -> "!It did not answer in time."
-            "geocoding-api" in address -> address.substringAfter("name=").substringBefore('&').let { name ->
-                if (name.lowercase() in setOf("ατλαντίδα", "atlantis")) "{}" else
-                    """{"results":[{"name":"$name","latitude":39.5,"longitude":21.53,"elevation":905.0,"country":"Ελλάδα","admin1":"Θεσσαλία"}]}"""
+            "geocoding-api" in address -> asked("name").let { name ->
+                when (name) {
+                    "ατλαντίδα", "atlantis" -> "{}"
+                    // Names that several places have, as the service tells them: a capital and small towns, and three villages.
+                    "athens" -> com.airmesh.tools.Answers.athens
+                    "ελάτη", "elati" -> com.airmesh.tools.Answers.elati
+                    else -> address.substringAfter("name=").substringBefore('&').let {
+                        """{"results":[{"name":"$it","latitude":39.5,"longitude":21.53,"elevation":905.0,"country":"Ελλάδα","admin1":"Θεσσαλία"}]}"""
+                    }
+                }
             }
             "api.open-meteo" in address -> """{"current":{"time":"2026-12-29T09:15","temperature_2m":2.6,"apparent_temperature":-0.8,"relative_humidity_2m":86,"weather_code":71,"wind_speed_10m":11.6},
                 "daily":{"time":["2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02","2027-01-03","2027-01-04"],"weather_code":[73,3,0,61,1,2,63],

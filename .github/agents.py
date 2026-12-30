@@ -325,6 +325,14 @@ def _():
         labels = markos.labels()
         return labels[labels.index("What it did") + 1:labels.index("Who worked on it")] if "What it did" in labels else []
 
+    def answered():
+        """What the page of a task says that came of it, while its beginning is on the screen."""
+        labels = markos.labels()
+        if "Answer" not in labels:
+            return ""
+        end = labels.index("What it did") if "What it did" in labels else len(labels)
+        return " ".join(label for label in labels[labels.index("Answer") + 1:end] if label != "Copy")
+
     to_the_tools()
     markos.picture("tools")
     labels = markos.labels()
@@ -351,8 +359,19 @@ def _():
         raise NotThere(f"The task came to nothing: {markos.labels()}")
     if thoughts(markos).count("TOOLS") != 1:
         raise NotThere(f"The model of Markos was not asked once which tools a sum takes: {thoughts(markos)}")
-    note += f", for which the agent did {did() or 'nothing but think'}"
+    answer = answered()
+    done = did()
+    note += f", for which the agent did {done or 'nothing but think'} and said {answer!r}"
     markos.picture("sum-done")
+    # What a model of this size makes of a sum is up to it. What the calculator of the phone made of it is not:
+    # it is noted with what came of it, whatever the model thought that would be.
+    for at, label in enumerate(done):
+        if label == "Calculator" and done[at + 2:at + 3] == ["Done"]:
+            sum_ = re.fullmatch(r"(\d+) ([-+*]) (\d+) = (-?\d+)", done[at + 1])
+            if " = " not in done[at + 1]:
+                raise NotThere(f"What the calculator did does not say what came of it: {done}")
+            if sum_ and int(sum_[4]) != {"*": int(sum_[1]) * int(sum_[3]), "+": int(sum_[1]) + int(sum_[3]), "-": int(sum_[1]) - int(sum_[3])}[sum_[2]]:
+                raise NotThere(f"The calculator of the phone got it wrong: {done[at + 1]}")
 
     # Its owner lets it onto the internet. The machine that plays the phones may not have any.
     to_the_tools()
@@ -377,7 +396,8 @@ def _():
     if thoughts(markos).count("TOOLS") < 2:
         raise NotThere(f"The model of Markos was not asked which tools the weather takes: {thoughts(markos)}")
     # Which tool a model of this size reaches for is up to it, and whether the service answers is up to the service.
-    note += f", for which the agent did {did() or 'nothing but think'}"
+    answer = answered()
+    note += f", for which the agent did {did() or 'nothing but think'} and said {answer!r}"
     markos.picture("weather-done")
     return note
 

@@ -694,8 +694,12 @@ class Agency(
             // A model that cannot say what it needs does without.
             return think(brain, chore, errand.plain)
         }
-        // What it wants from a tool that cannot help with this task is not done.
-        val calls = Calls.read(wrote, errand.tools.map { it.name }).filter { call -> errand.tools.first { it.name == call.tool }.suits(task) }
+        // What it wants from a tool that cannot help with this task is not done. And of what it gives a tool,
+        // only what the tool is asked for goes on from here.
+        val calls = Calls.read(wrote, errand.tools.map { it.name }).mapNotNull { call ->
+            val tool = errand.tools.first { it.name == call.tool }
+            if (tool.suits(task)) call.copy(input = tool.asked(call.input)) else null
+        }.distinct()
         if (calls.isNotEmpty()) {
             carryOut(calls)
             // A search finds pages. Whether one of them is worth reading is a second question, and the last one.
@@ -733,7 +737,8 @@ class Agency(
                 by = lender.name
                 borrow(lender, call)
             }
-            clip(text).ifBlank { throw ToolException(Deed.Outcome.NOTHING, "Nothing was found.") } to Deed(call.tool, call.input, Deed.Outcome.DONE, by)
+            val found = clip(text).ifBlank { throw ToolException(Deed.Outcome.NOTHING, "Nothing was found.") }
+            found to Deed(call.tool, tool.noted(call.input, found), Deed.Outcome.DONE, by)
         } catch (e: ToolException) {
             (e.message ?: "It did not work.") to Deed(call.tool, call.input, e.outcome, by)
         } catch (e: CancellationException) {

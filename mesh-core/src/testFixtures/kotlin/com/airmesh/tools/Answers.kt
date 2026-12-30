@@ -12,6 +12,14 @@ object Answers {
     {"id":3,"name":"Ελάτη","latitude":37.8,"longitude":20.75,"elevation":20.0,"country":"Ελλάδα","admin1":"Ιόνια Νησιά","admin2":"Π.Ε. Ζακύνθου"}
 ],"generationtime_ms":0.7}"""
 
+    /** The places that are called Athens: one that everybody means, and towns that were named after it. */
+    val athens = """{"results":[
+    {"id":264371,"name":"Athens","latitude":37.98376,"longitude":23.72784,"elevation":42.0,"feature_code":"PPLC","country_code":"GR","timezone":"Europe/Athens","population":664046,"country":"Greece","admin1":"Attica","admin2":"Nomarchía Athínas"},
+    {"id":4180386,"name":"Athens","latitude":33.96095,"longitude":-83.37794,"elevation":217.0,"feature_code":"PPLA2","country_code":"US","timezone":"America/New_York","population":116714,"country":"United States","admin1":"Georgia","admin2":"Clarke County"},
+    {"id":4505542,"name":"Athens","latitude":39.32924,"longitude":-82.10126,"elevation":219.0,"feature_code":"PPLA2","country_code":"US","timezone":"America/New_York","population":23832,"country":"United States","admin1":"Ohio","admin2":"Athens","admin3":"Athens Township"},
+    {"id":4830668,"name":"Athens","latitude":34.80243,"longitude":-86.97219,"elevation":219.0,"feature_code":"PPLA2","country_code":"US","timezone":"America/Chicago","population":25616,"country":"United States","admin1":"Alabama","admin2":"Limestone County"}
+],"generationtime_ms":0.9}"""
+
     /** The weather of one of them. */
     val forecast = """{"latitude":39.5,"longitude":21.5,"timezone":"Europe/Athens","elevation":905.0,
     "current":{"time":"2026-12-29T09:15","interval":900,"temperature_2m":2.6,"apparent_temperature":-0.8,"relative_humidity_2m":86,"precipitation":0.3,"weather_code":71,"wind_speed_10m":11.6},
