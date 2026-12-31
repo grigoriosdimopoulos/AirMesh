@@ -296,7 +296,7 @@
     <string name="tools_title">Χέρια και πόδια</string>
     <string name="tools_text">Τα εργαλεία του πράκτορά σου: ό,τι μπορεί να κάνει εκτός από το να σκέφτεται. Αποφασίζει μόνος του πότε μια εργασία χρειάζεται κάποιο από αυτά.</string>
     <string name="tools_online">Ίντερνετ για τον πράκτορα</string>
-    <string name="tools_online_text">Καιρός, ειδήσεις, αναζήτηση, Wikipedia και σελίδες. Ό,τι ψάχνει φεύγει από το κινητό. Τα μηνύματά σου ποτέ.</string>
+    <string name="tools_online_text">Καιρός, ειδήσεις, αναζήτηση, Wikipedia και σελίδες, ισοτιμίες και τιμές, αέρας, θάλασσα, σεισμοί, τόποι και διαδρομές, λεξικό. Ό,τι ψάχνει φεύγει από το κινητό. Τα μηνύματά σου ποτέ.</string>
     <string name="tools_no_way">Το κινητό δεν έχει σύνδεση αυτή τη στιγμή.</string>
     <string name="tools_lent">Όσα θέλουν ίντερνετ τα δανείζεται από το πλέγμα σου: %1$s</string>
     <string name="tool_ready">Έτοιμο</string>
@@ -344,6 +344,17 @@
     <string name="tool_event">Νέο γεγονός στο ημερολόγιο</string>
     <string name="tool_open">Άνοιγμα εφαρμογής</string>
     <string name="tool_navigate">Πλοήγηση</string>
+    <string name="tool_currency">Συνάλλαγμα</string>
+    <string name="tool_crypto">Κρύπτο</string>
+    <string name="tool_air">Αέρας</string>
+    <string name="tool_sea">Θάλασσα</string>
+    <string name="tool_quakes">Σεισμοί</string>
+    <string name="tool_place">Τόπος</string>
+    <string name="tool_route">Διαδρομή</string>
+    <string name="tool_around">Κοντά μου</string>
+    <string name="tool_dictionary">Λεξικό</string>
+    <string name="tool_onthisday">Σαν σήμερα</string>
+    <string name="tool_around_note">Στέλνει τη θέση σου, στρογγυλεμένη στα εκατό μέτρα περίπου, στον χάρτη OpenStreetMap για να δει τι υπάρχει γύρω σου. Τίποτε άλλο δικό σου δεν πάει μαζί.</string>
     <string name="tool_always">Πάντα έτοιμο</string>
     <string name="tool_off">Κλειστό</string>
     <string name="tool_on">Ανοιχτό</string>
@@ -361,7 +372,7 @@
     <string name="tools_mesh_text">Ό,τι ξέρει το ίδιο το AirMesh σε αυτό το κινητό. Τα μηνύματά σου τα διαβάζει ο πράκτορας μόνο αν ανοίξεις τον διακόπτη, μόνο για δικές σου ερωτήσεις, και δεν φεύγουν από το κινητό.</string>
     <string name="tools_acts_text">Αυτά κάνουν κάτι. Η υπενθύμιση, ο φακός και η ένταση γίνονται αμέσως. Η κλήση, το μήνυμα, το ξυπνητήρι, το γεγονός, η εφαρμογή και η διαδρομή μόνο ετοιμάζονται: βλέπεις ένα κουμπί κάτω από την απάντηση, και τίποτα δεν γίνεται μέχρι να το πατήσεις. Το καθένα μένει κλειστό μέχρι να το ανοίξεις, και δουλεύει μόνο για δικά σου αιτήματα, ποτέ για εργασίες άλλων.</string>
     <string name="tools_counts_text">Δουλεύουν χωρίς ίντερνετ και χωρίς καμία άδεια. Οι σημειώσεις και οι λίστες μένουν στο κινητό σου και τις ανοίγεις εσύ.</string>
-    <string name="tools_online_group_text">Χρειάζονται ίντερνετ, που το επιτρέπεις στον πράκτορα με τον διακόπτη του. Ό,τι ψάχνουν φεύγει από το κινητό. Τα μηνύματά σου και όσα διαβάζουν τα άλλα εργαλεία, ποτέ.</string>
+    <string name="tools_online_group_text">Χρειάζονται ίντερνετ, που το επιτρέπεις στον πράκτορα με τον διακόπτη του. Ό,τι ψάχνουν φεύγει από το κινητό: η λέξη, η πόλη, το νόμισμα. Τα μηνύματά σου και όσα διαβάζουν τα άλλα εργαλεία, ποτέ. Μόνο το «Κοντά μου» στέλνει και τη θέση σου, στρογγυλεμένη στα εκατό μέτρα περίπου, γι\' αυτό μένει κλειστό μέχρι να το ανοίξεις εσύ.</string>
     <string name="tools_always">Πάντα έτοιμα: %1$d</string>
     <string name="tools_open_count">Ανοιχτά: %1$d από %2$d</string>
     <string name="tools_ready_count">Έτοιμα: %1$d από %2$d</string>

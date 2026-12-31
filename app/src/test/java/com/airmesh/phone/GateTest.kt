@@ -33,9 +33,12 @@ class GateTest {
                 "chats", "notes", "lists",
                 // And every tool that does something: what the agent may do is as much up to its owner as what it may read.
                 "remind", "torch", "sound", "timer", "dial", "text", "message", "event", "open", "navigate",
+                // And the one that tells the internet roughly where the phone is.
+                "around",
             ),
             Gate.switched,
         )
+        assertEquals(Gate.permissions("location"), Gate.permissions("around"))
         assertEquals(Gate.switched.size, Gate.switched.toSet().size)
     }
 

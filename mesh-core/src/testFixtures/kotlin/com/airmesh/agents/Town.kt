@@ -86,6 +86,7 @@ class ScriptedTool(
     override val answers: Boolean = false,
     override val quoted: Boolean = false,
     override val searches: Boolean = false,
+    override val live: Boolean = false,
 ) : Tool {
     override val about: String = "does what a test needs."
     override val shown: List<Pair<String, String>> = listOf("What does $name say to something?" to "something", "Τι λέει το $name για κάτι;" to "κάτι")

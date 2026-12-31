@@ -294,7 +294,7 @@
     <string name="tools_title">Χεῖρες καὶ πόδες</string>
     <string name="tools_text">Τὰ ὄργανα τοῦ σοῦ πράκτορος· ὅσα δύναται πλὴν τοῦ νοεῖν. Αὐτὸς κρίνει πότε ἔργον τι τούτων τινὸς δεῖται.</string>
     <string name="tools_online">Τὸ διαδίκτυον τῷ πράκτορι</string>
-    <string name="tools_online_text">Καιρός, νέα, ζήτησις, Wikipedia καὶ σελίδες. Ἃ ζητεῖ, τῆς δέλτου ἐξέρχεται· αἱ δὲ σαὶ ἐπιστολαὶ οὐδέποτε.</string>
+    <string name="tools_online_text">Καιρός, νέα, ζήτησις, Wikipedia καὶ σελίδες, νομίσματα καὶ τιμαί, ἀήρ, θάλαττα, σεισμοί, τόποι καὶ ὁδοί, λεξικόν. Ἃ ζητεῖ, τῆς δέλτου ἐξέρχεται· αἱ δὲ σαὶ ἐπιστολαὶ οὐδέποτε.</string>
     <string name="tools_no_way">Ἡ δέλτος νῦν οὐ συνῆπται.</string>
     <string name="tools_lent">Ὅσα τοῦ διαδικτύου δεῖται, παρὰ τοῦ σοῦ πλέγματος δανείζεται· %1$s</string>
     <string name="tool_ready">Ἕτοιμον</string>
@@ -342,6 +342,17 @@
     <string name="tool_event">Νέον ἐν τῷ ἡμερολογίῳ</string>
     <string name="tool_open">Ἐφαρμογῆς ἄνοιξις</string>
     <string name="tool_navigate">Ὁδηγία</string>
+    <string name="tool_currency">Νομίσματα</string>
+    <string name="tool_crypto">Κρυπτὰ νομίσματα</string>
+    <string name="tool_air">Ἀήρ</string>
+    <string name="tool_sea">Θάλαττα</string>
+    <string name="tool_quakes">Σεισμοί</string>
+    <string name="tool_place">Ποῦ γῆς</string>
+    <string name="tool_route">Ὁδός</string>
+    <string name="tool_around">Τὰ πλησίον</string>
+    <string name="tool_dictionary">Λεξικόν</string>
+    <string name="tool_onthisday">Τῇδε τῇ ἡμέρᾳ</string>
+    <string name="tool_around_note">Τὸν τόπον ἔνθα εἶ, οὐκ ἀκριβῶς ἀλλ\' ὡς ἑκατὸν μέτρων, τῷ πίνακι OpenStreetMap πέμπει, ἵνα ἴδῃ τί πλησίον σού ἐστιν. Ἄλλο δὲ τῶν σῶν οὐδὲν συμπέμπεται.</string>
     <string name="tool_always">Ἀεὶ ἕτοιμον</string>
     <string name="tool_off">Κεκλεισμένον</string>
     <string name="tool_on">Ἀνεῳγμένον</string>
@@ -359,7 +370,7 @@
     <string name="tools_mesh_text">Ὅσα αὐτὸ τὸ AirMesh ἐν ταύτῃ τῇ δέλτῳ οἶδεν. Τὰς σὰς ἐπιστολὰς ὁ πράκτωρ ἀναγιγνώσκει μόνον ἐὰν ἀνοίξῃς, ταῖς σαῖς μόνον ἐρωτήσεσι, καὶ τῆς δέλτου οὐκ ἐξέρχονται.</string>
     <string name="tools_acts_text">Ταῦτα πράττει τι. Ἡ μὲν ὑπόμνησις καὶ ὁ λύχνος καὶ ὁ ἦχος εὐθὺς γίγνεται· κλῆσις δὲ καὶ ἐπιστολὴ καὶ ἐγερτήριον καὶ ἡμερολόγιον καὶ ἐφαρμογὴ καὶ ὁδὸς παρασκευάζεται μόνον. Σημεῖον γὰρ ὑπὸ τῇ ἀποκρίσει ὁρᾷς, καὶ οὐδὲν γίγνεται πρὶν ἂν σὺ ἅψῃ. Ἕκαστον κέκλεισται ἕως ἂν σὺ ἀνοίξῃς, καὶ σοὶ μόνῳ ὑπηρετεῖ, ἄλλοις δὲ οὐδέποτε.</string>
     <string name="tools_counts_text">Ταῦτα ἄνευ διαδικτύου καὶ ἄνευ ἀδείας ἐργάζεται. Τὰ δὲ ὑπομνήματα καὶ οἱ κατάλογοι ἐν τῇ δέλτῳ μένουσι, καὶ σὺ αὐτὰ ἀνοίγεις.</string>
-    <string name="tools_online_group_text">Ταῦτα τοῦ διαδικτύου δεῖται, ὃ σὺ τῷ πράκτορι ἐπιτρέπεις. Ἃ ζητοῦσι, τῆς δέλτου ἐξέρχεται· αἱ δὲ σαὶ ἐπιστολαὶ καὶ ὅσα τὰ ἄλλα ὄργανα ἀναγιγνώσκει, οὐδέποτε.</string>
+    <string name="tools_online_group_text">Ταῦτα τοῦ διαδικτύου δεῖται, ὃ σὺ τῷ πράκτορι ἐπιτρέπεις. Ἃ ζητοῦσι, τῆς δέλτου ἐξέρχεται· αἱ δὲ σαὶ ἐπιστολαὶ καὶ ὅσα τὰ ἄλλα ὄργανα ἀναγιγνώσκει, οὐδέποτε. Μόνον δὲ «Τὰ πλησίον» καὶ τὸν τόπον ἔνθα εἶ πέμπει, οὐκ ἀκριβῶς ἀλλ\' ὡς ἑκατὸν μέτρων· διὸ κέκλεισται ἕως ἂν σὺ ἀνοίξῃς.</string>
     <string name="tools_always">Ἀεὶ ἕτοιμα· %1$d</string>
     <string name="tools_open_count">Ἀνεῳγμένα· %1$d ἐκ %2$d</string>
     <string name="tools_ready_count">Ἕτοιμα· %1$d ἐκ %2$d</string>

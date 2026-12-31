@@ -76,6 +76,16 @@ fun toolName(name: String): String = when (name) {
     "event" -> stringResource(R.string.tool_event)
     "open" -> stringResource(R.string.tool_open)
     "navigate" -> stringResource(R.string.tool_navigate)
+    "currency" -> stringResource(R.string.tool_currency)
+    "crypto" -> stringResource(R.string.tool_crypto)
+    "air" -> stringResource(R.string.tool_air)
+    "sea" -> stringResource(R.string.tool_sea)
+    "quakes" -> stringResource(R.string.tool_quakes)
+    "place" -> stringResource(R.string.tool_place)
+    "route" -> stringResource(R.string.tool_route)
+    "around" -> stringResource(R.string.tool_around)
+    "dictionary" -> stringResource(R.string.tool_dictionary)
+    "onthisday" -> stringResource(R.string.tool_onthisday)
     else -> name
 }
 
@@ -123,6 +133,16 @@ fun toolIcon(name: String): ImageVector = when (name) {
     "event" -> Icons.CalendarPlus
     "open" -> Icons.Launch
     "navigate" -> Icons.Navigation
+    "currency" -> Icons.Coins
+    "crypto" -> Icons.Bitcoin
+    "air" -> Icons.Wind
+    "sea" -> Icons.Waves
+    "quakes" -> Icons.Activity
+    "place" -> Icons.Map
+    "route" -> Icons.Milestone
+    "around" -> Icons.Locate
+    "dictionary" -> Icons.BookA
+    "onthisday" -> Icons.History
     else -> Icons.Wrench
 }
 

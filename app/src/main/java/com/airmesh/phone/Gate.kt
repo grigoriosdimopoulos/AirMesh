@@ -17,6 +17,8 @@ object Gate {
         "chats", "notes", "lists",
         // Those that do something: on the phone itself, or made ready for the owner to set going with a tap.
         "remind", "torch", "sound", "timer", "dial", "text", "message", "event", "open", "navigate",
+        // The one that tells the internet where the phone is, to a hundred metres or so, to see what is around it.
+        "around",
     )
 
     /** What Android wants granted before the tool of this name may read, on the version that this phone has. */
@@ -26,7 +28,7 @@ object Gate {
         "calls" -> listOf(Manifest.permission.READ_CALL_LOG)
         "contacts" -> listOf(Manifest.permission.READ_CONTACTS)
         // Whichever of the two the owner gives: roughly where the phone is, is an answer as well.
-        "location" -> listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+        "location", "around" -> listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
         "steps" -> if (sdk >= Build.VERSION_CODES.Q) listOf(Manifest.permission.ACTIVITY_RECOGNITION) else emptyList()
         // A reminder is a notification, which Android 13 and later show only to whoever has said yes.
         "remind" -> if (sdk >= Build.VERSION_CODES.TIRAMISU) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
@@ -62,7 +64,7 @@ object Gate {
     /** Whether the phone lets the app look, for the tool of this name. */
     fun granted(context: Context, tool: String): Boolean = when (tool) {
         "notifications" -> NoticeListener.allowed(context)
-        "location" -> permissions(tool).any { has(context, it) }
+        "location", "around" -> permissions(tool).any { has(context, it) }
         else -> permissions(tool).all { has(context, it) }
     }
 

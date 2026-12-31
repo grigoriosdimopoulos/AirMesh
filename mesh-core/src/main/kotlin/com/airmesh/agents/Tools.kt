@@ -74,6 +74,18 @@ interface Tool {
     val answers: Boolean get() = false
 
     /**
+     * Whether what it finds is of this moment, and nowhere but on the internet: a price, the air, where the
+     * earth shook. A task that takes such a tool on a phone that has no way there is told so, see [away],
+     * and no model is asked what it thinks the answer might be.
+     */
+    val live: Boolean get() = false
+
+    /** What whoever asked is told when a task takes a tool that is [live] and there is no way to the internet. */
+    fun away(greek: Boolean): String =
+        if (greek) "Αυτό το βρίσκω μόνο στο ίντερνετ, και ο πράκτορας δεν φτάνει εκεί αυτή τη στιγμή. Άνοιξε τον διακόπτη «Ίντερνετ για τον πράκτορα» ή δες τη σύνδεση του κινητού, και ρώτα με ξανά."
+        else "I can only find that on the internet, and the agent has no way there right now. Switch on \"Internet for the agent\" or check the connection of the phone, and ask me again."
+
+    /**
      * What the owner of the phone is told when a task of theirs takes it and it may not be used: they
      * have not switched it on, or the phone does not let the app look. In Greek for whoever asked in Greek.
      */

@@ -99,7 +99,10 @@ class ToolsInAppTest : AgentsAppTest() {
         return said
     }
 
-    private fun ready(count: Int) = string(R.string.tools_ready_count, count, 5)
+    private fun ready(count: Int) = string(R.string.tools_ready_count, count, ONLINE.size)
+
+    /** How the tools that look things up stand: all the same, but for the one that its owner has to switch on first. */
+    private fun all(standing: Int) = ONLINE.associateWith { string(if (it == OWN) R.string.tool_off else standing) }
 
     private fun deeds(task: java.util.UUID) = runBlocking { Deed.read(dao.task(task.toString())!!.deeds) }
 
@@ -112,7 +115,7 @@ class ToolsInAppTest : AgentsAppTest() {
         // What needs no internet is there from the start, and nothing else.
         scrollTo(string(R.string.tools_title))
         assertTrue(counted(ToolGroup.ONLINE), ready(0) in counted(ToolGroup.ONLINE))
-        assertEquals(ONLINE.associateWith { string(R.string.tool_waiting) }, standings(ToolGroup.ONLINE))
+        assertEquals(all(R.string.tool_waiting), standings(ToolGroup.ONLINE))
         val counts = standings(ToolGroup.COUNTS)
         assertEquals(listOf("calculator", "dates", "time", "units", "holidays", "sun", "loan", "random", "words", "notes", "lists"), counts.keys.toList())
         // What only computes is always there. What the agent keeps in mind for its owner waits for them to say so.
@@ -140,8 +143,8 @@ class ToolsInAppTest : AgentsAppTest() {
         until("it is written down") { runBlocking { dao.habits() }?.online == true }
         closeSheet()
         scrollTo(string(R.string.tools_title))
-        until("the tools are lit") { ready(5) in counted(ToolGroup.ONLINE) }
-        assertEquals(ONLINE.associateWith { string(R.string.tool_ready) }, standings(ToolGroup.ONLINE))
+        until("the tools are lit") { ready(LENT.size) in counted(ToolGroup.ONLINE) }
+        assertEquals(all(R.string.tool_ready), standings(ToolGroup.ONLINE))
         film("tools-on", 6, 120)
 
         minds.brain.thoughts.clear()
@@ -182,12 +185,12 @@ class ToolsInAppTest : AgentsAppTest() {
         bringModel()
         runBlocking { agents.setOnline(true) }
         scrollTo(string(R.string.tools_title))
-        until("the tools are lit") { ready(5) in counted(ToolGroup.ONLINE) }
+        until("the tools are lit") { ready(LENT.size) in counted(ToolGroup.ONLINE) }
         assertTrue(compose.onAllNodesWithTag("tools-note").fetchSemanticsNodes().isEmpty())
 
         network(there = false)
         until("the tools are dark") { ready(0) in counted(ToolGroup.ONLINE) }
-        assertEquals(ONLINE.associateWith { string(R.string.tool_waiting) }, standings(ToolGroup.ONLINE))
+        assertEquals(all(R.string.tool_waiting), standings(ToolGroup.ONLINE))
         assertEquals(string(R.string.tool_always), standings(ToolGroup.COUNTS)["calculator"])
         awaitText(string(R.string.tools_no_way))
         film("tools-no-way", 6, 120)
@@ -262,7 +265,7 @@ class ToolsInAppTest : AgentsAppTest() {
         assertTrue(zoe.members.single().profile!!.hands.isEmpty())
 
         runBlocking { agents.setOnline(true) }
-        until("Zoe hears what she can borrow") { zoe.members.single().profile?.hands?.toSet() == setOf("weather", "news", "search", "wikipedia", "page") }
+        until("Zoe hears what she can borrow") { zoe.members.single().profile?.hands?.toSet() == LENT.toSet() }
 
         val task = runBlocking { zoe.agency.start("What is the weather in Elati today?", council = false, helpers = emptyList(), withMe = true, mayShare = false, waitMs = 60_000) }
         until("Zoe has her answer") { zoe.task(task)?.stage == Stage.DONE }
@@ -282,7 +285,13 @@ class ToolsInAppTest : AgentsAppTest() {
     }
 
     private companion object {
-        val ONLINE = listOf("weather", "news", "search", "wikipedia", "page")
+        val ONLINE = listOf("weather", "news", "search", "wikipedia", "page", "currency", "crypto", "air", "sea", "quakes", "place", "route", "around")
+
+        /** The one of them that tells the internet where its owner is. They switch it on themselves, and it works for nobody else. */
+        const val OWN = "around"
+
+        /** What looks things up for whoever asks, and so for somebody else in the mesh as well. */
+        val LENT = ONLINE - OWN
 
         const val PLACE = """{"results":[{"id":1,"name":"Elati","latitude":39.5,"longitude":21.5333,"elevation":905.0,"country":"Greece","admin1":"Thessaly"}]}"""
 

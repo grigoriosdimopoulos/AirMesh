@@ -1,5 +1,6 @@
 package com.airmesh.tools
 
+import com.airmesh.agents.ToolException
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,7 +12,7 @@ import kotlin.test.assertTrue
  */
 class SureTest {
     private val pocket = Pocket()
-    private val tools = pocket.hands().filter { it.narrow }
+    private val tools = pocket.hands(World.web()).filter { it.narrow }
 
     private fun suited(task: String): List<String> = tools.filter { it.suits(task) }.map { it.name }
 
@@ -35,7 +36,9 @@ class SureTest {
         // The few that a tool is offered for, a model decides.
         assertEquals(
             listOf(
-                "Πότε έχει γενέθλια ο Μότσαρτ;" to "contacts", "Πού είναι ο βορράς στον χάρτη;" to "compass", "What is the humidity in a rainforest?" to "sensors",
+                // Where a place lies that this phone has never heard of is looked up, if a model takes the name for that of a place.
+                "Πότε έχει γενέθλια ο Μότσαρτ;" to "contacts", "Πού είναι η Ελάτη;" to "place", "Where is Mount Everest?" to "place",
+                "Πού είναι ο βορράς στον χάρτη;" to "compass", "Τι υψόμετρο έχει ο Όλυμπος;" to "place", "What is the humidity in a rainforest?" to "sensors",
                 "Έχω ίντερνετ στο σπίτι αλλά είναι αργό, τι φταίει;" to "network", "Έχω εγκατεστημένα Windows 10, να κάνω αναβάθμιση;" to "apps",
                 "Τι πρέπει να έχει μια λίστα για ταξίδι;" to "lists", "Πόσες μέρες έχει ο Φεβρουάριος;" to "dates", "My phone battery drains fast, why?" to "battery",
                 "Why is my wifi slow?" to "network",
@@ -44,7 +47,16 @@ class SureTest {
         )
         // And whatever a model makes of those, nothing is written down and nothing is forgotten.
         val kept = pocket.jots.toList()
-        Asking.traps.forEach { task -> tools.filter { it.suits(task) }.forEach { tool -> runBlocking { tool.use(tool.asked("", task)) } } }
+        Asking.traps.forEach { task ->
+            tools.filter { it.suits(task) }.forEach { tool ->
+                try {
+                    runBlocking { tool.use(tool.asked("", task)) }
+                } catch (e: ToolException) {
+                    // A name that no map knows: a model is told so, in these words.
+                    assertEquals("place", tool.name, e.message)
+                }
+            }
+        }
         assertEquals(kept, pocket.jots)
     }
 

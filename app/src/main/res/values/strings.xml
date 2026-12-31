@@ -297,7 +297,7 @@
     <string name="tools_title">Hands and feet</string>
     <string name="tools_text">The tools of your agent: what it can do besides thinking. It decides by itself when a task needs one of them.</string>
     <string name="tools_online">Internet for the agent</string>
-    <string name="tools_online_text">Weather, news, search, Wikipedia and pages. What it looks up leaves the phone. Your messages never do.</string>
+    <string name="tools_online_text">Weather, news, search, Wikipedia and pages, rates and prices, the air, the sea, earthquakes, places and routes, the dictionary. What it looks up leaves the phone. Your messages never do.</string>
     <string name="tools_no_way">This phone has no connection right now.</string>
     <string name="tools_lent">What needs the internet is borrowed from your mesh: %1$s</string>
     <string name="tool_ready">Ready</string>
@@ -345,6 +345,17 @@
     <string name="tool_event">New calendar entry</string>
     <string name="tool_open">Open an app</string>
     <string name="tool_navigate">Navigation</string>
+    <string name="tool_currency">Currency</string>
+    <string name="tool_crypto">Crypto</string>
+    <string name="tool_air">Air</string>
+    <string name="tool_sea">Sea</string>
+    <string name="tool_quakes">Earthquakes</string>
+    <string name="tool_place">Place</string>
+    <string name="tool_route">Route</string>
+    <string name="tool_around">Near me</string>
+    <string name="tool_dictionary">Dictionary</string>
+    <string name="tool_onthisday">On this day</string>
+    <string name="tool_around_note">Sends where you are, rounded to about a hundred metres, to the map of OpenStreetMap to see what is around you. Nothing else of yours goes with it.</string>
     <string name="tool_always">Always ready</string>
     <string name="tool_off">Switched off</string>
     <string name="tool_on">Switched on</string>
@@ -362,7 +373,7 @@
     <string name="tools_mesh_text">What AirMesh itself knows on this phone. Your agent reads your messages only if you switch that on, only for your own questions, and they never leave the phone.</string>
     <string name="tools_acts_text">These do something. A reminder, the flashlight and the volume happen at once. A call, a message, an alarm, a calendar entry, an app and a route are only made ready: you see a button under the answer, and nothing happens until you tap it. Each stays closed until you switch it on, and works for your own requests only, never for the tasks of others.</string>
     <string name="tools_counts_text">These work without the internet and without any permission. Notes and lists stay on your phone, and you switch them on yourself.</string>
-    <string name="tools_online_group_text">These need the internet, which you allow your agent with its switch. What they look up leaves the phone. Your messages and what the other tools read never do.</string>
+    <string name="tools_online_group_text">These need the internet, which you allow your agent with its switch. What they look up leaves the phone: the word, the town, the currency. Your messages and what the other tools read never do. Only \"Near me\" also sends where you are, rounded to about a hundred metres, so it stays closed until you switch it on yourself.</string>
     <string name="tools_always">Always ready: %1$d</string>
     <string name="tools_open_count">Switched on: %1$d of %2$d</string>
     <string name="tools_ready_count">Ready: %1$d of %2$d</string>

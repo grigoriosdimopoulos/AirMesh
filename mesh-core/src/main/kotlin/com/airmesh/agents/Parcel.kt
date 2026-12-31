@@ -214,7 +214,8 @@ sealed interface Parcel {
         const val MAX_CONTEXT = 600
         const val MAX_LABEL = 60
         const val MAX_CREW = 8
-        const val MAX_HANDS = 12
+        /** How many tools a phone says that it lends. One that knows of fewer takes the first ones, which are the oldest. */
+        const val MAX_HANDS = 32
 
         /** How many may pass a task on, one to the next, before somebody has to do it. */
         const val MAX_DEPTH = 4

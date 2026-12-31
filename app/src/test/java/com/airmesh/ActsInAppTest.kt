@@ -393,7 +393,8 @@ class ActsInAppTest : PocketAppTest() {
         assertEquals(string(R.string.reminder_alert), title(alert))
         assertEquals("Να βγάλω το φαγητό", text(alert))
         assertEquals(kept.at, alert.`when`)
-        assertTrue("Once, and then it is over", runBlocking { dao.reminders() }.isEmpty())
+        // Shown first and crossed out after that: whatever happens in between, nobody misses what they asked for.
+        until("once, and then it is over") { runBlocking { dao.reminders() }.isEmpty() }
         assertTrue(wakes().isEmpty())
 
         // One that comes every day, and what there is to be reminded of.

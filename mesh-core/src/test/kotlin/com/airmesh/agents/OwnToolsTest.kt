@@ -368,6 +368,66 @@ class OwnToolsTest {
         assertEquals(listOf(Asked.TOOLS, Asked.ANSWER), anna.script.thoughts.takeLast(2).map { it.asked })
     }
 
+    /** A tool for what only the internet knows at this moment: sure of a task that asks nothing else, like those of the phone. */
+    private fun rates() = ScriptedTool("currency", online = true, narrow = true, answers = true, quoted = true, live = true).apply {
+        suited = { "dollar" in it || "δολάριο" in it }
+        certain = { "why" !in it }
+    }
+
+    @Test
+    fun `what only the internet knows is not made up where there is no way to it`() = town {
+        val anna = citizen("Anna")
+        val rates = rates().apply { allowed = false }
+        anna.hands = listOf(ScriptedTool("search", online = true).apply { allowed = false }, rates)
+        val id = anna.agency.start("How much is the dollar?")
+        delay(3_000)
+        assertEquals(
+            "I can only find that on the internet, and the agent has no way there right now. Switch on \"Internet for the agent\" or check the connection of the phone, and ask me again.",
+            anna.task(id).result,
+        )
+        assertEquals(listOf(Deed("currency", "How much is the dollar?", Deed.Outcome.OFFLINE)), anna.task(id).deeds)
+        assertTrue(anna.script.thoughts.isEmpty(), "No model was asked to guess what a dollar costs")
+        assertTrue(rates.uses.isEmpty())
+
+        // In the language of whoever asked.
+        val greek = anna.agency.start("Πόσο έχει το δολάριο;")
+        delay(3_000)
+        assertEquals(rates.away(true), anna.task(greek).result)
+        assertTrue("«Ίντερνετ για τον πράκτορα»" in anna.task(greek).result.orEmpty())
+
+        // A model that takes the tool for a task that it was asked about is not asked to guess either.
+        anna.wants("currency: dollar")
+        val asked = anna.agency.start("Tell me why the dollar is so strong, and what it costs")
+        delay(4_000)
+        assertEquals(listOf("currency"), anna.script.thoughts.first().choice, "A search that cannot be used is not shown, the tool for the question is")
+        assertEquals(rates.away(false), anna.task(asked).result)
+        assertEquals(listOf(Asked.TOOLS), anna.script.thoughts.map { it.asked })
+
+        // With a way there it is used like any tool that is sure.
+        rates.allowed = true
+        val found = anna.agency.start("How much is the dollar?")
+        delay(3_000)
+        assertEquals("currency found(How much is the dollar?)", anna.task(found).result)
+    }
+
+    @Test
+    fun `somebody with a way to the internet looks it up for a phone that has none`() = town {
+        val anna = citizen("Anna")
+        val bob = citizen("Bob", brain = null)
+        val mine = rates().apply { allowed = false }
+        val his = rates().apply { answer = { "1 dollar = 0.96 euros" } }
+        anna.hands = listOf(mine)
+        bob.hands = listOf(his)
+        anna.hire(bob)
+        assertEquals(listOf("currency"), anna.store.members.values.single().profile?.hands)
+        val id = anna.agency.start("How much is the dollar?")
+        delay(5_000)
+        assertEquals("1 dollar = 0.96 euros", anna.task(id).result)
+        assertEquals(listOf("How much is the dollar?"), his.uses, "Bob's phone is given the question as it was written")
+        assertEquals(listOf(Deed("currency", "How much is the dollar?", Deed.Outcome.DONE, "Bob")), anna.task(id).deeds)
+        assertTrue(anna.script.thoughts.isEmpty() && mine.uses.isEmpty())
+    }
+
     @Test
     fun `a phone without a model answers what its tools are sure of, and nothing else`() = town {
         val anna = citizen("Anna", brain = null)

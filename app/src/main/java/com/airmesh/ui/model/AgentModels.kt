@@ -106,7 +106,7 @@ enum class ToolGroup(private val order: List<String>) {
     COUNTS(listOf("calculator", "dates", "time", "units", "holidays", "sun", "loan", "random", "words", "notes", "lists")),
 
     /** It needs the internet. */
-    ONLINE(emptyList());
+    ONLINE(listOf("weather", "news", "search", "wikipedia", "page", "currency", "crypto", "air", "sea", "quakes", "place", "route", "dictionary", "onthisday", "around"));
 
     /** The tools of this kind as they are shown. One that this app has not heard of comes after the others. */
     fun of(tools: List<ToolLine>): List<ToolLine> =
@@ -117,7 +117,7 @@ enum class ToolGroup(private val order: List<String>) {
             name in PHONE.order -> PHONE
             name in MESH.order -> MESH
             name in ACTS.order -> ACTS
-            online -> ONLINE
+            online || name in ONLINE.order -> ONLINE
             else -> COUNTS
         }
     }
@@ -280,7 +280,8 @@ fun toolsOf(
             val switched = tool.name in Gate.switched
             val on = tool.name in switches
             val may = !switched || tool.name in absent || granted(tool.name)
-            val ready = if (tool.online) online && connected else !switched || tool.name in absent || (on && may)
+            // One that goes online for something of the user takes both: the way there, and its own switch.
+            val ready = (!tool.online || online && connected) && (!switched || tool.name in absent || (on && may))
             ToolLine(
                 tool.name, tool.online, ready,
                 lent = !ready && tool.online && lenders.any { tool.name in it.hands },

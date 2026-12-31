@@ -16,7 +16,9 @@ import kotlin.test.assertTrue
  */
 class SensesTest {
     private val pocket = Pocket()
-    private val tools = pocket.hands().filter { it.narrow }
+
+    /** Those that need no internet. The ones that look something up there have a test of their own. */
+    private val tools = pocket.hands().filter { it.narrow && !it.online }
 
     private fun tool(name: String): Tool = tools.first { it.name == name }
 
@@ -45,7 +47,7 @@ class SensesTest {
             ),
             tools.map { it.name },
         )
-        assertEquals(tools.size + 6, pocket.hands().size, "And the six that were there before")
+        assertEquals(tools.size + 6, pocket.hands().count { !(it.narrow && it.online) }, "And the six that were there before")
         // What is the owner's own never leaves the phone; what is counted can be lent.
         assertEquals(listOf("holidays", "sun", "time", "dates", "units", "loan", "random", "words"), tools.filter { !it.personal }.map { it.name })
         tools.forEach { tool ->

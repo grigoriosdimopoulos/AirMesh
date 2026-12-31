@@ -266,7 +266,23 @@ object Hands {
         clock: () -> Instant = Instant::now,
         phone: Phone = Phone(),
         chance: Random = SecureRandom(),
-    ): List<Tool> = listOf(Weather(web), News(web, locale, zone), Search(web), Encyclopedia(web), Reader(web), Calculator()) + senses(zone, clock, phone, chance)
+    ): List<Tool> = listOf(Weather(web), News(web, locale, zone), Search(web), Encyclopedia(web), Reader(web), Calculator()) + senses(zone, clock, phone, chance) + looking(web, zone, clock, phone)
+
+    /**
+     * The tools that look one kind of thing up on the internet: what a currency is worth, how the sea is, where
+     * the earth shook. Only the last of them is told where the phone is, see [Around], and that one works for
+     * its owner alone.
+     */
+    private fun looking(web: Web, zone: () -> ZoneId, clock: () -> Instant, phone: Phone): List<Tool> = listOfNotNull(
+        Currency(web, clock, zone),
+        Crypto(web, zone),
+        Air(web),
+        Sea(web, clock),
+        Quakes(web, clock, zone),
+        Place(web),
+        Route(web),
+        phone.whereabouts?.let { Around(web, it) { phone.open("around") } },
+    )
 
     private fun senses(zone: () -> ZoneId, clock: () -> Instant, phone: Phone, chance: Random): List<Tool> = reading(zone, clock, phone, chance) + doing(zone, clock, phone)
 

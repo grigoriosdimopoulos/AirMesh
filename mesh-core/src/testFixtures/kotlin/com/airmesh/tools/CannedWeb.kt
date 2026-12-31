@@ -6,8 +6,8 @@ import java.net.URLDecoder
 
 /**
  * An internet that says what a test wants it to say: [answer] gets the address as people read it, and
- * gives what is there, nothing for an error of the server, or a text that begins with "!" for an error
- * with those words.
+ * gives what is there, nothing for an error of the server, a text that begins with "!" for an error
+ * with those words, or one that begins with "?" for a page that is not there.
  */
 open class ScriptedWeb(private val answer: (String) -> String?) : Web {
     /** Whether there is a way to it at all. */
@@ -23,6 +23,7 @@ open class ScriptedWeb(private val answer: (String) -> String?) : Web {
         asked += URLDecoder.decode(address, "UTF-8")
         val text = answer(asked.last()) ?: throw ToolException(Deed.Outcome.FAILED, "nothing canned for $address")
         if (text.startsWith("!")) throw ToolException(Deed.Outcome.FAILED, text.drop(1))
+        if (text.startsWith("?")) throw ToolException(Deed.Outcome.NOTHING, text.drop(1).ifEmpty { "There is no such page." })
         val kind = when {
             text.startsWith("{") -> "application/json"
             text.startsWith("<?xml") || text.startsWith("<rss") -> "application/rss+xml"

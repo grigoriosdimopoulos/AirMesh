@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
  */
 class ActsTest {
     private val pocket = Pocket()
-    private val tools = pocket.hands().filter { it.narrow }
+    private val tools = pocket.hands().filter { it.narrow && !it.online }
     private val acting = listOf("remind", "torch", "sound", "timer", "dial", "text", "message", "event", "open", "navigate")
 
     private fun tool(name: String): Tool = tools.first { it.name == name }

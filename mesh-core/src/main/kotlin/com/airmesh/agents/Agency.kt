@@ -579,9 +579,13 @@ class Agency(
      * owner keeps closed: when a task of theirs takes that, they are told so instead of something made up.
      */
     private suspend fun there(): List<Tool> {
-        val lenders = lenders()
-        return hands().filter { tool -> tool.ready() || tool.personal || (tool.online && lenders.any { tool.name in it.profile?.hands.orEmpty() }) }
+        val lent = lent()
+        // And what only the internet knows, for one kind of question each: whoever asks that without a way there is told so.
+        return hands().filter { tool -> tool.ready() || tool.personal || (tool.online && (tool.name in lent || tool.narrow && tool.live)) }
     }
+
+    /** What somebody who works for the owner of this phone would look up for it right now. */
+    private suspend fun lent(): Set<String> = lenders().flatMapTo(HashSet()) { it.profile?.hands.orEmpty() }
 
     /**
      * Whether the tools of this phone are sure of all that [text] asks: then it is theirs to answer, here and at
@@ -589,7 +593,9 @@ class Agency(
      * else is never one for what belongs to the owner of this phone.
      */
     private suspend fun known(text: String, own: Boolean): Boolean {
-        val narrow = there().filter { it.narrow && (own || !it.personal) }
+        val lent = lent()
+        // Not what this phone would have to look up and cannot: somebody it works with may have a way to the internet.
+        val narrow = there().filter { it.narrow && (own || !it.personal) && (!it.online || it.personal || it.ready() || it.name in lent) }
         if (narrow.isEmpty()) return false
         return Clauses.of(text) { thing -> narrow.any { it.suits(thing) } }.all { thing -> Sure.of(thing, narrow).isNotEmpty() }
     }
@@ -756,7 +762,7 @@ class Agency(
                     val (text, deed) = use(tool, call, task, found.toString(), offers)
                     deeds += deed
                     if (tool.leads && deed.outcome == Deed.Outcome.DONE) found.append(' ').append(text)
-                    Errand.Found(asked, text, deed.outcome == Deed.Outcome.DONE, deed.outcome == Deed.Outcome.CLOSED)
+                    Errand.Found(asked, text, deed.outcome == Deed.Outcome.DONE, deed.outcome == Deed.Outcome.CLOSED, deed.outcome == Deed.Outcome.OFFLINE && tool.narrow && tool.live)
                 },
             )
         }
@@ -827,8 +833,9 @@ class Agency(
         val all = done.flatMap { it.found }
         // What the owner keeps closed is said in words that no model has made, and with nothing else to say, it says nothing.
         val greek = Briefs.language(task) == "Greek"
-        fun closed(found: Errand.Found): String = tool(found.call.tool).closed(greek)
-        fun answers(found: Errand.Found): Boolean = found.closed || (found.worked && tool(found.call.tool).answers)
+        fun closed(found: Errand.Found): String = tool(found.call.tool).let { if (found.away) it.away(greek) else it.closed(greek) }
+        // And what there was no way to look up, of things that only the internet knows: no model is asked to guess a price.
+        fun answers(found: Errand.Found): Boolean = found.closed || found.away || (found.worked && tool(found.call.tool).answers)
         // What the tools found that were sure, each with its place in the task.
         val known = done.firstOrNull()?.found.orEmpty().zip(placed).filter { (_, place) -> place.first in certain }.map { (found, place) -> found to place.second }
         val settled = known.mapTo(HashSet()) { it.first }
@@ -839,8 +846,8 @@ class Agency(
         // And unless the model took a tool for a task that wants something explained: why the battery runs out so fast is
         // not answered by how full it is. A tool that was sure knew that the task was all its own.
         val plainly = !wondering(flat(words))
-        if (all.isNotEmpty() && !(unanswered && brain != null) && all.all { answers(it) && (plainly || it.closed || it in settled) }) {
-            val told = all.filter { it.worked }.map { it.text.trim() }.distinct() + all.filter { it.closed }.map(::closed).distinct()
+        if (all.isNotEmpty() && !(unanswered && brain != null) && all.all { answers(it) && (plainly || it.closed || it.away || it in settled) }) {
+            val told = all.filter { it.worked }.map { it.text.trim() }.distinct() + all.filter { it.closed || it.away }.map(::closed).distinct()
             return (told + listOfNotNull(Briefs.unthought(greek).takeIf { unanswered })).joinToString("\n\n")
         }
         if (brain == null) return null
@@ -854,14 +861,14 @@ class Agency(
             }.map { it.text.trim() }.distinct()
             // Sums stand one below the other. What has lines of its own stands apart.
             val quoted = unsaid.joinToString(if (unsaid.any { '\n' in it }) "\n\n" else "\n")
-            return listOf(answer.trimEnd(), quoted, from.filter { it.closed }.map(::closed).distinct().joinToString("\n")).filter { it.isNotEmpty() }.joinToString("\n\n")
+            return listOf(answer.trimEnd(), quoted, from.filter { it.closed || it.away }.map(::closed).distinct().joinToString("\n")).filter { it.isNotEmpty() }.joinToString("\n\n")
         }
         // A task that asked for more than tools were sure of: what they found stands as they said it, each in its place, and
         // the model answers what is left, knowing what they found. It is not asked to say that again, which it gets wrong.
         if (part != null && asking != null && known.isNotEmpty() && known.all { answers(it.first) }) {
             // Where it took a tool for what is left, that is a question of its own, and what the others found is none of it.
             val rest = worded(asking.answering(done, settled, recalled = chosen.isEmpty()), all - settled)
-            return (known.map { (found, at) -> at to if (found.closed) closed(found) else found.text.trim() } + ((open.firstOrNull() ?: Int.MAX_VALUE) to rest))
+            return (known.map { (found, at) -> at to if (found.closed || found.away) closed(found) else found.text.trim() } + ((open.firstOrNull() ?: Int.MAX_VALUE) to rest))
                 .sortedBy { it.first }.map { it.second }.distinct().joinToString("\n\n")
         }
         return worded(errand.answering(done), all)

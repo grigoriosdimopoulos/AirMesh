@@ -34,6 +34,8 @@ ALLOW = re.compile("allow|allow only while using the app|while using the app|yes
 DENY = re.compile("deny|no", re.IGNORECASE)
 # What Android says about parts of itself when the computer is too slow for the emulators.
 HANGS = re.compile("(?!AirMesh).+ isn't responding")
+# What Android says in front of one of its own apps that nobody has brought up to date.
+OLD = re.compile("built for an older version of Android")
 # The last question, in the words of new and of old Androids.
 BACKGROUND = re.compile(r"Let app always run in background\?|Ignore battery optimizations\?")
 # Short, because a slow phone gets it letter by letter, and just good enough for AirMesh.
@@ -294,8 +296,12 @@ class Phone:
 
     def leave_chat(self):
         """Back to the tabs. When there is a keyboard, it goes first."""
-        while not self.find("Settings"):
+        for _ in range(12):
+            if self.find("Settings"):
+                return
             self.back()
+        # Not for ever: from the home screen of the phone there is no way back to them.
+        raise NotThere(f"{self.name} does not get back to its tabs, but shows {self.labels()}")
 
     def fill(self, field, text, secret=False, erase=0):
         """
@@ -746,6 +752,9 @@ class Owner:
         return re.search(r"_id=(\d+)", calendars[-1])[1] if calendars else None
 
     def to_the_agents(self):
+        # What went wrong before may have left another app in front.
+        if self.front() != PACKAGE:
+            self.comes_back()
         self.phone.leave_chat()
         self.phone.tap("Agents")
         time.sleep(1)
@@ -845,6 +854,15 @@ class Owner:
         phone.tap_at(place)
         phone.wait(lambda: self.front() != PACKAGE, seconds, f"tapped the button for {title!r}, and nothing came to the front: {phone.labels()}")
         time.sleep(4)
+        # An app of Android itself that was made for an older one says so first, and shows what it was given behind that.
+        for _ in range(2):
+            found = phone.screen()
+            ok = among(found, "OK")
+            if not ok or not any(OLD.search(label) for label, _ in found):
+                break
+            print(f"    {self.front()} says first that it was made for an older Android", flush=True)
+            phone.tap_at(ok)
+            time.sleep(3)
         return self.front(), phone.labels()
 
     def comes_back(self):
