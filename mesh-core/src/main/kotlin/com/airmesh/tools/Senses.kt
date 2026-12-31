@@ -322,6 +322,9 @@ private val wonder = beginnings(
         "is it normal|is that normal|is this normal|explain|advice|advise|recommend|suggest|worth|how do you",
 )
 
+/** That an answer is to be short, which the answer of a tool is. */
+internal const val SHORTLY = "με λιγα λογια|με δυο λογια|με δυο κουβεντεσ|συντομα|εν συντομια|περιληπτικα|επιγραμματικα|in short|in brief|briefly|in a few words|in a nutshell"
+
 /** How a task says what it is to be answered from: "with what I have on…", "based on…", "according to…". */
 private val basis = Regex(
     "(?<![\\p{L}])(?:(?:με|απο) (?:ο,? ?τι|οσα) (?:εχω|εχει|εχουμε|υπαρχει|υπαρχουν|γραφει|λεει)|με βαση|βασει|συμφωνα με|κοιτωντασ|βλεποντασ|" +

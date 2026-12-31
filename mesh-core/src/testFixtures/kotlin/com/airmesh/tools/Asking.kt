@@ -164,6 +164,17 @@ internal object Asking {
         "Χρειάζομαι μπουφάν σήμερα;" to "outside", "Να πάρω ομπρέλα και μπουφάν;" to "outside", "Να απλώσω μπουγάδα σήμερα;" to "outside", "Τι να φορέσω απόψε;" to "outside",
         "What should I wear today?" to "outside", "Should I take an umbrella and a jacket tomorrow?" to "outside", "Do I need a coat tomorrow morning?" to "outside",
         "Τι ώρα είναι;" to "time", "Τι ώρα είναι τώρα;" to "time", "Πες μου τι ώρα είναι" to "time", "What time is it?" to "time", "What's the time right now?" to "time",
+        // Who is it mostly, who was the last, and who still waits for an answer.
+        "Ποιος μου τηλεφωνεί πιο συχνά;" to "calls", "Με ποιον μιλάω πιο πολύ στο τηλέφωνο;" to "calls", "Who calls me the most?" to "calls", "Who do I call most?" to "calls",
+        "Μπορείς να μου πεις αν έχω χάσει καμιά κλήση σήμερα" to "calls", "Ποιος με πήρε τελευταίος;" to "calls", "Who was the last who called me?" to "calls",
+        "Ποια μηνύματα δεν έχω απαντήσει;" to "sms chats", "Σε ποιους δεν έχω απαντήσει;" to "sms chats", "Έχω αναπάντητα μηνύματα;" to "sms chats", "Which messages have I not answered?" to "sms chats",
+        "Για δες ποιος μου έστειλε τελευταίος μήνυμα" to "sms chats", "Ποιο ήταν το τελευταίο μήνυμα που πήρα;" to "sms chats",
+        "Χρωστάω απάντηση σε κανέναν;" to "sms chats", "Is anyone waiting for my reply?" to "sms chats", "Τι είπε η μαμά;" to "sms chats", "Τι μου είπε η Μαρία;" to "sms chats",
+        "Έχω καιρό να μιλήσω με τον Γιώργο;" to "calls", "Πόσο καιρό έχω να μιλήσω με τη μαμά;" to "calls", "Με πόσους έχω μιλήσει σήμερα στο τηλέφωνο;" to "calls",
+        "Πες μου με λίγα λόγια τι έχω αυτή την εβδομάδα" to "calendar", "What do I have this week, in short?" to "calendar", "Πού έχω παρκάρει;" to "notes",
+        // When somebody is up is when the clock rings, and which town they are in or near to is where they are.
+        "Τι ώρα ξυπνάω αύριο;" to "alarm", "What time do I wake up tomorrow?" to "alarm", "Κοντά σε ποια πόλη είμαι;" to "location", "Σε ποια πόλη βρίσκομαι;" to "location",
+        "Which city am I in?" to "location", "What is the nearest town?" to "location", "Ποιο είναι το επόμενο ραντεβού μου;" to "calendar", "When is my next appointment?" to "calendar",
         // Where something is, the calendar knows as well as what it is called.
         "Τι έχω αύριο το πρωί στο γραφείο;" to "calendar", "Τι έχω αύριο με τη Μαρία;" to "calendar",
         // What empties the battery is nothing that it tells, and that is said, with where Android lists it.
@@ -318,6 +329,12 @@ internal object Asking {
         // What somebody has, told before a question about it, is no question by itself. Asked, it is one.
         "Η μαμά μου έχει γενέθλια, τι δώρο να πάρω;" to listOf("Η μαμά μου έχει γενέθλια, τι δώρο να πάρω;" to ""),
         "My mum has her birthday soon, what should I get her?" to listOf("My mum has her birthday soon, what should I get her?" to ""),
+        // How long a way is, asked behind the way itself, is asked of that way.
+        "Πώς πάω από Αθήνα Λαμία και πόση ώρα θέλω;" to listOf("Πώς πάω από Αθήνα Λαμία" to "navigate", "πόση ώρα θέλω από Αθήνα μέχρι Λαμία" to "route"),
+        "Πώς πάω από την Αθήνα στη Λαμία και πόσα χιλιόμετρα είναι;" to listOf("Πώς πάω από την Αθήνα στη Λαμία" to "navigate", "πόσα χιλιόμετρα είναι από Αθήνα μέχρι Λαμία" to "route"),
+        "How do I get to Patras from Athens and how far is it?" to listOf("How do I get to Patras from Athens" to "navigate", "how far is it from Athens to Patras" to "route"),
+        "Πώς πάω στη Λαμία και πόση ώρα θέλω;" to listOf("Πώς πάω στη Λαμία" to "navigate", "πόση ώρα θέλω μέχρι Λαμία" to "route"),
+        "Τι έχω αύριο και πόση ώρα θέλω;" to listOf("Τι έχω αύριο" to "calendar", "πόση ώρα θέλω" to ""),
         "Πότε έχει γενέθλια ο Νίκος, και τι ώρα είναι;" to listOf("Πότε έχει γενέθλια ο Νίκος" to "contacts", "τι ώρα είναι" to "time"),
         "Πόσο έχει το Bitcoin και να πουλήσω;" to listOf("Πόσο έχει το Bitcoin" to "crypto", "να πουλήσω" to ""),
         "Τι έχω αύριο και θα προλάβω το γυμναστήριο;" to listOf("Τι έχω αύριο" to "calendar", "θα προλάβω το γυμναστήριο" to ""),

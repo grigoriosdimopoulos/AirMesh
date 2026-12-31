@@ -880,7 +880,8 @@ class Agency(
 
         /** What the model answers to [thought], and below it what it left unsaid of what was found [from] tools. */
         suspend fun worded(thought: Thought, from: List<Errand.Found>, above: Collection<String> = emptyList()): String {
-            val answer = fresh(think(brain, chore, thought), above)
+            // Below something that was found, the question once more, which a small model writes when it knows nothing, is no answer.
+            val answer = fresh(think(brain, chore, thought), above).takeUnless { said -> above.isNotEmpty() && part?.lines().orEmpty().any { echoes(said, it) } }.orEmpty()
             // What was computed is in the answer, whatever the model made of it, and so is what was read on the phone.
             // But nothing that stands [above] the answer already, word for word: the weather, read once for what it is like and
             // once more for whether to take an umbrella, is said once.
@@ -906,6 +907,12 @@ class Agency(
                 .sortedBy { it.first }.map { it.second }.filter { it.isNotBlank() }.distinct().let(::once).filter { it.isNotEmpty() }.joinToString("\n\n")
         }
         return worded(errand.answering(done), all)
+    }
+
+    /** Whether an [answer] is the [question] itself, and nothing else. */
+    private fun echoes(answer: String, question: String): Boolean {
+        fun bare(text: String): String = flat(text).filter { it.isLetterOrDigit() }
+        return bare(question).let { it.isNotEmpty() && it == bare(answer) }
     }
 
     /**

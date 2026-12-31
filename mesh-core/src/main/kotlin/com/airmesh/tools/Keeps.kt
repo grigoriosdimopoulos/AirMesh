@@ -68,8 +68,12 @@ class Notes(
         if (hints.containsMatchIn(flat) && (mine(flat) || loose(task))) return true
         if (!open()) return false
         val wanted = Gist.stems(task)
-        return wanted.size >= 2 && notes().any { Gist.shared(wanted, it.text) >= 2 }
+        return wanted.size >= 2 && notes().any { Gist.shared(wanted, it.text) >= 2 } || misplaced(flat, wanted)
     }
+
+    /** Whether somebody asks where they left something of theirs, and a note has the one word for it: "where did I park". */
+    private fun misplaced(flat: String, wanted: Set<String>): Boolean =
+        putting.containsMatchIn(flat) && wanted.size == 1 && wanted.single().length >= 4 && notes().any { Gist.shared(wanted, it.text) == 1 }
 
     /**
      * What the owner asks about what they said, which only the notes know; a note that is to go; and all of
@@ -79,7 +83,7 @@ class Notes(
         told.containsMatchIn(flat) || dropping.containsMatchIn(flat) || listing.containsMatchIn(flat) && left(task, listing).isEmpty() ||
             // And what one note says all of, for whoever asks about what is theirs: where they left the car. What
             // the weather is in a town is not asked of a note that has both words in it.
-            open() && mine(flat) && Gist.stems(task).let { wanted -> wanted.size >= 2 && notes().any { Gist.shared(wanted, it.text) == wanted.size } }
+            open() && Gist.stems(task).let { wanted -> mine(flat) && wanted.size >= 2 && notes().any { Gist.shared(wanted, it.text) == wanted.size } || misplaced(flat, wanted) }
     }
     override val terms = listOf(beginnings("ολεσ|ολα|εχω|γραμμεν|κρατησ|all|have|written|kept|saved"))
 
@@ -160,6 +164,12 @@ class Notes(
         val told = beginnings(
             "τι σου ειχα πει|τι σου ειπα|τι σου εχω πει|θυμασαι τι σου|τι ειχα σημειωσει|τι εχω σημειωσει|τι σημειωσα(?![\\p{L}])|" +
                 "what did i tell you|did i tell you|what have i told you|do you remember what i told|what did i note(?![\\p{L}])|what have i noted|what did i ask you to remember",
+        )
+
+        /** Where the owner left something. */
+        val putting = beginnings(
+            "που (?:εχω|ειχα|το |την |τον |τα )?(?: ?(?:εχω|ειχα) )?(?:αφησ|βαλει|εβαλα|παρκαρ|κρυψ|εκρυψα)|που ειναι (?:ο|η|το|τα|οι) [\\p{L}]+ μου(?![\\p{L}])|" +
+                "where (?:did i|have i) (?:park|put|leave|left|hid)|where(?: i|')?s my|where are my",
         )
 
         /** A note that is to go, said first. */

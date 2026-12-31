@@ -479,6 +479,10 @@ class ActsTest {
         assertEquals(listOf(Offer(Offer.Kind.ROUTE, to = "Ερμού 15, Αθήνα")), offered("navigate", "Πλοήγηση προς Ερμού 15, Αθήνα"))
         assertEquals(listOf(Offer(Offer.Kind.ROUTE, to = "221B Baker Street")), offered("navigate", "Take me to 221B Baker Street"))
         assertEquals(listOf(Offer(Offer.Kind.ROUTE, to = "Thessaloniki", name = "Athens")), offered("navigate", "Directions to Thessaloniki from Athens"))
+        // As people type it, with nothing between the two.
+        assertEquals(listOf(Offer(Offer.Kind.ROUTE, to = "Λαμία", name = "Αθήνα")), offered("navigate", "Πώς πάω από Αθήνα Λαμία;"))
+        assertEquals(listOf(Offer(Offer.Kind.ROUTE, to = "Λαμία", name = "Αθήνα")), offered("navigate", "Πώς πάω από την Αθήνα - Λαμία;"))
+        assertEquals(listOf(Offer(Offer.Kind.ROUTE, to = "Ερμού 15, Αθήνα", name = "Πειραιά")), offered("navigate", "Πώς πάω από τον Πειραιά στην Ερμού 15, Αθήνα;"))
         assertEquals(listOf(Offer(Offer.Kind.ROUTE, to = "Ομόνοια", name = "Σύνταγμα", text = "r")), offered("navigate", "Πώς πάω από το Σύνταγμα στην Ομόνοια με το μετρό;"))
         assertEquals("The way to \"Acropolis\" on foot is ready. Tap the button below and the maps of the phone open with it.", said("navigate", "How do I get to the Acropolis on foot?"))
         // How far it is, and how things go, nobody is taken anywhere for.

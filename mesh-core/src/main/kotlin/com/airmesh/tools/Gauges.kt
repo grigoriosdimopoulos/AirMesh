@@ -24,10 +24,14 @@ class Location(
 
     override val hints = beginnings(
         "που ειμαι|που βρισκομαι|που ειμαστε|που βρισκομαστε|τοποθεσια μου|η θεση μου|τη θεση μου|συντεταγμεν|γεωγραφικ|στιγμα|υψομετρο|σε τι υψοσ|" +
-            "where am i|where are we|my location|my position|coordinates|gps|altitude|elevation|latitude|longitude",
+            "σε ποια (?:πολη|περιοχη|χωρα|γειτονια|οδο|συνοικια|μερια) (?:ειμαι|ειμαστε|βρισκομαι|βρισκομαστε)|" +
+            "σε ποιο (?:μεροσ|σημειο|νησι|χωριο|υψομετρο|υψοσ) (?:ειμαι|ειμαστε|βρισκομαι|βρισκομαστε)|" +
+            "ποια πολη ειναι (?:πιο )?κοντα|κοντινοτερη πολη|πιο κοντινη (?:μου )?πολη|" +
+            "where am i|where are we|my location|my position|coordinates|gps|altitude|elevation|latitude|longitude|" +
+            "(?:what|which) (?:city|town|area|country|village|island|street|place) (?:am i|are we)|(?:nearest|closest) (?:city|town)",
     )
     override val terms = listOf(
-        beginnings("τοποθεσια|θεση|βρισκ|ειμαστε|διευθυνση|οδο|πολη|περιοχη|χωρα|μεροσ|σημειο|χαρτη|ψηλα|μετρα|location|position|address|street|city|town|area|country|place|map|exact|current|high|meters|metres"),
+        beginnings("τοποθεσια|θεση|βρισκ|ειμαστε|διευθυνση|οδο|πολη|περιοχη|χωρα|μεροσ|σημειο|χαρτη|ψηλα|μετρα|κοντα|κοντιν|near|nearest|close|closest|location|position|address|street|city|town|area|country|place|map|exact|current|high|meters|metres"),
     )
 
     /** "Here where I am" says where something else is asked about, and does not ask where that is. */
@@ -355,7 +359,11 @@ class AlarmClock(
 
     override fun ready(): Boolean = open()
 
-    override val hints = beginnings("ξυπνητηρι|alarm")
+    /** And when somebody is up is when it rings, as far as a phone knows. Not why they are, at three in the morning. */
+    override val hints = beginnings(
+        "ξυπνητηρι|(?:τι ωρα|ποτε) (?:θα )?(?:με ξυπν|ξυπν(?:αω|ω|αμε|ησω|ησουμε)(?![\\p{L}]))|alarm|" +
+            "(?:what time|when) (?:do|will|am|shall) i (?:be )?(?:wake|waking|woken|get up|getting up)|(?:what time|when) (?:does|will|is) (?:it|this|my phone|the phone) (?:wake|waking) me",
+    )
 
     override fun does(task: String): Boolean = alone && Orders.given(flat(task), Orders.Kind.CLOCK) != null
 
@@ -366,7 +374,7 @@ class AlarmClock(
     override val terms get() = listOf(
         setting,
         Days.vocabulary,
-        beginnings("χτυπ|επομενο|εβαλα|βαλμενο|βαλει|ρυθμισμεν|ορισ|ενεργ|rings?|go off|goes off|next|set|scheduled|upcoming|ring|active|clock|wake|ξυπν"),
+        beginnings("χτυπ|επομενο|εβαλα|βαλμενο|βαλει|ρυθμισμεν|ορισ|ενεργ|rings?|go off|goes off|next|set|scheduled|upcoming|ring|active|clock|wake|waking|get up|getting up|ξυπν"),
     )
 
     override suspend fun use(input: String): String {

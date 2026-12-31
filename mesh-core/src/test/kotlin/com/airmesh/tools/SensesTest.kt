@@ -376,11 +376,87 @@ class SensesTest {
         assertEquals("Calls, missed (2):\n- Μαμά, today 08:15, missed\n- +302107770123, yesterday 17:42, missed", said("calls", "Did I miss any calls?"))
         assertEquals("Κλήσεις, προς εσένα, σήμερα, Τρίτη 29 Δεκεμβρίου (1):\n- Μαμά, σήμερα 08:15, αναπάντητη", said("calls", "Ποιος με πήρε τηλέφωνο σήμερα;"))
         // Talking takes a call that was answered.
-        assertEquals("Κλήσεις, Μαμά, που απαντήθηκαν (1):\n- Μαμά, 27/12 12:00, εξερχόμενη, 14 λεπ. 5 δευτ.", said("calls", "Πότε μίλησα τελευταία φορά με τη μαμά;"))
+        assertEquals("Κλήσεις, Μαμά, που απαντήθηκαν, η τελευταία:\n- Μαμά, 27/12 12:00, εξερχόμενη, 14 λεπ. 5 δευτ.", said("calls", "Πότε μίλησα τελευταία φορά με τη μαμά;"))
+        assertEquals("Κλήσεις, Μαμά, που απαντήθηκαν (1):\n- Μαμά, 27/12 12:00, εξερχόμενη, 14 λεπ. 5 δευτ.", said("calls", "Πότε μίλησα με τη μαμά;"))
+        assertEquals("Κλήσεις, Γιώργος Παππάς, που απαντήθηκαν, η τελευταία:\n- Γιώργος Παππάς, 22/12 09:48, εξερχόμενη, 1 λεπ. 35 δευτ.", said("calls", "Έχω καιρό να μιλήσω με τον Γιώργο;"))
+        assertEquals("Κλήσεις, που απαντήθηκαν, σήμερα, Τρίτη 29 Δεκεμβρίου: καμία.", said("calls", "Με πόσους έχω μιλήσει σήμερα στο τηλέφωνο;"))
+        assertEquals("Κλήσεις, προς εσένα, η τελευταία:\n- Μαμά, σήμερα 08:15, αναπάντητη", said("calls", "Ποιος με πήρε τελευταίος;"))
+        assertEquals("Calls, the last one:\n- Μαμά, today 08:15, missed", said("calls", "What was my last call?"))
+        assertEquals("Κλήσεις, αναπάντητες, σήμερα, Τρίτη 29 Δεκεμβρίου (1):\n- Μαμά, σήμερα 08:15, αναπάντητη", said("calls", "Μπορείς να μου πεις αν έχω χάσει καμιά κλήση σήμερα"))
         assertSays("calls", "Δείξε μου τις τελευταίες κλήσεις", "Κλήσεις, οι τελευταίες (7):", "Νίκος Γεωργίου, χθες 14:10, εισερχόμενη, 4 λεπ. 32 δευτ.", "+302310555000, 27/12 19:31, την απέρριψες")
         assertEquals("Κλήσεις, Μαμά, προς εσένα (1):\n- Μαμά, σήμερα 08:15, αναπάντητη", said("calls", "Με πήρε η μαμά;"))
         assertEquals("Κλήσεις: καμία με «Κατερίνα» στο αρχείο.", said("calls", "Με πήρε η Κατερίνα;"))
         assertEquals(listOf("nearby"), suited("Who is in range?"), "A range is nothing that rang")
+    }
+
+    @Test
+    fun `who it is mostly is counted, and not listed`() {
+        assertEquals(
+            "Κλήσεις, προς εσένα, πρώτα οι πιο συχνοί (4 στο αρχείο, από 27/12):\n" +
+                "- Νίκος Γεωργίου: 1 φορά, 5 λεπτά συνολικά, τελευταία χθες 14:10\n" +
+                "- Μαμά: 1 φορά, τελευταία σήμερα 08:15\n- +302107770123: 1 φορά, τελευταία χθες 17:42\n- +302310555000: 1 φορά, τελευταία 27/12 19:31",
+            said("calls", "Ποιος μου τηλεφωνεί πιο συχνά;"),
+        )
+        assertEquals(
+            "Calls, that were answered, the most frequent first (4 in the log since 22/12):\n" +
+                "- Μαμά: once, 14 minutes in all, the last one 27/12 12:00\n- Νίκος Γεωργίου: once, 5 minutes in all, the last one yesterday 14:10\n" +
+                "- Γιώργος Παππάς: once, 2 minutes in all, the last one 22/12 09:48\n- Μαρία Παπαδοπούλου: once, 1 minute in all, the last one yesterday 11:05",
+            said("calls", "Who do I talk to most on the phone?"),
+        )
+        assertSays("calls", "Ποιον παίρνω πιο συχνά;", "Κλήσεις, που έκανες εσύ, πρώτα οι πιο συχνοί (3 στο αρχείο, από 22/12):")
+        // Somebody that the task names is not counted against the others.
+        assertEquals("Κλήσεις, Μαμά, προς εσένα (1):\n- Μαμά, σήμερα 08:15, αναπάντητη", said("calls", "Πόσες φορές με πήρε η μαμά;"))
+        assertEquals(emptyList(), suited("Ποιος τραγουδιστής έχει πουλήσει πιο πολλούς δίσκους;"))
+        assertEquals(emptyList(), suited("Με καλεί η γειτόνισσα σε πάρτι, τι να της πάω;"), "To be invited is not to be rung")
+    }
+
+    @Test
+    fun `messages that wait for an answer are those of people who wrote last`() {
+        // A bank and a courier send under a name, and nobody answers those.
+        assertEquals(
+            "SMS, που δεν έχεις απαντήσει (4):\n- Μαρία Παπαδοπούλου, σήμερα 08:52, αδιάβαστο: Θα αργήσω 10 λεπτά, κράτα μου θέση.\n" +
+                "- Νίκος Γεωργίου, χθες 19:05: Πάμε για καφέ το Σάββατο;\n- Μαμά, χθες 13:20: Πάρε ψωμί όταν γυρίσεις.\n" +
+                "- +306900000000, 27/12 10:02: Your parcel is waiting. Reply YES to confirm.",
+            said("sms", "Ποια μηνύματα δεν έχω απαντήσει;"),
+        )
+        assertEquals(said("sms", "Ποια μηνύματα δεν έχω απαντήσει;"), said("sms", "Έχω αναπάντητα μηνύματα;"))
+        assertSays("chats", "Σε ποιους δεν έχω απαντήσει;", "AirMesh, που δεν έχεις απαντήσει (3):", "- Bob, σήμερα 08:47", "- Κώστας, σήμερα 08:31", "- Carl, χθες 20:05")
+        assertSays("sms", "Which text messages have I not answered?", "SMS, that you have not answered (4):")
+        assertEquals("SMS, Νίκος Γεωργίου, που δεν έχεις απαντήσει (1):\n- Νίκος Γεωργίου, χθες 19:05: Πάμε για καφέ το Σάββατο;", said("sms", "Ποια μηνύματα του Νίκου δεν έχω απαντήσει;"))
+        assertEquals(listOf("calls"), suited("Έχω αναπάντητες;"), "Calls that nobody took are said with another ending")
+        assertEquals(listOf("calls"), suited("Έχω αναπάντητα τηλεφωνήματα;"))
+        assertEquals(emptyList(), suited("Ποια ερωτήματα της φυσικής δεν έχουν απαντηθεί;"))
+        assertEquals(said("chats", "Σε ποιους δεν έχω απαντήσει;"), said("chats", "Χρωστάω απάντηση σε κανέναν;"))
+        assertEquals(emptyList(), suited("Τι είπε ο πρωθυπουργός για τους φόρους;"))
+        assertEquals(emptyList(), suited("Το κινητό λέει ότι δεν έχει χώρο, τι σημαίνει;").filter { it == "sms" || it == "chats" })
+    }
+
+    @Test
+    fun `the last one is one, and the last few are a few`() {
+        assertEquals("SMS, το τελευταίο:\n- Μαρία Παπαδοπούλου, σήμερα 08:52, αδιάβαστο: Θα αργήσω 10 λεπτά, κράτα μου θέση.", said("sms", "Για δες ποιος μου έστειλε τελευταίος μήνυμα"))
+        assertEquals("AirMesh, the last one:\n- Bob, today 08:47, unread: Έφτασα στο καταφύγιο, όλα καλά.", said("chats", "Who was it that messaged me last on AirMesh?"))
+        assertEquals("SMS, από σένα, το τελευταίο:\n- προς Μαρία Παπαδοπούλου, χθες 21:14: Εντάξει, σε περιμένω.", said("sms", "Ποιο ήταν το τελευταίο SMS που έστειλα;"))
+        assertSays("sms", "Δείξε μου τα τελευταία SMS", "SMS, τα τελευταία (6):")
+    }
+
+    @Test
+    fun `the next appointment is one, and what comes next is several`() {
+        // What has begun already is not the next one.
+        val next = "Το επόμενο στο ημερολόγιο:\n- Τρίτη 29 Δεκεμβρίου, 10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)"
+        assertEquals(next, said("calendar", "Πότε είναι το επόμενο ραντεβού μου;"))
+        assertEquals(next, said("calendar", "Ποιο είναι το επόμενο ραντεβού μου;"))
+        assertEquals("Next in the calendar:\n- Tuesday 29 December, 10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)", said("calendar", "When is my next appointment?"))
+        assertSays("calendar", "Τι έχω στο ημερολόγιο;", "Τα επόμενα στο ημερολόγιο:", "Οδοντίατρος", "Τραπέζι στους γονείς")
+        assertSays("calendar", "Τι έχω την επόμενη εβδομάδα;", "Δευτέρα 4 Ιανουαρίου 2027 έως Κυριακή 10 Ιανουαρίου 2027")
+    }
+
+    @Test
+    fun `when somebody is up, and which town they are near to`() {
+        assertEquals(said("alarm", "Πότε χτυπάει το ξυπνητήρι;"), said("alarm", "Τι ώρα ξυπνάω αύριο;"))
+        assertEquals(said("location", "Πού είμαι;"), said("location", "Κοντά σε ποια πόλη είμαι;"))
+        assertEquals(emptyList(), suited("Γιατί ξυπνάω στις 3 τη νύχτα;"))
+        assertEquals(emptyList(), suited("Ποια είναι η κοντινότερη πόλη στο Παρίσι;"))
+        assertEquals(emptyList(), suited("Τι ώρα ξυπνάνε τα κοτόπουλα;"))
     }
 
     @Test

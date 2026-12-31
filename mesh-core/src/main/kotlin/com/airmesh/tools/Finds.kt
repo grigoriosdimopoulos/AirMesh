@@ -116,6 +116,11 @@ class Route(web: Web) : Afar(web) {
     )
     /** What asks how far, and nothing else: with one place only, from where is asked back. */
     private val far = beginnings("απεχει|απεχουν|ποσο μακρια|ποσα χιλιομετρα|ποσα χλμ|ποση αποσταση|how far|how many (?:km|kilometres|kilometers|miles)|distance")
+    /** What asks how long the way is: with one place that is one beyond doubt, and not how long the chicken takes. */
+    private val lasting = beginnings(
+        "ποση ωρα (?:θελω|θελει|θελουμε|ειναι|κανω|κανει|κανουμε|χρειαζ|παιρνει|θα (?:κανω|κανουμε|παρει|χρειαστ|θελω|θελει|μου παρει))|σε ποση ωρα (?:φτανω|φτανουμε|θα φτασ|ειμαι)|" +
+            "how long (?:does it take|will it take|is it|is the|do i need|would it take)",
+    )
     private val walking = beginnings("με τα ποδια|περπατ|πεζοσ|πεζη|ποδαρατ|on foot|walk|walking|hike|hiking")
     private val riding = beginnings("ποδηλατ|bike|bicycle|cycling|cycle")
     private val from = Regex("(?iu)(?<![\\p{L}])(?:απο|απ'|from)(?: (?:τον|την|τη|το|τα|τουσ|τισ|the))? $")
@@ -129,14 +134,20 @@ class Route(web: Web) : Afar(web) {
     override val terms get() = listOf(
         walking, riding,
         beginnings(
-            "δρομο|οδικ|αυτοκινητο|αμαξι|οδηγ|μηχανη|ταξιδι|διαδρομη|χιλιομετρ|χλμ|ωρα|ωρεσ|λεπτα|μεχρι|εωσ|ωσ|απο|προσ|μεταξυ|αναμεσα|μακρια|κανει|θελει|παρει|φτασ|παω|πασ|" +
+            "δρομο|οδικ|αυτοκινητο|αμαξι|οδηγ|μηχανη|ταξιδι|διαδρομη|χιλιομετρ|χλμ|ωρα|ωρεσ|λεπτα|χρειαζ|χρειαστ|κανω|κανουμε|θελουμε|μεχρι|εωσ|ωσ|απο|προσ|μεταξυ|αναμεσα|μακρια|κανει|θελει|παρει|φτασ|παω|πασ|" +
                 "road|car|drive|driving|drives?|ride|trip|journey|route|km|kilometres|kilometers|miles|hours?|minutes|between|from|take|takes|get|go|going|away|far|long|there",
         ),
     )
 
     /** Two places, and next to nothing else: how long the chicken takes is asked with the same words. One place will do where a distance is asked for. */
     override fun fits(task: String): Boolean = flat(task).let { flat ->
-        hints.containsMatchIn(flat) && !general(flat) && !other.containsMatchIn(flat) && named(task).places.size.let { it == 2 || it == 1 && far.containsMatchIn(flat) }
+        hints.containsMatchIn(flat) && !general(flat) && !other.containsMatchIn(flat) && named(task).let { named ->
+            when (named.places.size) {
+                2 -> true
+                1 -> far.containsMatchIn(flat) || lasting.containsMatchIn(flat) && (named.towns.isNotEmpty() || named.strangers.all { it.capital })
+                else -> false
+            }
+        }
     } && near(task)
 
     /** With at least one town that the phone knows: two names that nobody here knows may be those of two people. */

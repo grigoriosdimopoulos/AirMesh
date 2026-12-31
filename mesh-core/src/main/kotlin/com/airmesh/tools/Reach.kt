@@ -839,17 +839,8 @@ class Navigate(private val open: () -> Boolean = { true }) : Sense(), Preparing 
         val greek = isGreek(input)
         val read = Flat(input)
         val where = say(greek, "Where to? Give me a place or an address.", "Για πού; Πες μου ένα μέρος ή μια διεύθυνση.")
-        val order = Orders.given(read.flat, Orders.Kind.ROUTE) ?: return Prepared(where)
+        val (start, place) = ends(input) ?: return Prepared(where)
         val way = ways.firstOrNull { it.first.containsMatchIn(read.flat) }
-        val gone = listOfNotNull(0..order.words.last, way?.first?.find(read.flat)?.range)
-        val rest = Flat(Said.without(read, gone).trim().trim('.', '!', ';', '?').trim())
-        fun cut(group: MatchGroup?): String = group?.let { rest.cut(it.range) }.orEmpty().trim()
-        // "From Syntagma to Omonia", either way round.
-        val both = between.find(rest.flat)
-        val turned = if (both == null) reversed.find(rest.flat) else null
-        val start = bare(cut(both?.groups?.get(1) ?: turned?.groups?.get(2)))
-        val place = bare(if (both != null) cut(both.groups[2]) else if (turned != null) cut(turned.groups[1]) else rest.text)
-        if (place.length < 2) return Prepared(where)
         val button = Said.button(greek)
         val named = Said.quoted(place, greek)
         val by = way?.second?.let { (_, english, inGreek) -> say(greek, " $english", ", $inGreek") }.orEmpty()
@@ -864,25 +855,56 @@ class Navigate(private val open: () -> Boolean = { true }) : Sense(), Preparing 
         )
     }
 
-    /** A place without the words that lead to it: "to the", "στην". */
-    private fun bare(text: String): String = Flat(text).let { read ->
-        read.text.substring(read.place(leading.find(read.flat)?.let { it.range.last + 1 } ?: 0)).trim().trim(',', '.', ';', ':').trim()
-    }
+    internal companion object {
+        /**
+         * From where, if it says that, and to where a [task] wants to be shown the way: as it writes both. Nothing for
+         * one that asks for no way, or says no place.
+         */
+        fun ends(task: String): Pair<String, String>? {
+            val read = Flat(task)
+            val order = Orders.given(read.flat, Orders.Kind.ROUTE) ?: return null
+            val way = ways.firstOrNull { it.first.containsMatchIn(read.flat) }
+            val gone = listOfNotNull(0..order.words.last, way?.first?.find(read.flat)?.range)
+            val rest = Flat(Said.without(read, gone).trim().trim('.', '!', ';', '?').trim())
+            fun cut(group: MatchGroup?): String = group?.let { rest.cut(it.range) }.orEmpty().trim()
+            // "From Syntagma to Omonia", either way round.
+            val both = between.find(rest.flat)
+            val turned = if (both == null) reversed.find(rest.flat) else null
+            // "From Athens Lamia", as people type it: where the town ends that the phone knows, the other place begins.
+            val typed = if (both == null && turned == null) beginning.find(rest.flat)?.let { from ->
+                Atlas.found(rest.flat).firstOrNull { it.first.first == from.range.last + 1 }?.first
+            }?.takeIf { it.last + 1 < rest.flat.length } else null
+            val start = if (typed != null) rest.cut(typed) else bare(cut(both?.groups?.get(1) ?: turned?.groups?.get(2)))
+            val place = bare(
+                when {
+                    typed != null -> rest.text.substring(rest.place(typed.last + 1)).trimStart(' ', '-', '–', ',', '>', '→')
+                    both != null -> cut(both.groups[2])
+                    turned != null -> cut(turned.groups[1])
+                    else -> rest.text
+                },
+            )
+            return if (place.length < 2) null else start.trim() to place
+        }
 
-    private companion object {
+        /** A place without the words that lead to it: "to the", "στην". */
+        private fun bare(text: String): String = Flat(text).let { read ->
+            read.text.substring(read.place(leading.find(read.flat)?.let { it.range.last + 1 } ?: 0)).trim().trim(',', '.', ';', ':').trim()
+        }
+
         private const val E = "(?![\\p{L}\\p{N}_])"
         private fun way(words: String, code: String, english: String, greek: String) = Regex("(?iu)(?<![\\p{L}])(?:$words)$E") to Triple(code, english, greek)
 
         /** How somebody travels, with the letter that maps know it by. */
-        val ways = listOf(
+        private val ways = listOf(
             way("με τα ποδια|περπατωντασ|πεζοσ|πεζη|ποδαρατα|on foot|by foot|walking|walk", "w", "on foot", "με τα πόδια"),
             way("με (?:το )?ποδηλατο|by bike|by bicycle|cycling", "b", "by bicycle", "με ποδήλατο"),
             way("με (?:τη[ν]? )?συγκοινωνια|με (?:το )?λεωφορειο|με (?:το )?μετρο|με (?:το )?τρενο|με μεσα μαζικησ μεταφορασ|by bus|by metro|by train|by public transport|by transit", "r", "by public transport", "με συγκοινωνία"),
             way("με (?:το )?αμαξι|με (?:το )?αυτοκινητο|οδικωσ|οδηγωντασ|by car|driving|drive", "d", "by car", "με αυτοκίνητο"),
         )
-        const val THE = "(?:στον|στην|στη|στο|στα|στουσ|στισ|σε|προσ|για|μεχρι|ωσ|to|toward|towards|for|till|until)"
-        val leading = Regex("(?iu)^(?:(?:$THE|απο|from)$E\\s*)?(?:(?:τον|την|τη|το|τα|τουσ|τισ|the)$E\\s*)?")
-        val between = Regex("(?iu)^(?:απο|from)$E (.+?) $THE$E (.+)$")
-        val reversed = Regex("(?iu)^(.+?) (?:απο|from)$E (.+)$")
+        private const val THE = "(?:στον|στην|στη|στο|στα|στουσ|στισ|σε|προσ|για|μεχρι|ωσ|to|toward|towards|for|till|until)"
+        private val beginning = Regex("(?iu)^(?:απο|from) (?:(?:τον|την|τη|το|τα|τουσ|τισ|the) )?")
+        private val leading = Regex("(?iu)^(?:(?:$THE|απο|from)$E\\s*)?(?:(?:τον|την|τη|το|τα|τουσ|τισ|the)$E\\s*)?")
+        private val between = Regex("(?iu)^(?:απο|from)$E (.+?) $THE$E (.+)$")
+        private val reversed = Regex("(?iu)^(.+?) (?:απο|from)$E (.+)$")
     }
 }

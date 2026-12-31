@@ -60,6 +60,24 @@ internal object Clauses {
     /** The same in front of a town that was written small. */
     private val leading = Regex("(?iu)(?<![\\p{L}])(?:στον|στην|στη|στο|στα|στις|στους|σε|in|at|near)\\s+(?:the\\s+)?$")
 
+    /** How long or how far a way is, asked in few words that do not say which way. */
+    private val length = Regex(
+        "(?iu)^(?:σε |περιπου )?(?:ποση ωρα|ποσεσ ωρεσ|ποσο χρονο|ποσα χιλιομετρα|ποσα χλμ|ποσο μακρια|ποσο δρομο|ποση αποσταση|ποσο απεχει|how long|how far|how many (?:km|kilomet(?:er|re)s|miles|hours))" +
+            "(?: (?:θελω|θελει|θελουμε|ειναι|κανω|κανει|κανουμε|χρειαζομαι|χρειαζεται|χρειαζομαστε|παιρνει|εχει|διαρκει|κραταει|θα|παρει|φτανω|φτανουμε|φτασω|φτασουμε|μου|μασ|χρειαστω|χρειαστει|περιπου|ο|η|το|δρομοσ|διαδρομη|" +
+            "is|it|does|do|will|would|take|takes|i|we|need|me|us|the|that|trip|drive|way|away|about|there|to|get))*$",
+    )
+
+    /**
+     * What [asked] asks about the way that [before] wants to be shown, saying which way that is: whoever is asked only
+     * "and how long does it take" has not heard from where to where. Nothing where it asks something else.
+     */
+    private fun along(before: String, asked: String): String? {
+        if (!length.matches(flat(asked))) return null
+        val (from, to) = Navigate.ends(before) ?: return null
+        val greek = isGreek(asked)
+        return asked + (if (from.isEmpty()) "" else say(greek, " from $from", " από $from")) + say(greek, " to $to", " μέχρι $to")
+    }
+
     /** The place that [text] names last, as it names it. */
     private fun place(text: String): String? {
         where.findAll(text).lastOrNull()?.let { return it.value.trimEnd('.', '-', '\'', '’') }
@@ -115,8 +133,9 @@ internal object Clauses {
             val part = from until until
             when {
                 part.isEmpty() -> Unit
-                // What says nothing by itself belongs to what stands before it: "…and tell me what it says".
-                parts.isNotEmpty() && empty(part) -> parts[parts.size - 1] = parts.last().first..part.last
+                // What says nothing by itself belongs to what stands before it: "…and tell me what it says". Unless it asks
+                // how long the way is that stands before it.
+                parts.isNotEmpty() && empty(part) && along(text(parts.last()), text(part)) == null -> parts[parts.size - 1] = parts.last().first..part.last
                 else -> parts += part
             }
             from = next
@@ -133,6 +152,10 @@ internal object Clauses {
         parts.forEach { part ->
             val words = text(part)
             val last = things.lastOrNull()
+            last?.let { along(it.second, words) }?.let { whole ->
+                things += part to whole
+                return@forEach
+            }
             if (last == null || !there.containsMatchIn(words)) {
                 things += part to words
                 return@forEach

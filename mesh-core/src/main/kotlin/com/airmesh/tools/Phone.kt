@@ -397,6 +397,9 @@ class Agenda(
     /** What is named only to say when, or what not: "after the gym", "besides the dentist". */
     private val beside = beginnings("μετα|πριν|αναμεσα|μεταξυ|εκτοσ|αλλο(?![\\p{L}])|αλλη(?![\\p{L}])|αλλα(?![\\p{L}])|after|before|between|besides|except|apart from|other than|else")
 
+    /** The one thing that comes next, and not all that is coming. */
+    private val next = beginnings("επομενο(?![\\p{L}])|επομενη (?:συναντηση|υποχρεωση|εκδηλωση)(?![\\p{L}])|next (?:appointment|meeting|event|thing)(?![\\p{L}])|what'?s next|what is next")
+
     /** Whoever asks what they had asks about a day that is over. */
     private val was = beginnings("ειχα|ειχαμε|ηταν|εκανα|εκαναμε|πηγα|πηγαμε|did i have|did we have|did i do|was|were")
 
@@ -409,7 +412,7 @@ class Agenda(
 
     override val terms get() = listOf(having, whenever, was, often, room, against, watching, Days.vocabulary, more)
     private val more = beginnings(
-        "κανονισ|προγραμμα|ελευθερ|απασχολημεν|κλεισμεν|να κανω|να παω|πωσ ειναι|πωσ παει|πωσ μοιαζει|γενικα|συνολ|εκανα|εκαναμε|κανω|κανουμε|πηγα|πηγαμε|παω|παμε|" +
+        "$SHORTLY|κανονισ|προγραμμα|ελευθερ|απασχολημεν|κλεισμεν|να κανω|να παω|πωσ ειναι|πωσ παει|πωσ μοιαζει|γενικα|συνολ|εκανα|εκαναμε|κανω|κανουμε|πηγα|πηγαμε|παω|παμε|" +
             "planned|scheduled|coming up|free|busy|booked|to do|going on|schedule|routine|ρουτινα|how is|how does|how's|look like|looks like|looking|" +
             "in total|overall|did i|do i|have i|spend|spent|go to|went to|φορτωμεν|πηγμεν|γεματ|αδει|πιο(?![\\p{L}])|πολλ|λιγ",
     )
@@ -522,6 +525,14 @@ class Agenda(
                 if (last.isNotEmpty()) {
                     return say(greek, "Nothing like that is coming up in the calendar. The latest:", "Δεν έρχεται κάτι τέτοιο στο ημερολόγιο. Το πιο πρόσφατο:") + "\n" +
                         last.joinToString("\n") { "- ${Days.day(local(it, zone).first, greek, today)}, ${line(it, zone, greek)}" }
+                }
+            }
+            // Whoever asks for the next one is told that, and not all that comes after it: what has not begun yet, and of what
+            // takes a whole day only where there is nothing else.
+            if (next.containsMatchIn(flat) && (meant.isNotEmpty() || words.isEmpty())) {
+                val coming = meant.ifEmpty { ahead }.filter { !it.from.isBefore(now.toInstant()) }
+                (coming.filter { !it.allDay }.ifEmpty { coming }).minByOrNull { it.from }?.let { first ->
+                    return say(greek, "Next in the calendar", "Το επόμενο στο ημερολόγιο") + ":\n- ${Days.day(local(first, zone).first, greek, today)}, ${line(first, zone, greek)}"
                 }
             }
             val listed = meant.ifEmpty { ahead }.take(if (meant.isEmpty()) 6 else MOST)
