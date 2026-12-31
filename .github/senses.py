@@ -86,6 +86,12 @@ def to_the_tools(kind):
 
 
 def switch_on(tool, seconds=30):
+    """Waits for the switch of a tool to be on. The sheet is longer than the screen, so its row may have to be looked for."""
+    if daphne.switched(row(tool)) is None:
+        try:
+            daphne.scroll_to(row(tool), swipes=4, low=PAGE)
+        except NotThere:
+            daphne.scroll_to(row(tool), back=True, swipes=6, low=PAGE)
     daphne.wait(lambda: daphne.switched(row(tool)), seconds, f"does not have {tool} switched on: {daphne.switches}")
 
 
@@ -134,6 +140,9 @@ step("The phone starts", vital=True)(start)
 
 @step("Things happen on the phone")
 def _():
+    # A keyboard on the screen, as phones have it. An emulator with keys of its own may show none, and then
+    # going back, which puts a keyboard away, closes the page that is being written on.
+    daphne.sh("settings put secure show_ime_with_hard_keyboard 1")
     # The battery, as the phone itself tells every app.
     daphne.sh("dumpsys battery unplug; dumpsys battery set level 67")
     seeded["battery"] = " ".join(daphne.sh("dumpsys battery | grep -E 'level|powered'").split())
@@ -200,7 +209,8 @@ def _():
     console("sensor", "set", "light", "320")
     console("sensor", "set", "pressure", "1009.5")
 
-    # And something that another app has to say.
+    # And something that another app has to say. Not every Android lets the one that is asked here say it.
+    daphne.sh("pm grant com.android.shell android.permission.POST_NOTIFICATIONS")
     said = daphne.sh("cmd notification post -S bigtext -t 'Harbour' ferry 'Gate_seven_opens_at_eight'")
     seeded["notification"] = said or "posted"
     daphne.sh("input keyevent KEYCODE_HOME")
@@ -285,7 +295,8 @@ def _():
     if missing:
         raise NotThere(f"Android did not hear the yes for {missing}")
     # Nobody is sent to a page of the settings for having asked for everything.
-    if daphne.switched(row("Notifications")):
+    daphne.scroll_to(row("Notifications"), back=True, low=PAGE)
+    if daphne.switched(row("Notifications")) is not False:
         raise NotThere("The notifications are open although nobody went to the settings for them")
     steps = daphne.switched(row("Steps"))
     return f"question for the calendar: {question}. Steps: {'no counter on this phone' if steps is None else 'switched on' if steps else 'closed'}"
@@ -323,8 +334,9 @@ def _():
         daphne.picture("notices-page-not-understood")
         daphne.sh(f"cmd notification allow_listener {LISTENER}")
         how = "by a command, because the page was not understood"
+    # Back to the sheet. The page of Android has a line called "Notifications" as well, so it is known by its neighbour.
     for _ in range(4):
-        if daphne.find(row("Notifications")):
+        if daphne.find(row("Location")):
             break
         daphne.back()
         time.sleep(2)
@@ -380,13 +392,15 @@ def _():
 
 @step("The agent reads the notifications")
 def _():
-    return sure("What notifications do I have?", "Harbour")
+    # What other apps say right now: the one from above where Android showed it, and what the phone itself
+    # says about the text message and the call.
+    return sure("What notifications do I have?", "Notifications right now", either=("Harbour", TEXT, "Missed call"))
 
 
 @step("The agent tells about the phone itself")
 def _():
     said = [
-        sure("What model is this phone?", "Android 14", "Storage"),
+        sure("What model is this phone?", f"Android {daphne.sh('getprop ro.build.version.release')}", "Storage"),
         sure("Which apps do I have?", "AirMesh"),
         sure("Is Bluetooth on?", "Bluetooth", "Wi-Fi"),
         # What an emulator feels and when it wakes somebody is up to the emulator: the answers are for whoever reads this.

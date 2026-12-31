@@ -281,7 +281,8 @@ class Phone:
         # Android drops keys that had to wait for ten seconds, so a slow phone gets them one by one.
         size = 1 if ANIMATIONS else 6
         for start_ in range(0, len(text), size):
-            self.sh("input text '" + text[start_:start_ + size].replace(" ", "%s") + "'")
+            # An apostrophe would end what the shell of the phone takes for one word.
+            self.sh("input text '" + text[start_:start_ + size].replace(" ", "%s").replace("'", "'\\''") + "'")
 
     def press(self, *keys):
         self.sh("input keycombination " + " ".join(f"KEYCODE_{key}" for key in keys))
