@@ -231,6 +231,32 @@ class OwnToolsTest {
     }
 
     @Test
+    fun `what a model says against what was read is left out, and what was read stands below`() = town {
+        val anna = citizen("Anna")
+        val calendar = ScriptedTool("calendar", narrow = true, personal = true, answers = true, quoted = true).apply {
+            feeding = { true }
+            answer = { "What comes again:\n- Gym: Monday, always 10:00–12:00" }
+            holding = { answer, _ -> answer.lines().filter { "Tuesday" !in it }.joinToString("\n") }
+        }
+        anna.hands = listOf(calendar)
+        anna.wants(answers = "A steady week.\nThe gym is on Tuesday.\nIt leaves you the weekend.")
+        val id = anna.agency.start("What do you think of my schedule?")
+        delay(3_000)
+        // It has said all that it found, as far as the tool can tell, and still what was read is there to see.
+        assertEquals("A steady week.\nIt leaves you the weekend.\n\nWhat comes again:\n- Gym: Monday, always 10:00–12:00", anna.task(id).result)
+        // Where all of an answer is wrong, what was read is the answer.
+        anna.wants(answers = "The gym is on Tuesday.")
+        val wrong = anna.agency.start("What do you think of my schedule?")
+        delay(3_000)
+        assertEquals("What comes again:\n- Gym: Monday, always 10:00–12:00", anna.task(wrong).result)
+        // And a right one is left as it is.
+        anna.wants(answers = "The gym is on Monday.")
+        val right = anna.agency.start("What do you think of my schedule?")
+        delay(3_000)
+        assertEquals("The gym is on Monday.", anna.task(right).result)
+    }
+
+    @Test
     fun `what a tool says in place of a finding stands as it said it, and no model answers in its stead`() = town {
         val anna = citizen("Anna")
         val sea = ScriptedTool("sea", online = true, narrow = true, answers = true, quoted = true, live = true)

@@ -115,7 +115,8 @@ abstract class Sense : Tool {
      * names of [places] for a tool that knows where towns are, and not the small ones that every question is made of.
      */
     protected fun left(task: String, vararg more: Regex, places: Boolean = false): List<String> = flat(task).let { flat ->
-        Rest.of(flat, vocabulary + more, (if (places) Atlas.found(flat).map { it.first } else emptyList()) + apart(flat))
+        // "Going by my calendar" says what to answer from, and where the tool knows that, nothing else.
+        Rest.of(flat, vocabulary + more + basis, (if (places) Atlas.found(flat).map { it.first } else emptyList()) + apart(flat))
     }
 
     private val vocabulary: List<Regex> by lazy { listOf(hints) + terms }
@@ -336,7 +337,7 @@ internal val was = beginnings("ειχα|ειχαμε|ηταν|εκανα|εκα�
 internal const val SHORTLY = "με λιγα λογια|με δυο λογια|με δυο κουβεντεσ|συντομα|εν συντομια|περιληπτικα|επιγραμματικα|in short|in brief|briefly|in a few words|in a nutshell"
 
 /** How a task says what it is to be answered from: "with what I have on…", "based on…", "according to…". */
-private val basis = Regex(
+internal val basis = Regex(
     "(?<![\\p{L}])(?:(?:με|απο) (?:ο,? ?τι|οσα) (?:εχω|εχει|εχουμε|υπαρχει|υπαρχουν|γραφει|λεει)|με βαση|βασει|συμφωνα με|κοιτωντασ|βλεποντασ|" +
         "based on|according to|going by|judging by|judging from|looking at|given what|with what|from what|using what|using my)(?![\\p{L}])",
 )

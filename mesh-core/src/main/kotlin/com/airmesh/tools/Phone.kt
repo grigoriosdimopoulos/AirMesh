@@ -326,22 +326,36 @@ class Agenda(
      * nothing out still got the whole list put below it a second time.
      */
     override fun says(answer: String, found: String, task: String): Boolean {
-        val listed = found.lineSequence().filter { it.startsWith("- ") }.toList()
-        return Facts.said(answer, if (listed.size < 2) found else listed.joinToString("\n") { it.replace(bracketed, "") }) && !confused(answer, listed)
+        val listed = listed(found)
+        return Facts.said(answer, if (listed.size < 2) found else listed.joinToString("\n") { it.replace(bracketed, "") }) &&
+            answer.lines().all { line -> days(line, listed)?.let { (said, right) -> said == right } ?: true }
     }
     private val bracketed = Regex("\\s*\\([^()]*\\)")
+    private fun listed(found: String): List<String> = found.lineSequence().filter { it.startsWith("- ") }.toList()
 
     /**
-     * Whether an [answer] puts something that is [listed] with its days of the week on others: the gym of Mondays,
-     * Wednesdays and Fridays on Tuesdays. Then the list is put below it, whatever else it says right.
+     * A line that puts something on a day of the week that it is not on is left out: the gym of Mondays, Wednesdays and
+     * Fridays on Tuesdays. Whoever asks what to change is told of days that something is not on yet, and those stay.
      */
-    private fun confused(answer: String, listed: List<String>): Boolean {
-        val known = listed.map { line -> flat(line.substring(2).substringBefore(": ").trim()) to weekdaysOf(flat(line.substringAfter(": ").replace(bracketed, ""))) }.filter { it.first.length >= 3 }
-        return answer.lines().map(::flat).any { said ->
-            // A line that names two of them does not show which days are whose.
-            val (title, days) = known.filter { it.first in said }.singleOrNull() ?: return@any false
-            days.isNotEmpty() && weekdaysOf(said.replace(title, " ")).let { it.isNotEmpty() && it != days }
-        }
+    override fun held(answer: String, found: String, task: String): String {
+        if (changing.containsMatchIn(flat(task))) return answer
+        val listed = listed(found)
+        return answer.lines().filter { line -> days(line, listed)?.let { (said, right) -> right.containsAll(said) } ?: true }.joinToString("\n")
+    }
+    private val changing = beginnings(
+        "βελτιω|αλλαξ|αλλαζ|μεταφερ|μετακιν|προτειν|συμβουλ|τι να κανω|τι πρεπει|πωσ να|πωσ μπορω|improv|optimi[sz]|chang|move|reschedul|suggest|recommend|advice|advise|should i|how can i|how do i|how to",
+    )
+
+    /**
+     * The days of the week on which a [line] of an answer puts something that is [listed] with its own, and those. Nothing
+     * for a line that names none of them, or two: that one does not show which days are whose.
+     */
+    private fun days(line: String, listed: List<String>): Pair<Set<Int>, Set<Int>>? {
+        val said = flat(line)
+        val one = listed.singleOrNull { flat(it.substring(2).substringBefore(": ").trim()).let { title -> title.length >= 3 && title in said } } ?: return null
+        val right = weekdaysOf(flat(one.substringAfter(": ").replace(bracketed, "")))
+        val named = weekdaysOf(said.replace(flat(one.substring(2).substringBefore(": ").trim()), " "))
+        return if (right.isEmpty() || named.isEmpty()) null else named to right
     }
 
     /** The days of the week that a line, read [flat], names: one by one, from one to another, or all of them. */
@@ -392,17 +406,33 @@ class Agenda(
         "κενο(?![\\p{L}])|κενα(?![\\p{L}])|ελευθερ|εχω χρονο|εχουμε χρονο|εχω ωρα|προλαβαινω|ευκαιρω|διαθεσιμ|free(?![\\p{L}])|available|spare time|have time|got time|gaps?(?![\\p{L}])",
     )
 
+    /**
+     * And when something is to be put in, which goes where there is room: "when shall I put the gym", and whoever asks
+     * when to do something, going by the calendar.
+     */
+    private val putting = beginnings(
+        "(?:ποτε|ποια μερα|ποιεσ μερεσ|τι ωρα|ποια ωρα) (?:(?:μπορω|μπορουμε|θα μπορουσα|πρεπει|λεσ|προτεινεισ|συμφερει|ειναι καλυτερα|με βολευει|μασ βολευει) )?να (?:(?:το|τη|την|τον|τα) )?" +
+            "(?:βαλω|βαλουμε|κανονισω|κανονισουμε|κλεισω|κλεισουμε|προγραμματισω|προγραμματισουμε|χωρεσω|χωρεσουμε|ορισω|ορισουμε)|" +
+            "(?:when|which day|what day|what time) (?:should|shall|can|could|do|would) (?:i|we) (?:schedule|put|fit|plan|book|arrange)|when to (?:schedule|put|fit|plan|book|arrange)",
+    )
+    private fun placing(flat: String): Boolean = !alarm.containsMatchIn(flat) && !leaving.containsMatchIn(flat) &&
+        (putting.containsMatchIn(flat) || basis.containsMatchIn(flat) && whenever.containsMatchIn(flat) && own.containsMatchIn(flat))
+
     /** What the owner asks about what they are to do themselves: "να φύγω", "should I". */
-    private val own = Regex("(?<![\\p{L}])(?:(?:να|θα) \\p{L}+(?:ω|ουμε|αμε)|(?:should|shall|can|do|must|will|could) (?:i|we))(?![\\p{L}])")
+    private val own = Regex("(?<![\\p{L}])(?:$TO_DO|$SHALL)(?![\\p{L}])")
+
+    /** The same with what it is that they are to do, for whoever wants to know what else a task names. */
+    private val doing = Regex("(?<![\\p{L}])(?:$TO_DO|(?:$SHALL)(?: \\p{L}+)?)(?![\\p{L}])")
 
     /**
-     * Whether [task] asks about the owner's own time and names something that is coming up in the calendar: "what
-     * time shall I leave to make it to the dentist", when a dentist is. Whatever else it says, what the calendar has
-     * of that name is the answer, and nobody makes a sentence of it: a small model that was asked answered "leave at
-     * 10:30" for what begins at 10:30, and "study on Tuesday from 17:00" for the lesson that is then.
+     * Whether [task] asks about the owner's own time and names something that is coming up in the calendar, and nothing
+     * else: "what time shall I leave to make it to the dentist", when a dentist is. Whatever they are to do, what the
+     * calendar has of that name is the answer, and nobody makes a sentence of it: a small model that was asked answered
+     * "leave at 10:30" for what begins at 10:30, and "study on Tuesday from 17:00" for the lesson that is then. When to
+     * put oil in the car is not said by the day on which the car goes to its test.
      */
     private fun anchored(task: String, flat: String): Boolean = whenever.containsMatchIn(flat) && own.containsMatchIn(flat) && open() &&
-        left(task, *Pondering.words).let { asked -> diary.coming().let { titles -> asked.any { word -> word.length >= 4 && titles.any { Names.about(word, it) } } } }
+        left(task, *Pondering.words, doing).filter { it.length >= 4 }.let { asked -> asked.isNotEmpty() && diary.coming().let { titles -> asked.all { word -> titles.any { Names.about(word, it) } } } }
 
     /** Who asks when to leave for something. The calendar knows when it begins, and that the way there is not known here is said with it. */
     private val leaving = beginnings("να φυγω|να φυγουμε|να ξεκινησω|να ξεκινησουμε|should i leave|shall i leave|do i leave|do i need to leave|do i have to leave|should i set off|should we leave")
@@ -433,6 +463,9 @@ class Agenda(
      * on Mondays, Wednesdays and Fridays put it on Tuesdays in one answer out of two.
      */
     private val ruling = Regex("(?<![\\p{L}])(?:κανον(?:εσ|α|ασ|ων)(?![\\p{L}])|rules?(?![\\p{L}])|(?:μοτιβ|συνηθει|επαναλαμβαν|pattern|habit|recurr)\\p{L}*)")
+
+    /** The habits of whoever asks are in their calendar, as far as a phone knows of any. */
+    private val habits = beginnings("συνηθειεσ (?:εχω|μου)|συνηθειων μου|my (?:\\p{L}+ )?habits|habits (?:do i have|have i got)")
 
     /** And a summary of a stretch of days is what there is in it, counted as well. */
     private val summing = Regex("(?<![\\p{L}])(?:συνοψ|περιληψ|summar|overview|recap)\\p{L}*")
@@ -496,6 +529,7 @@ class Agenda(
             if (asked.isNotEmpty() && diary.coming().let { titles -> asked.all { word -> titles.any { Names.about(word, it) } } }) return true
         }
         if (anchored(task, flat)) return true
+        if (habits.containsMatchIn(flat) && counts(flat)) return true
         return having.containsMatchIn(flat) &&
             (whenever.containsMatchIn(flat) || room.containsMatchIn(flat) || Days.hours(task) != null || Days.find(task, today(), past = was.containsMatchIn(flat)) != null)
     }
@@ -507,6 +541,8 @@ class Agenda(
         // which one is the fullest is said by the days against each other, see [digest].
         if (against.containsMatchIn(flat) && !whenever.containsMatchIn(flat)) return false
         if (counts(flat)) return true
+        // Where something is to be put is said by the hours that are free, whatever it is that is to be put there.
+        if (placing(flat) && loose(task, *Pondering.words, own)) return true
         val made = pondering(flat) && !watched(flat)
         // A question about the owner's time that names something of the calendar: what the calendar has of that name.
         if (!made && anchored(task, flat)) return true
@@ -548,7 +584,7 @@ class Agenda(
         fun start(day: LocalDate) = day.atStartOfDay(zone).toInstant()
 
         // When there is room is told by the hours that nothing is in: of the day that was named, or of the days from now on.
-        if (room.containsMatchIn(flat) && !counted && span?.to?.isBefore(today) != true) {
+        if ((room.containsMatchIn(flat) || placing(flat)) && !counted && span?.to?.isBefore(today) != true) {
             val from = maxOf(span?.from ?: today, today)
             val stretch = Days.Span(from, minOf(span?.to ?: today.plusDays(ROOM_DAYS - 1L), from.plusDays(ROOM_DAYS - 1L)))
             val events = diary.events(start(stretch.from), start(stretch.to.plusDays(1)))
@@ -1009,6 +1045,10 @@ class Agenda(
     private companion object {
         const val MOST = 12
         const val LOOKS_AHEAD = 30L
+
+        /** How somebody asks what they are to do themselves, in Greek with what that is. */
+        const val TO_DO = "(?:να|θα) \\p{L}+(?:ω|ουμε|αμε)"
+        const val SHALL = "(?:should|shall|can|do|must|will|could) (?:i|we)|(?:i|we) (?:should|shall|can|must|could)"
 
         /** How many pairs of things that are at the same time are told. */
         const val CLASHES = 4

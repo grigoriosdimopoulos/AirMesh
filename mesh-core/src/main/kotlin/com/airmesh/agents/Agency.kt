@@ -885,12 +885,16 @@ class Agency(
         /** What the model answers to [thought], and below it what it left unsaid of what was found [from] tools. */
         suspend fun worded(thought: Thought, from: List<Errand.Found>, above: Collection<String> = emptyList()): String {
             // Below something that was found, the question once more, which a small model writes when it knows nothing, is no answer.
-            val answer = fresh(think(brain, chore, thought), above).takeUnless { said -> above.isNotEmpty() && part?.lines().orEmpty().any { echoes(said, it) } }.orEmpty()
+            val wrote = fresh(think(brain, chore, thought), above).takeUnless { said -> above.isNotEmpty() && part?.lines().orEmpty().any { echoes(said, it) } }.orEmpty()
+            // What it says against what a tool found is left out, and what that tool found is said below in any case.
+            val read = from.filter { it.worked && !it.stands }
+            val against = read.filter { tool(it.call.tool).held(wrote, it.text, task) != wrote }
+            val answer = against.fold(wrote) { said, found -> tool(found.call.tool).held(said, found.text, task) }
             // What was computed is in the answer, whatever the model made of it, and so is what was read on the phone.
             // But nothing that stands [above] the answer already, word for word: the weather, read once for what it is like and
             // once more for whether to take an umbrella, is said once.
-            val unsaid = from.filter { found ->
-                found.worked && !found.stands && tool(found.call.tool).let { tool -> (tool.quoted || found.text.length <= Deed.MAX_INPUT) && !tool.says(answer, found.text, task) }
+            val unsaid = read.filter { found ->
+                found in against || tool(found.call.tool).let { tool -> (tool.quoted || found.text.length <= Deed.MAX_INPUT) && !tool.says(answer, found.text, task) }
             }.map { it.text.trim() }.distinct().filter { it !in above }.map { once(above.toList() + it).last() }.filter { it.isNotEmpty() }
             // Sums stand one below the other. What has lines of its own stands apart.
             val quoted = unsaid.joinToString(if (unsaid.any { '\n' in it }) "\n\n" else "\n")

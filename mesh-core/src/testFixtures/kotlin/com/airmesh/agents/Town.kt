@@ -123,6 +123,11 @@ class ScriptedTool(
 
     override fun says(answer: String, found: String, task: String): Boolean = said(answer, found)
 
+    /** What is left of an answer without what it says against what it found. */
+    var holding: (answer: String, found: String) -> String = { answer, _ -> answer }
+
+    override fun held(answer: String, found: String, task: String): String = holding(answer, found)
+
     /** Whether what it found stands as it is: a tool that does things says what it did. */
     var standing: (String) -> Boolean = { false }
 

@@ -121,7 +121,9 @@ internal object Clauses {
             if (carrying && !told && flat[match.range.first] !in ".;!?·") return@forEach
             val before = flat.substring(starts.lastOrNull()?.second ?: 0, match.range.first).trim()
             val background = flat[match.range.first] == ',' && telling.containsMatchIn(before) && !questioning.containsMatchIn(before) && !bidding.matchesAt(before, 0)
-            val begins = told || bidding.matchesAt(flat, next) || !keeping && !background && (asking.matchesAt(flat, next) || accented.containsMatchIn(read.text.substring(read.place(next))))
+            // "Going by my calendar, when shall I go": what something is to be answered from is no thing by itself.
+            val based = flat[match.range.first] == ',' && basis.containsMatchIn(before) && !questioning.containsMatchIn(basis.replace(before, " "))
+            val begins = told || !based && (bidding.matchesAt(flat, next) || !keeping && !background && (asking.matchesAt(flat, next) || accented.containsMatchIn(read.text.substring(read.place(next)))))
             if (begins) starts += match.range.first to next
         }
         if (starts.isEmpty()) return listOf(task.trim())

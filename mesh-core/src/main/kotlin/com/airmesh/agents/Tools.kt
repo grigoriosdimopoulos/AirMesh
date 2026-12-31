@@ -106,6 +106,12 @@ interface Tool {
     fun says(answer: String, found: String, task: String): Boolean = true
 
     /**
+     * The [answer] of a model to the [task] without the lines that say something else than what this tool [found].
+     * What was found is then said below, as it was found: nobody is to read two days for one appointment.
+     */
+    fun held(answer: String, found: String, task: String): String = answer
+
+    /**
      * Whether what it [found] stands as it is, whatever more the task asked for: it is what the tool did or got ready,
      * or what it has to be told first, and nothing to make an answer of. A model that is given such a thing to answer
      * from answers the task all the same, with something of its own. Asked whether the sea is fit for a swim, with no

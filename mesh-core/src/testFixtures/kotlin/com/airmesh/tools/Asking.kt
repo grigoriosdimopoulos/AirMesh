@@ -163,6 +163,10 @@ internal object Asking {
         "Κάνε μια περίληψη του ημερολογίου μου για αυτή την εβδομάδα" to "calendar", "Κάνε μου μια περίληψη της εβδομάδας μου" to "calendar",
         "Look at my calendar for the last 3 weeks and work out the rules of my schedule" to "calendar", "Summarize my week" to "calendar",
         "What patterns do you see in my schedule over the past month?" to "calendar",
+        "Τι συνήθειες έχω;" to "calendar", "Ποιες είναι οι συνήθειές μου;" to "calendar", "What are my habits?" to "calendar", "What habits do I have?" to "calendar",
+        // When to put something is said by the hours that are free, and what a question is to be answered from is no question of its own.
+        "Με βάση το ημερολόγιό μου, πότε να βάλω γυμναστήριο;" to "calendar", "Based on my calendar, when should I go to the gym?" to "calendar", "Πότε να βάλω γυμναστήριο;" to "calendar",
+        "Με βάση το ημερολόγιό μου, τι έχω αύριο;" to "calendar", "Σύμφωνα με τον καιρό, τι να φορέσω σήμερα;" to "outside",
         // Which day is the fullest is said by the days against each other, and whether there is time for the gym by the day.
         "Ποια μέρα είμαι πιο φορτωμένος;" to "calendar", "Which day am I busiest?" to "calendar", "Ποια μέρα έχω τα περισσότερα ραντεβού;" to "calendar",
         "Θα προλάβω να πάω γυμναστήριο σήμερα;" to "calendar", "Τι ώρα να φύγω για να προλάβω τον οδοντίατρο;" to "calendar", "Πότε να διαβάσω για τον οδοντίατρο;" to "calendar",
@@ -403,6 +407,9 @@ internal object Asking {
         "Πόση μπαταρία έχω και βγάλε συμπέρασμα" to listOf("Πόση μπαταρία έχω και βγάλε συμπέρασμα" to ""),
         "Look at my calendar for the last 3 weeks and work out the rules of my schedule" to listOf("Look at my calendar for the last 3 weeks and work out the rules of my schedule" to "calendar"),
         "Δες το πρόγραμμα των τελευταίων 3 εβδομάδων και πες μου τι να βελτιώσω" to listOf("Δες το πρόγραμμα των τελευταίων 3 εβδομάδων και πες μου τι να βελτιώσω" to ""),
+        "Με βάση το ημερολόγιό μου, πότε να βάλω γυμναστήριο;" to listOf("Με βάση το ημερολόγιό μου, πότε να βάλω γυμναστήριο;" to "calendar"),
+        "Going by my calendar, tell me when I should go to the gym" to listOf("Going by my calendar, tell me when I should go to the gym" to "calendar"),
+        "Με βάση το ημερολόγιό μου, πότε είμαι ελεύθερος, και τι καιρό θα κάνει;" to listOf("Με βάση το ημερολόγιό μου, πότε είμαι ελεύθερος" to "calendar", "τι καιρό θα κάνει" to "outside"),
         // What is to be made of something else is: the news are not in the calendar.
         "Δείξε μου το ημερολόγιο αύριο και συνόψισε τα νέα" to listOf("Δείξε μου το ημερολόγιο αύριο" to "calendar", "συνόψισε τα νέα" to ""),
         "Πού είμαι και τι να φορέσω;" to listOf("Πού είμαι" to "location", "τι να φορέσω" to "outside"),

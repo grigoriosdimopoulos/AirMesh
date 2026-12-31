@@ -162,6 +162,12 @@ class SensesTest {
                 "Φαγητό με γονείς τις Κυριακές 14:00–16:00.\nΚομμωτήριο 23 Δεκεμβρίου 17:00–18:00, οδοντίατρος 29 Δεκεμβρίου 10:30–11:15, γυμναστήριο 18:00–19:30."
             assertTrue(tool("calendar").says(told, found, advice), found)
             assertFalse(tool("calendar").says(told.replace("κάθε Δευτέρα, Τετάρτη", "κάθε Τρίτη, Τετάρτη"), found, advice))
+            // What it puts on other days is left out of it. Not what names fewer days than there are, and not what whoever asks what to change is advised.
+            val opinion = "Τι λες για το πρόγραμμά μου τις τελευταίες 3 εβδομάδες;"
+            val wrong = "Είναι σταθερό πρόγραμμα.\n* **Γυμναστική:** κάθε Τρίτη, Τετάρτη και Παρασκευή, 10:00–12:00.\n* **Αγγλικά:** κάθε Τρίτη, 17:00.\nΜένει χρόνος το Σάββατο."
+            assertEquals("Είναι σταθερό πρόγραμμα.\n* **Αγγλικά:** κάθε Τρίτη, 17:00.\nΜένει χρόνος το Σάββατο.", tool("calendar").held(wrong, found, opinion))
+            assertEquals(told, tool("calendar").held(told, found, opinion))
+            assertEquals("Βάλε τη γυμναστική και το Σάββατο.", tool("calendar").held("Βάλε τη γυμναστική και το Σάββατο.", found, advice))
         }
         // Asked only to show them, it lists them: so many that each day has a line, and of a stretch that is over, the days nearest to today.
         assertSays(
@@ -181,6 +187,9 @@ class SensesTest {
             said("calendar", "Τι έχω αυτή την εβδομάδα;"),
         )
         assertTrue(said("calendar", "Τι έκανα τις τελευταίες 2 εβδομάδες").length < 1_800, "All of it is short enough for a model to read")
+        // The habits of whoever asks are in their calendar, as far as a phone knows of any.
+        assertEquals(said("calendar", "Τι συνήθειες έχω στο πρόγραμμά μου;"), said("calendar", "Τι συνήθειες έχω;"))
+        listOf("Πώς να κόψω τις κακές συνήθειές μου;", "Τι συνήθειες έχουν οι Ιάπωνες;", "What are the habits of cats?").forEach { assertFalse("calendar" in sure(it), it) }
         // Without a stretch it is the weeks around today.
         assertSays(
             "calendar", "Τι συνήθειες έχω στο πρόγραμμά μου;", "Τρίτη 1 Δεκεμβρίου έως Τρίτη 5 Ιανουαρίου 2027:\n1. Κάθε μέρα, 08:00–09:00: Τρέξιμο\n",
@@ -234,6 +243,15 @@ class SensesTest {
         assertSays("calendar", "When am I free this week?", "Free hours between 08:00 and 22:00, Tuesday 29 December to Sunday 3 January 2027:", "- Thursday 31 December: 10:00–17:00, 18:30–22:00 (all day: Γενέθλια Νίκου)")
         // Without a day it is the week from today on.
         assertSays("calendar", "Πότε είμαι ελεύθερος;", "Τρίτη 29 Δεκεμβρίου έως Δευτέρα 4 Ιανουαρίου 2027:", "- Δευτέρα 4 Ιανουαρίου 2027: 12:00–22:00")
+        // When to put something is said by the hours that are free as well, and so is when to do it, going by the calendar.
+        for (task in listOf("Πότε να βάλω γυμναστήριο;", "Με βάση το ημερολόγιό μου, πότε να βάλω γυμναστήριο;", "Σύμφωνα με το ημερολόγιό μου, πότε να πάω για ψώνια;", "Πότε να κανονίσω ραντεβού με τον λογιστή;")) {
+            assertEquals(listOf("calendar"), sure(task), task)
+            assertEquals(said("calendar", "Πότε είμαι ελεύθερος;"), said("calendar", task), task)
+        }
+        assertEquals(said("calendar", "When am I free tomorrow?"), said("calendar", "Based on my calendar, when should I go to the gym tomorrow?"))
+        // Not where the calendar has nothing to do with it, and not where something is that they ask about.
+        listOf("Πότε να βάλω λάδι στο αυτοκίνητο;", "Πότε να κλείσω τον θερμοσίφωνα;", "When should I plant tomatoes?").forEach { assertEquals(emptyList(), suited(it), it) }
+        assertSays("calendar", "Τι ώρα να φύγω για να προλάβω τον οδοντίατρο;", "10:30–11:15 Οδοντίατρος")
         // Of one day, what is in it and what is left of it.
         assertEquals("Σάββατο 2 Ιανουαρίου 2027:\n- 08:00–09:00 Τρέξιμο\nΕλεύθερες ώρες από 08:00 έως 22:00: 09:00–22:00.", said("calendar", "Είμαι ελεύθερος το Σάββατο;"))
         assertEquals(
