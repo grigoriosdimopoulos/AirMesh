@@ -152,7 +152,9 @@ class Weather(private val web: Web) : Tool {
  * kilometre or so: the weather is the same a few streets on. So this tool has a switch of its own, which says
  * that, and it works for nobody but the owner of the phone.
  *
- * What to put on and whether to take an umbrella is advice: the tool reads the weather for it, and a model answers.
+ * What to put on, whether to take an umbrella and whether the laundry can hang outside follow from the forecast, and
+ * the tool says them itself, see [Forecast.dressed]. Where a task says what for, a wedding or a match, a model answers
+ * from that and from the weather.
  */
 class Outside(
     private val web: Web,
@@ -176,7 +178,8 @@ class Outside(
 
     /** Asked by somebody about themselves. What the ancient Greeks wore is no question about the sky of today. */
     private val own = beginnings(
-        "να φορεσω|να φορεσουμε|να βαλω|να βαλουμε|να παρω|να παρουμε|να ντυθω|να ντυθουμε|να κρατησω|να εχω μαζι|χρειαζομαι|θα χρειαστω|θα χρειαστουμε|" +
+        "να φορεσω|να φορεσουμε|να βαλω|να βαλουμε|να παρω|να παρουμε|να ντυθω|να ντυθουμε|να κρατησω|να εχω μαζι|να απλωσω|να απλωσουμε|" +
+            "τι φοραω|τι φοραμε|χρειαζομαι|θα χρειαστω|θα χρειαστουμε|" +
             "χρειαζεται|θα χρειαστει|θελει|θα θελει|" +
             "should i|shall i|should we|shall we|do i need|will i need|do we need|can i wear|what to wear|i wear|we wear|i put on|i take|i bring",
     )
@@ -222,13 +225,14 @@ class Outside(
     /** Asked without a place, or about the one where its owner is. A place that is named is for the tool that looks places up. */
     override fun fits(task: String): Boolean {
         val flat = flat(task)
-        if (!hinted(flat) || general(flat) || indoors.containsMatchIn(flat)) return false
+        if (!hinted(flat) || general(flat)) return false
         val named = Named.read(task, knows, most = OCCASION)
         // What to put on is asked with where one is going: to the wedding, to work. That is no other thing to ask about, and
         // no place for another tool to look up either, unless it is written as the names of places are.
         if (dressing.containsMatchIn(flat) && own.containsMatchIn(flat)) {
             return named.towns.isEmpty() && named.strangers.none { it.capital } && named.rest.size + named.strangers.sumOf { it.words.split(' ').size } <= OCCASION
         }
+        if (indoors.containsMatchIn(flat)) return false
         val stray = if (sky.containsMatchIn(lasting.replace(flat, " "))) STRAY else 0
         return named.towns.isEmpty() && named.strangers.isEmpty() && named.rest.size <= stray
     }
@@ -240,11 +244,29 @@ class Outside(
      * Whether a task, read [flat], only asks whether to take that along. The forecast says so by itself, and nobody
      * weighs it: a small model that was asked answered that no umbrella is needed, "as light rain is forecast".
      */
-    private fun sheltered(flat: String): Boolean =
-        shelter.containsMatchIn(flat) && own.containsMatchIn(flat) && !dressing.containsMatchIn(shelter.replace(flat, " ")) && left(flat).isEmpty()
+    private fun sheltered(flat: String): Boolean = settled(flat) && shelter.containsMatchIn(flat) && !dressing.containsMatchIn(shelter.replace(flat, " "))
 
-    /** Whoever asks what to put on wants more than the degrees. */
-    override fun weighs(flat: String): Boolean = !sheltered(flat) && (dressing.containsMatchIn(flat) || pondering(flat))
+    /** What hangs outside to dry. */
+    private val drying = beginnings("απλωσ|μπουγαδα|laundry")
+
+    /** Against the sun something is put on by how strong it is, and that is not in this forecast. */
+    private val sun = beginnings("αντηλιακο|sunscreen")
+
+    /** Whether a task, read [flat], asks what to put on, take along or hang out, whatever it says about what for. */
+    private fun wearing(flat: String): Boolean = dressing.containsMatchIn(flat) && own.containsMatchIn(flat) && !sun.containsMatchIn(flat)
+
+    /**
+     * Whether it asks that of a day, and of nothing else. Then the forecast settles it: how warm the day is says what to
+     * put on, as well as anybody can say it who does not know the closet. A small model that was asked "what shall I put
+     * on today, here where I am" took longer over it than whoever asked takes to dress, and wrote words that are none.
+     */
+    private fun settled(flat: String): Boolean = wearing(flat) && left(flat).isEmpty()
+
+    /** And where one is going, to an appointment or to somebody's birthday, only says what for. */
+    override fun alone(flat: String): Boolean = wearing(flat)
+
+    /** Whoever asks what to put on for something wants more than the degrees. */
+    override fun weighs(flat: String): Boolean = !settled(flat) && (dressing.containsMatchIn(flat) || pondering(flat))
     override suspend fun certain(task: String): Boolean = !weighs(flat(task)) && left(task).isEmpty()
 
     /** And whatever the occasion, the weather is part of the answer. */
@@ -300,9 +322,21 @@ class Outside(
             "Η πρόγνωση φτάνει έως ${Days.day(last, true, today)}, όχι πιο μακριά.",
         )
         val head = say(greek, "The weather where you are", "Ο καιρός εκεί που είσαι") + near + ":\n"
-        // An umbrella is for one day, today where none is said, and whether that day is wet is said first, in a word.
-        if (sheltered(flat(input)) && (span == null || wanted.first == wanted.last)) {
-            Forecast.wet(forecast, greek, wanted.first)?.let { return it + "\n" + head + Forecast.told(forecast, greek, wanted.first..wanted.first, current = false).trim() }
+        val flat = flat(input)
+        // An umbrella is for one day, today where none is said, and whether that day is wet is said first, in a word. And
+        // so it is for the laundry.
+        if (span == null || wanted.first == wanted.last) {
+            val word = if (sheltered(flat)) Forecast.wet(forecast, greek, wanted.first) else if (wearing(flat) && drying.containsMatchIn(flat)) Forecast.hung(forecast, greek, wanted.first) else null
+            if (word != null) return word + "\n" + head + Forecast.told(forecast, greek, wanted.first..wanted.first, current = false).trim()
+        }
+        // What to put on is said first as well, for today where no day is said, and the weather that it is for below it.
+        if (wearing(flat) && !sheltered(flat) && !drying.containsMatchIn(flat)) {
+            val days = if (span == null) 0..0 else wanted
+            // Before noon and after dark it is colder than the day is warm.
+            val cool = Days.hours(input)?.let { it.to <= 12 || it.from >= 19 } == true
+            Forecast.dressed(forecast, greek, days, cool, flat, umbrella = shelter.containsMatchIn(flat))?.let {
+                return it + "\n" + head + Forecast.told(forecast, greek, days, current = 0 in days).trim() + cut
+            }
         }
         return head + Forecast.told(forecast, greek, wanted, current = 0 in wanted).trim() + cut
     }
@@ -322,8 +356,8 @@ class Outside(
 
         const val DEGREES = "ζεστη|ποσουσ βαθμουσ|ποσοι βαθμοι|τι θερμοκρασια|κανει κρυο|εχει κρυο|θα κανει κρυο|θα εχει κρυο|ποσο κρυο|how (?:cold|hot|warm)|is it (?:cold|hot|warm|chilly)"
 
-        const val DRESSING = "ρουχα|ρουχο|να φορεσω|φορεσω|φορεσουμε|φοραω|φορανε|φοραμε|ντυθω|ντυθουμε|ντυσιμο|ομπρελα|μπουφαν|ζακετα|παλτο|αδιαβροχο|αντηλιακο|κασκολ|γαντια|σκουφο|" +
-            "να απλωσω|μπουγαδα|wear|dress(?:ed)?(?![\\p{L}])|umbrella|jacket|coat|raincoat|sweater|jumper|sunscreen|scarf|gloves|laundry"
+        const val DRESSING = "ρουχα|ρουχο|να φορεσω|φορεσω|φορεσουμε|φοραω|φορανε|φοραμε|ντυθω|ντυθουμε|ντυσιμο|ομπρελα|μπουφαν|ζακετα|παλτο|πουλοβερ|φουτερ|αδιαβροχο|αντηλιακο|κασκολ|γαντια|σκουφο|κοντομανικ|μακρυμανικ|" +
+            "να απλωσω|να απλωσουμε|μπουγαδα|t-?shirt|wear|dress(?:ed)?(?![\\p{L}])|umbrella|jacket|coat|raincoat|cardigan|hoodie|sweater|jumper|sunscreen|scarf|gloves|laundry"
 
         /** "Here where I am": said about where, and known to this tool. */
         val pointing = beginnings(
@@ -405,8 +439,7 @@ internal object Forecast {
             val chance = at("precipitation_probability_max")?.roundToInt()
             // What falls on a day that freezes, or from a sky that snows, may be snow: whoever asks whether it will snow
             // wants to read that. And nobody wants to read about snow in the middle of the summer.
-            val snowy = low <= FREEZES || at("weather_code")?.toInt()?.let { it in 71..77 || it in 85..86 } == true
-            val falls = if (snowy) say("rain or snow", "βροχής ή χιονιού") else say("rain", "βροχής")
+            val falls = if (snowy(forecast, index)) say("rain or snow", "βροχής ή χιονιού") else say("rain", "βροχής")
             when {
                 wet != "0.0" -> {
                     append(say(", $wet mm of $falls", ", ${wet.replace('.', ',')} χιλιοστά $falls"))
@@ -421,31 +454,117 @@ internal object Forecast {
         if (days.isEmpty() && now.of("temperature_2m").number() == null) throw ToolException(Deed.Outcome.FAILED, "The weather service answered with nothing.")
     }
 
-    /** From how much of it on a day is one to take an umbrella on: millimetres that fall, or the chance in a hundred that any do. */
-    private const val WET_MM = 1.0
+    /** From which chance of rain in a hundred on a day is one to take an umbrella on, and from which on it may be one. */
     private const val WET_CHANCE = 50
-
-    /** And from which chance on it may be one, which is where a day is told with its chance as well. */
     private const val MAY_BE_WET = 30
 
+    /** From how many millimetres on rain is more than a few drops, even where the chance of it is small. */
+    private const val WET_MM = 1.0
+
     /**
-     * Whether what is taken along for the rain is needed on the day at [index], counted from today: yes, no, or to
-     * be safe, each with why. Nothing where the service did not say how wet that day will be.
+     * Whether what is taken along for the rain is needed on the day at [index], counted from today: yes, no, or
+     * something in between, each with why. Nothing where the service did not say how wet that day will be.
+     *
+     * The service says how much falls and how likely that is, and the two need not agree: 2.4 millimetres with a
+     * chance of 24 in a hundred is a day on which it may rain, and none on which it will.
      */
-    fun wet(forecast: Any?, greek: Boolean, index: Int): String? {
-        val daily = forecast.of("daily")
-        fun at(key: String): Double? = daily.of(key).items().getOrNull(index).number()
-        val falls = at("precipitation_sum")
-        val chance = at("precipitation_probability_max")?.roundToInt()
+    fun wet(forecast: Any?, greek: Boolean, index: Int): String? = when (rain(forecast, index)) {
+        null -> null
+        Rain.COMING ->
+            if (snowy(forecast, index)) say(greek, "Yes, you will need it: rain or snow is expected.", "Ναι, θα χρειαστεί: έρχεται βροχή ή χιόνι.")
+            else say(greek, "Yes, you will need it: rain is expected.", "Ναι, θα χρειαστεί: έρχεται βροχή.")
+        Rain.MAYBE -> say(greek, "To be safe, yes: it may rain.", "Καλού κακού, ναι: μπορεί να βρέξει.")
+        Rain.HARDLY -> say(greek, "Probably not: there is only a small chance of a little rain.", "Μάλλον όχι: η πιθανότητα είναι μικρή, και για λίγη βροχή.")
+        Rain.NONE -> say(greek, "No, you will not need it: no rain is expected.", "Όχι, δεν θα χρειαστεί: δεν φαίνεται βροχή.")
+    }
+
+    /** Whether the laundry can hang outside on the day at [index], with why. Nothing where the service did not say how wet it will be. */
+    fun hung(forecast: Any?, greek: Boolean, index: Int): String? = when (rain(forecast, index)) {
+        null -> null
+        Rain.COMING -> say(greek, "Better not: rain is expected.", "Καλύτερα όχι: έρχεται βροχή.")
+        Rain.MAYBE -> say(greek, "At some risk: it may rain.", "Με κάποιο ρίσκο: μπορεί να βρέξει.")
+        Rain.HARDLY -> say(greek, "Probably yes: the chance of rain is small.", "Μάλλον ναι: η πιθανότητα για βροχή είναι μικρή.")
+        Rain.NONE -> say(greek, "Yes: no rain is expected.", "Ναι: δεν φαίνεται βροχή.")
+    }
+
+    /** What a day is like for whoever wants to stay dry, from the driest on. */
+    private enum class Rain { NONE, HARDLY, MAYBE, COMING }
+
+    private fun rain(forecast: Any?, index: Int): Rain? {
+        val falls = at(forecast, "precipitation_sum", index)
+        val chance = at(forecast, "precipitation_probability_max", index)?.roundToInt()
         if (falls == null && chance == null) return null
-        val snowy = (at("temperature_2m_min")?.roundToInt() ?: Int.MAX_VALUE) <= FREEZES || at("weather_code")?.toInt()?.let { it in 71..77 || it in 85..86 } == true
-        fun say(english: String, inGreek: String) = if (greek) inGreek else english
-        return when {
-            (falls ?: 0.0) >= WET_MM || (chance ?: 0) >= WET_CHANCE ->
-                if (snowy) say("Yes, you will need it: rain or snow is expected.", "Ναι, θα χρειαστεί: έρχεται βροχή ή χιόνι.") else say("Yes, you will need it: rain is expected.", "Ναι, θα χρειαστεί: έρχεται βροχή.")
-            "%.1f".format(Locale.ROOT, falls ?: 0.0) != "0.0" || (chance ?: 0) >= MAY_BE_WET ->
-                say("To be safe, yes: it may rain a little.", "Καλού κακού, ναι: μπορεί να βρέξει λίγο.")
-            else -> say("No, you will not need it: no rain is expected.", "Όχι, δεν θα χρειαστεί: δεν φαίνεται βροχή.")
+        // Told to a tenth of a millimetre, as the day itself is: what rounds to nothing there is nothing here.
+        val some = "%.1f".format(Locale.ROOT, falls ?: 0.0) != "0.0"
+        val much = (falls ?: 0.0) >= WET_MM
+        val likely = chance ?: if (much) 100 else if (some) MAY_BE_WET else 0
+        return if (likely >= WET_CHANCE) Rain.COMING else if (much || likely >= MAY_BE_WET) Rain.MAYBE else if (some) Rain.HARDLY else Rain.NONE
+    }
+
+    private fun at(forecast: Any?, key: String, index: Int): Double? = forecast.of("daily").of(key).items().getOrNull(index).number()
+
+    /** Whether what falls on the day at [index] may be snow: on a day that freezes, or from a sky that snows. */
+    private fun snowy(forecast: Any?, index: Int): Boolean =
+        (at(forecast, "temperature_2m_min", index)?.roundToInt() ?: Int.MAX_VALUE) <= FREEZES || at(forecast, "weather_code", index)?.toInt()?.let { it in 71..77 || it in 85..86 } == true
+
+    /** What to put on, from the coldest on: up to how many degrees, and what that takes. */
+    private val wardrobe = listOf(
+        Triple(0.0, "A heavy coat with a thick sweater under it, a hat, a scarf and gloves", "Χοντρό μπουφάν ή παλτό με χοντρό πουλόβερ από μέσα, σκούφο, κασκόλ και γάντια"),
+        Triple(6.0, "A warm coat with a sweater under it, and a scarf", "Χοντρό μπουφάν ή παλτό με πουλόβερ από μέσα, και κασκόλ"),
+        Triple(13.0, "A jacket with a sweater under it", "Μπουφάν με πουλόβερ ή φούτερ από μέσα"),
+        Triple(18.0, "A light jacket or a cardigan over long sleeves", "Ελαφρύ μπουφάν ή ζακέτα πάνω από μακρυμάνικο"),
+        Triple(22.0, "Long sleeves, or a T-shirt with a cardigan over it", "Μακρυμάνικο, ή κοντομάνικο με μια ζακέτα από πάνω"),
+        Triple(27.0, "A T-shirt, and something thin for the evening", "Κοντομάνικο, και κάτι λεπτό για το βράδυ"),
+        Triple(Double.MAX_VALUE, "Light clothes, and a hat against the sun", "Ελαφριά ρούχα, και καπέλο για τον ήλιο"),
+    )
+
+    /** What is asked about by name, and up to how many degrees it is for. In a T-shirt it is the other way round. */
+    private val garments = listOf(
+        beginnings("κασκολ|γαντια|σκουφο|scarf|gloves") to 6.0, beginnings("παλτο|coat(?![\\p{L}])") to 6.0, beginnings("πουλοβερ|φουτερ|sweater|jumper|hoodie") to 13.0,
+        beginnings("μπουφαν|jacket") to 18.0, beginnings("ζακετα|cardigan") to 22.0,
+    )
+    private val summery = beginnings("κοντομανικ|t-?shirt|short sleeves")
+    private const val SUMMERY = 22.0
+
+    /** How far up from the coldest of a day to the warmest it is while people are out, and how far early and late. */
+    private const val BY_DAY = 0.7
+    private const val EARLY_AND_LATE = 0.3
+
+    /** From how many degrees between the two on it is better to put on one thing over another, and which wind is worth a word. */
+    private const val CHANGES = 10
+    private const val WINDY = 40
+
+    /**
+     * What to put on for the [days], counted from today, by how warm they are, and whether to take an umbrella. A task
+     * that asks, [flat], for something by name is told first whether that is needed. Early and late in the day it is
+     * [cool]er. Nothing where the service did not say how warm it will be.
+     */
+    fun dressed(forecast: Any?, greek: Boolean, days: IntRange, cool: Boolean, flat: String, umbrella: Boolean): String? {
+        val low = days.mapNotNull { at(forecast, "temperature_2m_min", it) }.minOrNull()?.roundToInt() ?: return null
+        val high = days.mapNotNull { at(forecast, "temperature_2m_max", it) }.maxOrNull()?.roundToInt() ?: return null
+        val feels = low + (high - low) * (if (cool) EARLY_AND_LATE else BY_DAY)
+        val named = garments.filter { it.first.containsMatchIn(flat) }.singleOrNull()
+        val several = days.first != days.last
+        return buildString {
+            when {
+                named != null -> append(if (feels <= named.second) say(greek, "Yes. ", "Ναι. ") else say(greek, "No, you will not need it. ", "Όχι, δεν θα χρειαστεί. "))
+                summery.containsMatchIn(flat) -> append(if (feels > SUMMERY) say(greek, "Yes. ", "Ναι. ") else say(greek, "Probably not. ", "Μάλλον όχι. "))
+            }
+            append(wardrobe.first { feels <= it.first }.let { say(greek, it.second, it.third) })
+            append(if (several) say(greek, ": the days have $low to $high °C.", ": οι μέρες έχουν από $low έως $high °C.") else say(greek, ": the day has $low to $high °C.", ": η μέρα έχει από $low έως $high °C."))
+            if (high - low >= CHANGES && feels <= SUMMERY) append(say(greek, " Better in layers, as that is a wide range.", " Καλύτερα σε στρώσεις, γιατί αλλάζει πολύ."))
+            days.mapNotNull { at(forecast, "wind_speed_10m_max", it) }.maxOrNull()?.roundToInt()?.takeIf { it >= WINDY && feels <= SUMMERY }?.let {
+                append(say(greek, " It is windy, up to $it km/h: something that keeps the wind out.", " Φυσάει, έως $it χλμ/ώρα: κάτι που να κόβει τον αέρα."))
+            }
+            val rain = days.mapNotNull { rain(forecast, it) }.maxOrNull()
+            when {
+                rain == Rain.COMING && days.any { rain(forecast, it) == rain && snowy(forecast, it) } ->
+                    append(say(greek, " Rain or snow is expected: take an umbrella, and shoes that keep the water out.", " Έρχεται βροχή ή χιόνι: πάρε ομπρέλα, και παπούτσια που δεν βάζουν νερό."))
+                rain == Rain.COMING -> append(say(greek, " Take an umbrella as well: rain is expected.", " Πάρε και ομπρέλα: έρχεται βροχή."))
+                rain == Rain.MAYBE -> append(say(greek, " To be safe, take an umbrella as well: it may rain.", " Καλού κακού πάρε και ομπρέλα: μπορεί να βρέξει."))
+                umbrella && rain == Rain.HARDLY -> append(say(greek, " An umbrella you will hardly need: the chance of rain is small.", " Ομπρέλα μάλλον δεν θα χρειαστεί: η πιθανότητα για βροχή είναι μικρή."))
+                umbrella && rain == Rain.NONE -> append(say(greek, " An umbrella you will not need: no rain is expected.", " Ομπρέλα δεν θα χρειαστεί: δεν φαίνεται βροχή."))
+            }
         }
     }
 }

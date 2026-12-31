@@ -790,12 +790,21 @@ class OwnToolsTest {
         assertEquals(listOf(Deed("calendar", "Αύριο, Τετάρτη 30 Δεκεμβρίου", Deed.Outcome.DONE)), anna.task(tomorrow).deeds, "What is noted of it is its first line")
         assertTrue(anna.script.thoughts.isEmpty(), "The tools were sure of both, and no model was asked about either")
 
-        // What asks why, about one thing of the phone and nothing else: that thing is read without a model being asked
-        // whether, and the model answers. What was read stands below.
+        // What empties the battery is nothing that it tells. That is said, and no model is asked to guess.
         val why = anna.agency.start("Γιατί αδειάζει τόσο γρήγορα η μπαταρία μου;")
         delay(4_000)
+        assertTrue(anna.script.thoughts.isEmpty(), "A small model that was asked said that it drains because it is at 67%")
+        assertEquals(
+            "Η μπαταρία είναι στο 67% και δεν φορτίζει. Έχει θερμοκρασία 28,5 °C.\nΤι την αδειάζει δεν φαίνεται από εδώ. Το Android δείχνει πόσο ξόδεψε κάθε εφαρμογή, στις Ρυθμίσεις › Μπαταρία.",
+            anna.task(why).result,
+        )
+
+        // What asks for more than one thing of the phone tells: that thing is read without a model being asked whether, and
+        // the model answers. What was read stands below.
+        val lasts = anna.agency.start("Φτάνει η μπαταρία μέχρι το βράδυ;")
+        delay(4_000)
         assertEquals(listOf(Asked.ANSWER), anna.script.thoughts.map { it.asked })
-        assertEquals("Anna did(Γιατί αδειάζει τόσο γρήγορα η μπαταρία μου;)\n\nΗ μπαταρία είναι στο 67% και δεν φορτίζει. Έχει θερμοκρασία 28,5 °C.", anna.task(why).result)
+        assertEquals("Anna did(Φτάνει η μπαταρία μέχρι το βράδυ;)\n\nΗ μπαταρία είναι στο 67% και δεν φορτίζει. Έχει θερμοκρασία 28,5 °C.", anna.task(lasts).result)
 
         // What a tool is not sure of, a model decides. What looks things up out there is not to be had for a task about the owner.
         anna.script.thoughts.clear()
@@ -850,11 +859,11 @@ class OwnToolsTest {
         delay(5_000)
         assertEquals(
             "Αύριο, Τετάρτη 30 Δεκεμβρίου:\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)\n- 13:30–14:30 Φαγητό με τη Μαρία\n\n" +
-                "Πάρε ζακέτα.\n\nΟ καιρός εκεί που είσαι (Αθήνα):\nΑύριο, Τετάρτη 30 Δεκεμβρίου: από 8 έως 15 °C, συννεφιά, χωρίς βροχή.",
+                "Μπουφάν με πουλόβερ ή φούτερ από μέσα: η μέρα έχει από 8 έως 15 °C.\nΟ καιρός εκεί που είσαι (Αθήνα):\nΑύριο, Τετάρτη 30 Δεκεμβρίου: από 8 έως 15 °C, συννεφιά, χωρίς βροχή.",
             anna.task(both).result,
         )
         assertEquals(listOf("calendar", "outside"), anna.task(both).deeds.map { it.tool })
-        assertEquals(listOf(Asked.ANSWER), anna.script.thoughts.map { it.asked }, "Both were read without a model being asked whether")
+        assertEquals(emptyList(), anna.script.thoughts.map { it.asked }, "Both say it themselves")
         // Said the other way round, the day belongs to what stands with it, and the clothes are those of today.
         val turned = anna.agency.start("Τι να φορέσω και τι έχω αύριο;")
         delay(5_000)
@@ -874,7 +883,7 @@ class OwnToolsTest {
         delay(4_000)
         assertEquals(listOf("outside"), anna.task(out).deeds.map { it.tool })
         assertEquals(listOf(Asked.ANSWER), anna.script.thoughts.map { it.asked })
-        assertTrue(anna.task(out).result.orEmpty().startsWith("Πάρε ζακέτα.\n\nΟ καιρός εκεί που είσαι (Αθήνα):\n"), anna.task(out).result)
+        assertTrue(anna.task(out).result.orEmpty().startsWith("Πάρε ζακέτα.\n\nΜπουφάν με πουλόβερ ή φούτερ από μέσα: η μέρα έχει από 8 έως 14 °C. Πάρε και ομπρέλα: έρχεται βροχή.\nΟ καιρός εκεί που είσαι (Αθήνα):\n"), anna.task(out).result)
     }
 
     @Test
@@ -948,18 +957,24 @@ class OwnToolsTest {
         val weather = "Ο καιρός εκεί που είσαι (Αθήνα):"
         assertTrue(
             anna.task(here).result.orEmpty().let {
-                it.startsWith("$weather\nΤώρα") && it.endsWith("\n\nΝαι, θα χρειαστεί: έρχεται βροχή.\n$weather\nΣήμερα: από 8 έως 14 °C, ασθενής βροχή, 3,4 χιλιοστά βροχής (πιθανότητα 80%).")
+                it.startsWith("$weather\nΤώρα") && it.indexOf(weather, 1) < 0 && it.endsWith("\n\nΝαι, θα χρειαστεί: έρχεται βροχή.")
             },
             anna.task(here).result,
         )
         assertEquals(emptyList(), anna.script.thoughts.map { it.asked })
-        // What to put on is for a model, which reads the weather for it. That is said once: above what the model says, and not below it again.
-        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) Calls.NONE else "Ένα μπουφάν." }
+        // So is what to put on, and the weather that it is for is said once.
         val wear = anna.agency.start("Τι καιρό κάνει και τι να φορέσω;")
         delay(5_000)
-        assertTrue(anna.task(wear).result.orEmpty().let { it.startsWith(weather) && it.endsWith("\n\nΈνα μπουφάν.") && it.indexOf(weather, 1) < 0 }, anna.task(wear).result)
+        val jacket = "Μπουφάν με πουλόβερ ή φούτερ από μέσα: η μέρα έχει από 8 έως 14 °C. Πάρε και ομπρέλα: έρχεται βροχή."
+        assertTrue(anna.task(wear).result.orEmpty().let { it.startsWith("$weather\nΤώρα") && it.endsWith("\n\n$jacket") && it.indexOf(weather, 1) < 0 }, anna.task(wear).result)
+        assertEquals(emptyList(), anna.script.thoughts.map { it.asked })
+        // What to put on for something is for a model, which reads the weather for it. That is said once as well: above what the model says, and not below it again.
+        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) Calls.NONE else "Ένα κοστούμι." }
+        val dress = anna.agency.start("Τι καιρό κάνει και τι να φορέσω στον γάμο;")
+        delay(5_000)
+        assertTrue(anna.task(dress).result.orEmpty().let { it.startsWith("$weather\nΤώρα") && it.endsWith("\n\nΈνα κοστούμι.\n\n$jacket") && it.indexOf(weather, 1) < 0 }, anna.task(dress).result)
         // The model is asked with the mark that the task asked with.
-        assertTrue("τι να φορέσω;" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+        assertTrue("τι να φορέσω στον γάμο;" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
         // A model that has nothing to add writes the list again, under a line that promises more. Neither is kept.
         anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) Calls.NONE else "Το πιο σημαντικό είναι τα εξής:\n- 18:00–19:30 Γυμναστήριο\n* **10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)**" }
         val care = anna.agency.start("Τι έχω σήμερα και ποιο είναι το πιο σημαντικό;")

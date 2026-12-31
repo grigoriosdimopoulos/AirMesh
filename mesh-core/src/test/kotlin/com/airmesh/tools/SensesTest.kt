@@ -82,7 +82,7 @@ class SensesTest {
             "Τι είναι το στεγαστικό δάνειο;", "Πες μου έναν τυχαίο μύθο του Αισώπου", "Ποια είναι η μεγαλύτερη λέξη στα ελληνικά;", "Τι είναι το Τζόκερ;", "Τι νόμισμα έχει η Ιαπωνία;",
             "Πόσες πλευρές έχει ένα ζάρι;", "Ποιο είναι το μήνυμα της ταινίας Matrix;", "Με πήρε ο ύπνος στον καναπέ, τι να κάνω;",
             "Ποια φαρμακεία είναι κοντά μου;", "Είναι η Θεσσαλονίκη κοντά στην Αθήνα;", "Με περιμένουν στο σπίτι, τι ώρα φεύγει το λεωφορείο;",
-            "Έχω πονοκέφαλο από χθες, τι να κάνω;", "Θέλω 2 κούπες αλεύρι και 100 ml γάλα για τη συνταγή", "Πόσο κάνουν 3 κιλά μήλα προς 2 ευρώ το κιλό;", "Τι ώρα είναι;",
+            "Έχω πονοκέφαλο από χθες, τι να κάνω;", "Θέλω 2 κούπες αλεύρι και 100 ml γάλα για τη συνταγή", "Πόσο κάνουν 3 κιλά μήλα προς 2 ευρώ το κιλό;",
             "Τι είναι το επιτόκιο;", "Πώς αλλάζω τον κωδικό του wifi στο ρούτερ;",
             "Summarize the plot of Hamlet", "What is a calendar year?", "How do text messages work?", "Who invented the telephone?", "What is a contact lens?",
             "Explain how notifications work on Android", "What is the best location for a vacation?", "How does a battery work?", "How many steps are in a marathon?",
@@ -392,7 +392,7 @@ class SensesTest {
         assertEquals("Anna Schmidt: email anna.schmidt@example.org.", said("contacts", "What is Anna's email?"))
         assertEquals("Anna Schmidt: birthday Tuesday 5 January 2027, in 7 days, turning 39.", said("contacts", "When is Anna’s birthday?"))
         assertEquals("Μαμά: τηλέφωνο +30 210 555 0199 ή +30 693 555 0177.", said("contacts", "Το τηλέφωνο της μαμάς;"))
-        assertEquals("Μαμά: δεν έχει αποθηκευμένο γενέθλια.", said("contacts", "Πότε έχει γενέθλια η Μαμά;"))
+        assertEquals("Μαμά: δεν έχει αποθηκευμένα γενέθλια.", said("contacts", "Πότε έχει γενέθλια η Μαμά;"))
         assertEquals("Γενέθλια που έρχονται:\n- Anna Schmidt: Τρίτη 5 Ιανουαρίου 2027, σε 7 μέρες, κλείνει τα 39", said("contacts", "Ποιος έχει γενέθλια τον Ιανουάριο;"))
         assertEquals("Έχεις 6 επαφές.", said("contacts", "Πόσες επαφές έχω;"))
         assertEquals("Δεν βρήκα επαφή με αυτό το όνομα. Το κινητό έχει 6 επαφές.", said("contacts", "Ποιο είναι το τηλέφωνο του Κώστα;"))
@@ -441,7 +441,28 @@ class SensesTest {
 
         assertEquals("Η μπαταρία είναι στο 67% και δεν φορτίζει. Έχει θερμοκρασία 28,5 °C.", said("battery", "Πόση μπαταρία έχω;"))
         assertEquals("The battery is at 67% and is not charging. It is 28.5 °C warm.", said("battery", "How much battery is left?"))
+        // Of a day, only what the task names of it: at a place, or with somebody. And where that is on another day, this is said first.
+        assertEquals("Αύριο, Τετάρτη 30 Δεκεμβρίου το πρωί:\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)", said("calendar", "Τι έχω αύριο το πρωί στο γραφείο;"))
+        assertEquals("Αύριο, Τετάρτη 30 Δεκεμβρίου:\n- 13:30–14:30 Φαγητό με τη Μαρία", said("calendar", "Τι έχω αύριο με τη Μαρία;"))
+        assertEquals(
+            "Κάτι τέτοιο δεν υπάρχει στο ημερολόγιο για αύριο, Τετάρτη 30 Δεκεμβρίου. Αυτά υπάρχουν:\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)\n- 13:30–14:30 Φαγητό με τη Μαρία",
+            said("calendar", "Έχω κάτι αύριο με τον οδοντίατρο;"),
+        )
+        // What is named to say when is not what is asked for.
+        assertEquals("Αύριο, Τετάρτη 30 Δεκεμβρίου:\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)\n- 13:30–14:30 Φαγητό με τη Μαρία", said("calendar", "Τι έχω αύριο μετά τη σύσκεψη;"))
+        assertEquals("Μαμά: δεν έχει αποθηκευμένα γενέθλια.", said("contacts", "Πότε έχει γενέθλια η μαμά;"))
         assertEquals(listOf("battery"), suited("Γιατί δεν φορτίζει το κινητό;"), "Why this phone does not charge is about this phone")
+        // What empties it is nothing that the battery tells: that is said, and nobody guesses.
+        assertEquals(
+            "Η μπαταρία είναι στο 67% και δεν φορτίζει. Έχει θερμοκρασία 28,5 °C.\nΤι την αδειάζει δεν φαίνεται από εδώ. Το Android δείχνει πόσο ξόδεψε κάθε εφαρμογή, στις Ρυθμίσεις › Μπαταρία.",
+            said("battery", "Γιατί αδειάζει τόσο γρήγορα η μπαταρία μου;"),
+        )
+        assertEquals(
+            "The battery is at 67% and is not charging. It is 28.5 °C warm.\nWhat empties it cannot be seen from here. Android lists what each app has used, in Settings › Battery.",
+            said("battery", "What is draining my battery?"),
+        )
+        assertEquals(emptyList(), suited("Γιατί αδειάζουν οι μπαταρίες των ηλεκτρικών αυτοκινήτων;"), "The batteries of cars are not this one")
+        assertEquals(emptyList(), sure("Φτάνει η μπαταρία μέχρι το βράδυ;"), "And whether it lasts until the evening is still weighed")
         assertEquals("Σήμερα ως τώρα: 3482 βήματα, περίπου 2,6 χλμ.", said("steps", "Πόσα βήματα έκανα σήμερα;"))
         assertEquals("Today so far: 3482 steps, about 2.6 km.", said("steps", "How many steps today?"))
         listOf("How many steps did I take today?", "How many steps have I made so far?", "How many steps did I get today?").forEach { task ->
@@ -631,6 +652,8 @@ class SensesTest {
     fun `the time elsewhere, the sun and the moon`() {
         assertEquals("Τόκιο: 16:15, Τρίτη 29 Δεκεμβρίου, 7 ώρες μπροστά από εδώ.", said("time", "Τι ώρα είναι στο Τόκιο;"))
         assertEquals("New York: 02:15, Tuesday 29 December, 7 hours behind here.", said("time", "What time is it in New York?"))
+        assertEquals("Η ώρα είναι 09:15, Τρίτη 29 Δεκεμβρίου.", said("time", "Τι ώρα είναι;"))
+        assertEquals("It is 09:15, Tuesday 29 December.", said("time", "What time is it?"))
         assertEquals("Λονδίνο: 07:15, Τρίτη 29 Δεκεμβρίου, 2 ώρες πίσω από εδώ.\nΣίδνεϊ: 18:15, Τρίτη 29 Δεκεμβρίου, 9 ώρες μπροστά από εδώ.", said("time", "Τι ώρα είναι τώρα στο Λονδίνο και στο Σίδνεϊ;"))
         assertEquals("Δελχί: 12:45, Τρίτη 29 Δεκεμβρίου, 3 ώρες και 30 λεπτά μπροστά από εδώ.", said("time", "Τι ώρα είναι στην Ινδία;"))
         assertEquals("Όταν η ώρα είναι 15:00 εδώ: Τόκιο 22:00.", said("time", "Αν εδώ είναι 15:00 τι ώρα είναι στο Τόκιο;"))

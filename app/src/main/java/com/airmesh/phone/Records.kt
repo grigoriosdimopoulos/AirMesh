@@ -50,6 +50,7 @@ private fun Cursor.text(column: Int): String = if (isNull(column)) "" else getSt
 /** The calendars that the owner sees in the calendar app. */
 class AndroidDiary(private val context: Context, private val zone: () -> ZoneId = ZoneId::systemDefault) : Diary {
     @Volatile private var titles: List<String> = emptyList()
+    @Volatile private var sites: List<String> = emptyList()
     @Volatile private var titlesAt = 0L
 
     override suspend fun events(from: Instant, to: Instant): List<Event> = withContext(Dispatchers.IO) { read(from, to) }
@@ -58,16 +59,23 @@ class AndroidDiary(private val context: Context, private val zone: () -> ZoneId 
      * Kept for a minute: this is asked with every task, and what the things of these weeks are called rarely changes
      * in that time. Those of the weeks behind are in it as well, for whoever asks how often something was.
      */
-    override fun coming(): List<String> {
+    override fun coming(): List<String> = if (looked()) titles else emptyList()
+
+    override fun places(): List<String> = if (looked()) sites else emptyList()
+
+    /** Whether the names of these weeks are known, which are read again where a minute has passed. */
+    private fun looked(): Boolean {
         // Nothing is kept of a calendar that may not be read: the moment it may, it is.
-        if (!Gate.has(context, Manifest.permission.READ_CALENDAR)) return emptyList()
+        if (!Gate.has(context, Manifest.permission.READ_CALENDAR)) return false
         val now = SystemClock.elapsedRealtime()
         if (titlesAt == 0L || now - titlesAt > FRESH_MS) {
             val today = Instant.now()
-            titles = read(today.minus(BEHIND), today.plus(AHEAD)).map { it.title }.filter { it.isNotBlank() }.distinct()
+            val events = read(today.minus(BEHIND), today.plus(AHEAD))
+            titles = events.map { it.title }.filter { it.isNotBlank() }.distinct()
+            sites = events.map { it.place }.filter { it.isNotBlank() }.distinct()
             titlesAt = now
         }
-        return titles
+        return true
     }
 
     private fun read(from: Instant, to: Instant): List<Event> {

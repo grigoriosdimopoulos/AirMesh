@@ -389,14 +389,24 @@ class WorldTest {
         // The question from a phone that was told where it is for an answer: what to wear is asked of the weather, and not of a map.
         val wear = "Τι ρούχα να βάλω σήμερα εδώ που είμαι"
         assertEquals(listOf("outside"), suited(wear))
-        assertEquals(emptyList(), sure(wear), "Degrees are no clothes: a model says what to put on")
-        assertTrue(runBlocking { tool("outside").feeds(wear) })
+        assertEquals(listOf("outside"), sure(wear), "What to put on follows from how warm it is, and no model is asked")
+        assertFalse(runBlocking { tool("outside").feeds(wear) })
         assertEquals(
-            "Ο καιρός εκεί που είσαι (Αθήνα):\nΤώρα, εκεί η ώρα είναι 09:15: 12 °C (αίσθηση 10 °C), λίγα σύννεφα, άνεμος 14 χλμ/ώρα, υγρασία 71%.\n" +
+            "Μπουφάν με πουλόβερ ή φούτερ από μέσα: η μέρα έχει από 8 έως 14 °C. Πάρε και ομπρέλα: έρχεται βροχή.\n" +
+                "Ο καιρός εκεί που είσαι (Αθήνα):\nΤώρα, εκεί η ώρα είναι 09:15: 12 °C (αίσθηση 10 °C), λίγα σύννεφα, άνεμος 14 χλμ/ώρα, υγρασία 71%.\n" +
                 "Σήμερα: από 8 έως 14 °C, ασθενής βροχή, 3,4 χιλιοστά βροχής (πιθανότητα 80%).",
             said("outside", wear),
         )
-        assertFalse(tool("outside").says("Βάλε μπουφάν.", said("outside", wear), wear), "The weather stands below what a model makes of it")
+        assertEquals(
+            "A jacket with a sweater under it: the day has 8 to 15 °C.\nThe weather where you are (Athens):\nTomorrow, Wednesday 30 December: 8 to 15 °C, overcast, dry.",
+            said("outside", "What should I wear tomorrow?"),
+        )
+        // For something, a model says what to put on, and reads the same for it. The weather stands below what it makes of that.
+        val wedding = "Τι να φορέσω στον γάμο αύριο;"
+        assertEquals(emptyList(), sure(wedding))
+        assertTrue(runBlocking { tool("outside").feeds(wedding) })
+        assertTrue(said("outside", wedding).startsWith("Μπουφάν με πουλόβερ ή φούτερ από μέσα: η μέρα έχει από 8 έως 15 °C.\n"), said("outside", wedding))
+        assertFalse(tool("outside").says("Βάλε κοστούμι.", said("outside", wedding), wedding), "The weather stands below what a model makes of it")
         // Whether to take an umbrella is said by the rain of the day, today where no day is said, and nobody has to weigh that.
         val here = "Ο καιρός εκεί που είσαι (Αθήνα):"
         listOf("Να πάρω ομπρέλα;", "Πρέπει να πάρω ομπρέλα σήμερα;", "Χρειάζεται ομπρέλα;").forEach { umbrella ->
@@ -411,17 +421,54 @@ class WorldTest {
         )
         // A day that may or may not be wet: two tenths of a millimetre, with a chance of forty in a hundred.
         said("outside", "Do I need an umbrella on Sunday?").let { said ->
-            assertTrue(said.startsWith("To be safe, yes: it may rain a little.\nThe weather where you are (Athens):\nSunday 3 January: ") && said.endsWith("0.2 mm of rain (chance 40%)."), said)
+            assertTrue(said.startsWith("To be safe, yes: it may rain.\nThe weather where you are (Athens):\nSunday 3 January: ") && said.endsWith("0.2 mm of rain (chance 40%)."), said)
         }
+        // How much falls and how likely that is need not agree. Three days as the service really told them on 31 December
+        // 2026: 2.4 millimetres with a chance of 24 in a hundred, two tenths with 8, and none with 49.
+        fun umbrella(falls: String, chance: String) = Forecast.wet(Json.read("""{"daily":{"time":["2027-01-03"],"weather_code":[80],"temperature_2m_min":[13.0],"temperature_2m_max":[16.0],"precipitation_sum":[$falls],"precipitation_probability_max":[$chance]}}"""), false, 0)
+        assertEquals("To be safe, yes: it may rain.", umbrella("2.4", "24"))
+        assertEquals("Probably not: there is only a small chance of a little rain.", umbrella("0.2", "8"))
+        assertEquals("To be safe, yes: it may rain.", umbrella("0.0", "49"))
+        assertEquals("Yes, you will need it: rain is expected.", umbrella("11.9", "100"))
+        assertEquals("No, you will not need it: no rain is expected.", umbrella("0.0", "10"))
+        // Without a chance the millimetres decide, and without either nobody says anything.
+        assertEquals("Yes, you will need it: rain is expected.", umbrella("3.0", "null"))
+        assertEquals("To be safe, yes: it may rain.", umbrella("0.4", "null"))
+        assertEquals(null, umbrella("null", "null"))
         // Over two days each is told as it is, and the reader sees which is wet.
         said("outside", "Να πάρω ομπρέλα το Σαββατοκύριακο;").let { said ->
             assertTrue(said.startsWith("$here\nΣάββατο 2 Ιανουαρίου: ") && "\nΚυριακή 3 Ιανουαρίου: " in said && "θα χρειαστεί" !in said, said)
         }
-        // With anything else to put on, or with where to, it is for a model again, which reads the weather for it.
-        listOf("Να πάρω ομπρέλα και μπουφάν;", "Να πάρω ομπρέλα για το γήπεδο;", "Γιατί να πάρω ομπρέλα;").forEach { more ->
-            assertEquals(emptyList(), sure(more), more)
-        }
-        assertTrue(runBlocking { tool("outside").feeds("Να πάρω ομπρέλα και μπουφάν;") })
+        // With what for, it is for a model again, which reads the weather for it.
+        listOf("Να πάρω ομπρέλα για το γήπεδο;", "Γιατί να πάρω ομπρέλα;").forEach { more -> assertEquals(emptyList(), sure(more), more) }
+        assertTrue(runBlocking { tool("outside").feeds("Να πάρω ομπρέλα για το γήπεδο;") })
+        // What is asked about by name is answered with yes or no first, and the umbrella with it where that was asked as well.
+        fun first(task: String) = said("outside", task).lines().first()
+        assertEquals("Ναι. Μπουφάν με πουλόβερ ή φούτερ από μέσα: η μέρα έχει από 8 έως 14 °C. Πάρε και ομπρέλα: έρχεται βροχή.", first("Να πάρω ομπρέλα και μπουφάν;"))
+        assertEquals("Yes. A jacket with a sweater under it: the day has 8 to 15 °C. An umbrella you will not need: no rain is expected.", first("Should I take an umbrella and a jacket tomorrow?"))
+        assertEquals("Όχι, δεν θα χρειαστεί. Μπουφάν με πουλόβερ ή φούτερ από μέσα: η μέρα έχει από 8 έως 15 °C.", first("Χρειάζομαι κασκόλ αύριο;"))
+        assertEquals("Μάλλον όχι. Μπουφάν με πουλόβερ ή φούτερ από μέσα: η μέρα έχει από 8 έως 15 °C.", first("Να βάλω κοντομάνικο αύριο;"))
+        assertEquals("Καλύτερα όχι: έρχεται βροχή.", first("Να απλώσω μπουγάδα σήμερα;"))
+        assertEquals("Ναι: δεν φαίνεται βροχή.", first("Να απλώσω μπουγάδα αύριο;"))
+        // Over more days than one, for all of them.
+        assertTrue(first("Τι να φορέσω το Σαββατοκύριακο;").let { ": οι μέρες έχουν από " in it && it.endsWith(" Πάρε και ομπρέλα: έρχεται βροχή.") }, first("Τι να φορέσω το Σαββατοκύριακο;"))
+        // How strong the sun is, is not in this forecast. A model says whether to take something against it.
+        assertEquals(emptyList(), sure("Χρειάζομαι αντηλιακό σήμερα;"))
+        // From the coldest day to the warmest, with the wind and with what a day changes.
+        fun dressed(low: Int, high: Int, wind: Int = 10, falls: Double = 0.0, chance: Int = 0, cool: Boolean = false) = Forecast.dressed(
+            Json.read("""{"daily":{"time":["2027-01-03"],"weather_code":[3],"temperature_2m_min":[$low],"temperature_2m_max":[$high],"precipitation_sum":[$falls],"precipitation_probability_max":[$chance],"wind_speed_10m_max":[$wind]}}"""),
+            false, 0..0, cool, "", umbrella = false,
+        )
+        assertEquals("A heavy coat with a thick sweater under it, a hat, a scarf and gloves: the day has -8 to -1 °C. Rain or snow is expected: take an umbrella, and shoes that keep the water out.", dressed(-8, -1, falls = 4.0, chance = 90))
+        assertEquals("A warm coat with a sweater under it, and a scarf: the day has 1 to 6 °C.", dressed(1, 6))
+        // Athens on the day that this was written, by day and before the sun is up.
+        assertEquals("A jacket with a sweater under it: the day has 4 to 15 °C. Better in layers, as that is a wide range.", dressed(4, 15))
+        assertEquals("A warm coat with a sweater under it, and a scarf: the day has 2 to 12 °C. Better in layers, as that is a wide range.", dressed(2, 12, cool = true))
+        assertEquals("A light jacket or a cardigan over long sleeves: the day has 11 to 18 °C. It is windy, up to 55 km/h: something that keeps the wind out.", dressed(11, 18, wind = 55))
+        assertEquals("Long sleeves, or a T-shirt with a cardigan over it: the day has 15 to 23 °C. To be safe, take an umbrella as well: it may rain.", dressed(15, 23, falls = 2.4, chance = 24))
+        assertEquals("A T-shirt, and something thin for the evening: the day has 18 to 28 °C.", dressed(18, 28))
+        assertEquals("Light clothes, and a hat against the sun: the day has 25 to 38 °C.", dressed(25, 38, wind = 60))
+        assertEquals(null, Forecast.dressed(Json.read("""{"daily":{"time":["2027-01-03"],"temperature_2m_min":[null],"temperature_2m_max":[null]}}"""), false, 0..0, false, "", umbrella = false))
         // A place that is named is for the tool that looks the weather of places up, and so are the clothes for a journey.
         listOf("Τι καιρό έχει στην Αθήνα;", "Θα βρέξει αύριο στην Πάτρα;", "What's the weather in London?", "Τι να φορέσω αύριο στη Θεσσαλονίκη;", "Τι καιρό έχει στην Ελάτη;").forEach {
             assertEquals(emptyList(), suited(it), it)

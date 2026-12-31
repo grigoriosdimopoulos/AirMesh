@@ -123,6 +123,9 @@ interface Diary {
      * asks how often the gym was.
      */
     fun coming(): List<String> = emptyList()
+
+    /** Where they are, as far as that is known without waiting: "what do I have tomorrow at the office". */
+    fun places(): List<String> = emptyList()
 }
 
 /** A text message. [who] is the name that the phone has for the number, or nothing. */
@@ -391,6 +394,9 @@ class Agenda(
     /** Whether a task, read [flat], asks that and nothing else to be made of the calendar. */
     private fun watched(flat: String): Boolean = watching.containsMatchIn(flat) && !pondering(watching.replace(flat, " "))
 
+    /** What is named only to say when, or what not: "after the gym", "besides the dentist". */
+    private val beside = beginnings("μετα|πριν|αναμεσα|μεταξυ|εκτοσ|αλλο(?![\\p{L}])|αλλη(?![\\p{L}])|αλλα(?![\\p{L}])|after|before|between|besides|except|apart from|other than|else")
+
     /** Whoever asks what they had asks about a day that is over. */
     private val was = beginnings("ειχα|ειχαμε|ηταν|εκανα|εκαναμε|πηγα|πηγαμε|did i have|did we have|did i do|was|were")
 
@@ -452,9 +458,12 @@ class Agenda(
         // And when there is room is said by the hours that nothing is in, whatever the room is for: coffee, or studying.
         if (room.containsMatchIn(flat) && !made && loose(task)) return true
         val asked = left(task)
-        if (asked.isEmpty()) return true
-        return open() && diary.coming().let { titles -> asked.all { word -> titles.any { Names.about(word, it) } } }
+        return asked.isEmpty() || open() && listed(asked, having.containsMatchIn(flat))
     }
+
+    /** Whether each of the words [asked] is in the name of something in the calendar, or, for whoever asks what they [have] there, in where it is. */
+    private fun listed(asked: List<String>, have: Boolean): Boolean =
+        (diary.coming() + if (have) diary.places() else emptyList()).let { names -> asked.all { word -> names.any { Names.about(word, it) } } }
 
     /** What is to be made of the calendar may name what is in it as well: how often the gym was. */
     override suspend fun wanted(task: String): Boolean {
@@ -541,14 +550,25 @@ class Agenda(
         )
         val time = if (part != null && span.single) " " + say(greek, part.english, part.greek) else ""
         if (events.isEmpty()) return aside(greek, "Nothing is in the calendar for $named$time.", "Δεν υπάρχει τίποτα στο ημερολόγιο για $named$time.")
+        // Of what the task names, where it names something that is in the calendar: "with Maria", "at the office". Not where it
+        // only stands for a time: what is after the gym is not the gym.
+        val asked = if (beside.containsMatchIn(flat) || watching.containsMatchIn(flat)) emptyList() else left(input)
+        val meant = events.filter { event -> asked.any { Names.about(it, event.title) || Names.about(it, event.place) } }
+        var lead = ""
+        if (meant.isNotEmpty()) events = meant
+        // And where it is in there on other days and not on this one, that is the answer, and what there is follows it.
+        else if (asked.isNotEmpty() && listed(asked, have = true)) {
+            lead = say(greek, "Nothing like that is in the calendar for $named$time. What there is:", "Κάτι τέτοιο δεν υπάρχει στο ημερολόγιο για $named$time. Αυτά υπάρχουν:") + "\n"
+        }
         // For whoever asks what to look out for: what falls on top of something else, among all of it.
         val clashing = if (watching.containsMatchIn(flat)) "\n" + clashes(events, zone, today, greek, dated = !span.single) else ""
-        if (!span.single && events.size > MOST) return named.replaceFirstChar { it.uppercase() } + " (${events.size}):\n" + byDay(events, span, zone, today, greek) + clashing
+        val head = lead.ifEmpty { named.replaceFirstChar { it.uppercase() } + time + ":\n" }
+        if (!span.single && events.size > MOST) return lead.ifEmpty { named.replaceFirstChar { it.uppercase() } + " (${events.size}):\n" } + byDay(events, span, zone, today, greek) + clashing
         val lines = events.take(MOST).joinToString("\n") { event ->
             "- " + (if (span.single) "" else Days.day(maxOf(local(event, zone).first, span.from), greek, today) + ", ") + line(event, zone, greek)
         }
         val more = (events.size - MOST).takeIf { it > 0 }?.let { "\n" + say(greek, "And $it more.", "Και $it ακόμη.") }.orEmpty()
-        return named.replaceFirstChar { it.uppercase() } + time + ":\n" + lines + more + clashing
+        return head + lines + more + clashing
     }
 
     /**
@@ -873,9 +893,32 @@ class BatteryLevel(private val battery: Battery, private val open: () -> Boolean
         beginnings("βραδυ|βραδι|αποψε|απογευμα|μεσημερι|αυριο|πρωι|νυχτα|τελοσ τησ μερασ|tonight|evening|tomorrow|night|afternoon|morning|end of the day|the day"),
     )
 
+    /** What empties it, and who asks what does: "why does it drain so fast", "which app eats my battery". */
+    private val draining = beginnings(
+        "αδειαζ|τελειων|πεφτει|κατεβαιν|ξοδευ|καταναλων|τρωει|τρωνε|χανει|δεν κρατ|δεν αντεχ|κραταει λιγο|κραταει τοσο λιγο|drain|dies|dying|die(?![\\p{L}])|" +
+            "runs? out|running out|goes down|going down|los(?:es|ing)|eats|eating|uses|using up|doesn't last|does not last|not lasting",
+    )
+    private val blaming = beginnings(
+        "γιατι|τι φταιει|ποιοσ φταιει|τι μου|τι την|τι τρωει|τι ξοδευει|τι καταναλωνει|τι αδειαζει|ποια εφαρμογ|ποιεσ εφαρμογ|why|how come|what is|what's|whats|what drains|what eats|what uses|which app",
+    )
+    private val hurry = beginnings("τοσο|πολυ|γρηγορα|ευκολα|αμεσωσ|συνεχεια|μονη|ξαφνικα|εφαρμογ|so|fast|quickly|quick|apps?(?![\\p{L}])|suddenly|always")
+
+    /**
+     * Whether a task, read [flat], asks what empties the battery. That is nothing that the battery tells, and nobody
+     * is asked to guess it: a small model that was given what is read here answered that the battery drains because
+     * it is at 67%, and that somebody has to repair it.
+     */
+    private fun blamed(flat: String): Boolean = draining.containsMatchIn(flat) && blaming.containsMatchIn(flat)
+
+    /** Asked with nothing else in it, that is about the battery of this phone, whether or not it says whose. */
+    private fun mine(task: String, flat: String): Boolean = blamed(flat) && hints.containsMatchIn(flat) && left(task, draining, blaming, hurry, lasting).isEmpty()
+    override fun fits(task: String): Boolean = super.fits(task) || mine(task, flat(task))
+
     /** Whether it lasts until the evening is more than how full it is: a model says that, from what is read here. */
-    override fun weighs(flat: String): Boolean = pondering(flat) || lasting.containsMatchIn(flat)
-    override suspend fun certain(task: String): Boolean = !lasting.containsMatchIn(flat(task)) && super.certain(task)
+    override fun weighs(flat: String): Boolean = !blamed(flat) && (pondering(flat) || lasting.containsMatchIn(flat))
+    override suspend fun certain(task: String): Boolean = flat(task).let { flat ->
+        if (blamed(flat)) mine(task, flat) else !lasting.containsMatchIn(flat) && super.certain(task)
+    }
 
     override fun says(answer: String, found: String, task: String): Boolean = Facts.said(answer, found.substringBefore('%'))
 
@@ -895,6 +938,13 @@ class BatteryLevel(private val battery: Battery, private val open: () -> Boolean
         }
         return say(greek, "The battery is at ${power.percent}% and $state.", "Η μπαταρία είναι στο ${power.percent}% και $state.") +
             (power.degrees?.let { " " + say(greek, "It is ${Facts.written(it, false, 1)} °C warm.", "Έχει θερμοκρασία ${Facts.written(it, true, 1)} °C.") }.orEmpty()) +
-            (if (power.saving) " " + say(greek, "Battery saver is on.", "Η εξοικονόμηση μπαταρίας είναι ανοιχτή.") else "")
+            (if (power.saving) " " + say(greek, "Battery saver is on.", "Η εξοικονόμηση μπαταρίας είναι ανοιχτή.") else "") +
+            if (blamed(flat(input))) {
+                "\n" + say(
+                    greek,
+                    "What empties it cannot be seen from here. Android lists what each app has used, in Settings › Battery.",
+                    "Τι την αδειάζει δεν φαίνεται από εδώ. Το Android δείχνει πόσο ξόδεψε κάθε εφαρμογή, στις Ρυθμίσεις › Μπαταρία.",
+                )
+            } else ""
     }
 }

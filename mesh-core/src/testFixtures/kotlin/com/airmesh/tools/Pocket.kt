@@ -178,6 +178,7 @@ class Pocket(
             override suspend fun events(from: Instant, to: Instant) = events.filter { it.from < to && it.to > from }.sortedBy { it.from }
 
             override fun coming() = events.filter { it.to > now.minus(Duration.ofDays(35)) }.map { it.title }.distinct()
+            override fun places() = events.filter { it.to > now.minus(Duration.ofDays(35)) }.map { it.place }.filter { it.isNotBlank() }.distinct()
         },
         inbox = object : Inbox {
             override suspend fun latest(most: Int) = texts.sortedByDescending { it.at }.take(most)

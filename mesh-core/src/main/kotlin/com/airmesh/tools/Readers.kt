@@ -615,7 +615,9 @@ class Contacts(
             )
             (if (meant.size > 1) "- " else "") + person.name + ": " + listOfNotNull(
                 parts.takeIf { it.isNotEmpty() }?.joinToString("; "),
-                lacks.takeIf { it.isNotEmpty() }?.let { say(greek, "no ${it.joinToString(" or ")} is saved", "δεν έχει αποθηκευμένο ${it.joinToString(" ή ")}") },
+                lacks.takeIf { it.isNotEmpty() }?.let {
+                    say(greek, "no ${it.joinToString(" or ")} is saved", (if (it.first() == "γενέθλια") "δεν έχει αποθηκευμένα " else "δεν έχει αποθηκευμένο ") + it.joinToString(" ή "))
+                },
                 say(greek, "nothing but the name is saved", "δεν έχει αποθηκευμένο τίποτα πέρα από το όνομα").takeIf { parts.isEmpty() && lacks.isEmpty() },
             ).joinToString("; ") + "."
         }

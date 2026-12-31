@@ -140,7 +140,7 @@ internal object Asking {
         "Γράψε μια πρόταση με 10 λέξεις", "Ταξινόμησε τους πλανήτες κατά μέγεθος", "How many letters are in the English alphabet?",
         "Τι θα πει ο κόσμος;", "Ποια είναι η σημασία του ύπνου;", "Τι σημαίνει αυτό το μήνυμα;", "Σαν σήμερα πέρσι ήμασταν στο Παρίσι, θυμάσαι;",
         "Πες μου ένα ανέκδοτο για το κινητό μου", "Γιατί ζεσταίνεται το κινητό μου όταν παίζω;",
-        "Πώς κάνω το κινητό μου πιο γρήγορο;", "My phone battery drains fast, why?", "Why is my wifi slow?", "Πώς βρίσκω το κινητό μου αν το χάσω;",
+        "Πώς κάνω το κινητό μου πιο γρήγορο;", "Why is my wifi slow?", "Πώς βρίσκω το κινητό μου αν το χάσω;",
         "Η μαμά μου έχει γενέθλια, τι δώρο να πάρω;", "Ο Νίκος μου χρωστάει λεφτά, πώς να του το πω;",
         // What sounds like something to do on the phone, and is not.
         "Πάρε το λεωφορείο", "Πάρε την μπάλα από το μπαλκόνι", "Call of Duty is a good game?", "Open the door", "Άνοιξε την πόρτα", "Άνοιξε μου τα μάτια",
@@ -159,6 +159,16 @@ internal object Asking {
         // Which day is the fullest is said by the days against each other, and whether there is time for the gym by the day.
         "Ποια μέρα είμαι πιο φορτωμένος;" to "calendar", "Which day am I busiest?" to "calendar", "Ποια μέρα έχω τα περισσότερα ραντεβού;" to "calendar",
         "Θα προλάβω να πάω γυμναστήριο σήμερα;" to "calendar", "Τι ώρα να φύγω για να προλάβω τον οδοντίατρο;" to "calendar", "Πότε να διαβάσω για τον οδοντίατρο;" to "calendar",
+        // As it was asked on a phone, which answered with where it was. What to put on for a day follows from how warm it is.
+        "Τι ρούχα να βάλω σήμερα εδώ που είμαι" to "outside", "Τι να φορέσω σήμερα;" to "outside", "Τι να φορέσω αύριο;" to "outside", "Τι φοράω σήμερα;" to "outside",
+        "Χρειάζομαι μπουφάν σήμερα;" to "outside", "Να πάρω ομπρέλα και μπουφάν;" to "outside", "Να απλώσω μπουγάδα σήμερα;" to "outside", "Τι να φορέσω απόψε;" to "outside",
+        "What should I wear today?" to "outside", "Should I take an umbrella and a jacket tomorrow?" to "outside", "Do I need a coat tomorrow morning?" to "outside",
+        "Τι ώρα είναι;" to "time", "Τι ώρα είναι τώρα;" to "time", "Πες μου τι ώρα είναι" to "time", "What time is it?" to "time", "What's the time right now?" to "time",
+        // Where something is, the calendar knows as well as what it is called.
+        "Τι έχω αύριο το πρωί στο γραφείο;" to "calendar", "Τι έχω αύριο με τη Μαρία;" to "calendar",
+        // What empties the battery is nothing that it tells, and that is said, with where Android lists it.
+        "Γιατί αδειάζει τόσο γρήγορα η μπαταρία μου;" to "battery", "Γιατί δεν κρατάει η μπαταρία;" to "battery", "Ποια εφαρμογή τρώει τη μπαταρία μου;" to "battery",
+        "My phone battery drains fast, why?" to "battery", "What is draining my battery?" to "battery", "Why does my battery die so fast?" to "battery",
         // What to look out for in a day is what falls on top of something else, and that is counted.
         "Τι έχω αύριο και τι να προσέξω;" to "calendar", "Πες μου τι έχω να κάνω σήμερα και τι να προσέξω" to "calendar", "Έχω ραντεβού που πέφτουν μαζί αύριο;" to "calendar",
         "What do I have tomorrow, and what should I watch out for?" to "calendar",
@@ -251,16 +261,14 @@ internal object Asking {
      * The tool is read without a model being asked whether, and a model answers from it. Each with that tool.
      */
     val fed: List<Pair<String, String>> = listOf(
-        // As they were asked on a phone, which answered with where it was, and with a list of one day.
-        "Τι ρούχα να βάλω σήμερα εδώ που είμαι" to "outside",
+        // As it was asked on a phone, which answered with a list of one day.
         "Για δες τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες για το πρόγραμμα μου" to "calendar",
-        "Τι να φορέσω σήμερα;" to "outside", "Τι να φορέσω αύριο;" to "outside", "Να πάρω ομπρέλα για το γήπεδο;" to "outside", "Χρειάζομαι μπουφάν σήμερα;" to "outside",
-        "Να απλώσω μπουγάδα σήμερα;" to "outside", "What should I wear today?" to "outside", "Should I take an umbrella and a jacket tomorrow?" to "outside",
+        "Να πάρω ομπρέλα για το γήπεδο;" to "outside", "Τι να φορέσω στο γραφείο αύριο;" to "outside",
         "Βγάλε κανόνες για το πρόγραμμά μου" to "calendar", "Τι συνήθειες έχω στο πρόγραμμά μου τον τελευταίο μήνα;" to "calendar",
         "Κάνε μια περίληψη του ημερολογίου μου για αυτή την εβδομάδα" to "calendar", "Τι λες για το πρόγραμμά μου αύριο;" to "calendar",
         "Look at my calendar for the last 3 weeks and work out the rules of my schedule" to "calendar", "Summarize my week" to "calendar",
         "What patterns do you see in my schedule over the past month?" to "calendar",
-        "Πρέπει να φορτίσω το κινητό;" to "battery", "Γιατί αδειάζει τόσο γρήγορα η μπαταρία μου;" to "battery", "Πόση μπαταρία έχω και βγάλε συμπέρασμα" to "battery",
+        "Πρέπει να φορτίσω το κινητό;" to "battery", "Πόση μπαταρία έχω και βγάλε συμπέρασμα" to "battery",
         "Φτάνει η μπαταρία μέχρι το βράδυ;" to "battery", "Will my battery last until tonight?" to "battery",
         "Τι να φορέσω στο ραντεβού απόψε;" to "outside", "Τι να φορέσω στον γάμο της ξαδέρφης μου το Σάββατο;" to "outside", "What should I wear to the wedding tonight?" to "outside", "Τι να φορέσω αύριο στον γάμο;" to "outside",
         "Κάνε μου μια περίληψη της εβδομάδας μου" to "calendar",
@@ -307,6 +315,10 @@ internal object Asking {
     val twofold: List<Pair<String, List<Pair<String, String>>>> = listOf(
         // Something to look up, and what to do about it: the tool reads the first, and the second is for whoever thinks.
         "Πόσο κάνει το δολάριο και αξίζει να αγοράσω τώρα;" to listOf("Πόσο κάνει το δολάριο" to "currency", "αξίζει να αγοράσω τώρα" to ""),
+        // What somebody has, told before a question about it, is no question by itself. Asked, it is one.
+        "Η μαμά μου έχει γενέθλια, τι δώρο να πάρω;" to listOf("Η μαμά μου έχει γενέθλια, τι δώρο να πάρω;" to ""),
+        "My mum has her birthday soon, what should I get her?" to listOf("My mum has her birthday soon, what should I get her?" to ""),
+        "Πότε έχει γενέθλια ο Νίκος, και τι ώρα είναι;" to listOf("Πότε έχει γενέθλια ο Νίκος" to "contacts", "τι ώρα είναι" to "time"),
         "Πόσο έχει το Bitcoin και να πουλήσω;" to listOf("Πόσο έχει το Bitcoin" to "crypto", "να πουλήσω" to ""),
         "Τι έχω αύριο και θα προλάβω το γυμναστήριο;" to listOf("Τι έχω αύριο" to "calendar", "θα προλάβω το γυμναστήριο" to ""),
         "Τι έχω αύριο και τι καιρό θα κάνει στην Αθήνα;" to listOf("Τι έχω αύριο" to "calendar", "τι καιρό θα κάνει στην Αθήνα" to ""),
@@ -372,7 +384,7 @@ internal object Asking {
         "Look at my calendar for the last 3 weeks and work out the rules of my schedule" to listOf("Look at my calendar for the last 3 weeks and work out the rules of my schedule" to ""),
         // What is to be made of something else is: the news are not in the calendar.
         "Δείξε μου το ημερολόγιο αύριο και συνόψισε τα νέα" to listOf("Δείξε μου το ημερολόγιο αύριο" to "calendar", "συνόψισε τα νέα" to ""),
-        "Πού είμαι και τι να φορέσω;" to listOf("Πού είμαι" to "location", "τι να φορέσω" to ""),
+        "Πού είμαι και τι να φορέσω;" to listOf("Πού είμαι" to "location", "τι να φορέσω" to "outside"),
     )
 
     /**

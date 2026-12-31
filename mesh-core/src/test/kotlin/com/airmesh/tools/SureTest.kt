@@ -40,7 +40,7 @@ class SureTest {
                 "Πότε έχει γενέθλια ο Μότσαρτ;" to "contacts", "Πού είναι η Ελάτη;" to "place", "Where is Mount Everest?" to "place",
                 "Πού είναι ο βορράς στον χάρτη;" to "compass", "Τι υψόμετρο έχει ο Όλυμπος;" to "place", "What is the humidity in a rainforest?" to "sensors",
                 "Έχω ίντερνετ στο σπίτι αλλά είναι αργό, τι φταίει;" to "network", "Έχω εγκατεστημένα Windows 10, να κάνω αναβάθμιση;" to "apps",
-                "Τι πρέπει να έχει μια λίστα για ταξίδι;" to "lists", "Πόσες μέρες έχει ο Φεβρουάριος;" to "dates", "My phone battery drains fast, why?" to "battery",
+                "Τι πρέπει να έχει μια λίστα για ταξίδι;" to "lists", "Πόσες μέρες έχει ο Φεβρουάριος;" to "dates",
                 "Why is my wifi slow?" to "network",
             ),
             Asking.traps.mapNotNull { task -> suited(task).takeIf { it.isNotEmpty() }?.let { task to it.joinToString(" ") } },

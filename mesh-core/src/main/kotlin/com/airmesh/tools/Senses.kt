@@ -17,6 +17,12 @@ import java.math.RoundingMode
 abstract class Sense : Tool {
     final override val narrow: Boolean get() = true
 
+    /**
+     * Whether a task that is read [flat] is for this tool alone, also where it has words of others in it: what somebody
+     * wants to put on for an appointment is no question about their appointments.
+     */
+    internal open fun alone(flat: String): Boolean = false
+
     /** What it is called where people read it, in English and in Greek. */
     abstract val title: Pair<String, String>
 
@@ -221,6 +227,7 @@ internal object Sure {
         // Whatever is to be remembered is one thing, and of whoever keeps it.
         if (bidden(flat)) return emptyList()
         var sharing = tools.filterIsInstance<Sense>().filter { it.hinted(flat) }
+        if (sharing.any { it.alone(flat) }) return emptyList()
         while (sharing.size >= 2) {
             val shares = sharing.map { sense ->
                 val theirs = sense.strange(flat).filter { word -> sharing.any { it !== sense && it.owns(flat, word) } }

@@ -34,6 +34,15 @@ internal object Clauses {
             "what|what's|which|who|who's|whom|whose|when|where|why|how|is|are|am|do|does|did|can|could|will|would|should|shall|must|have|has)(?![\\p{L}\\p{N}_])",
     )
 
+    /**
+     * What somebody has, told and not asked: "my mum has her birthday, what shall I get her". That is what the question
+     * after it is about, and no question by itself: when her birthday is, nobody wants to hear.
+     */
+    private val telling = Regex("(?iu)^(?:(?:ο|η|οι|το|τα|my|our|the) )?(?:[\\p{L}'’]+ ){1,3}?(?:εχει|εχουν|has|have) (?!(?:ο|η|οι|το|τα) )(?:[\\p{L}'’]+ ?){1,4}$")
+    private val questioning = Regex(
+        "(?iu)(?<![\\p{L}])(?:τι|ποιοσ|ποια|ποιο|ποιοι|ποιεσ|ποιον|ποτε|ποσο|ποση|ποσα|ποσοι|ποσεσ|γιατι|εχω|εχουμε|ειχα|what|which|who|when|where|why|how|do|does|did|is|are|i|we)(?![\\p{L}])",
+    )
+
     /** "Where" and "how" of Greek, which without their accent are "that": only the accent tells them apart. */
     private val accented = Regex("^(?:πού|πώς)(?![\\p{L}\\p{N}_])", RegexOption.IGNORE_CASE)
     private val quotes = Regex("«[^»]*»|“[^”]*”|\"[^\"]*\"")
@@ -92,7 +101,9 @@ internal object Clauses {
             val order = Orders.at(flat, next)
             val told = order != null && (!carrying || flat[order.words.last] in 'α'..'ω')
             if (carrying && !told && flat[match.range.first] !in ".;!?·") return@forEach
-            val begins = told || bidding.matchesAt(flat, next) || !keeping && (asking.matchesAt(flat, next) || accented.containsMatchIn(read.text.substring(read.place(next))))
+            val before = flat.substring(starts.lastOrNull()?.second ?: 0, match.range.first).trim()
+            val background = flat[match.range.first] == ',' && telling.containsMatchIn(before) && !questioning.containsMatchIn(before) && !bidding.matchesAt(before, 0)
+            val begins = told || bidding.matchesAt(flat, next) || !keeping && !background && (asking.matchesAt(flat, next) || accented.containsMatchIn(read.text.substring(read.place(next))))
             if (begins) starts += match.range.first to next
         }
         if (starts.isEmpty()) return listOf(task.trim())

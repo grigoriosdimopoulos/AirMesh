@@ -873,7 +873,7 @@ class Agency(
         // clothes to put on is not answered by where the phone is. Then a model answers, from what was read. But not from
         // what a tool said that is no finding: what it did, or what it has to be told first. That stands as the tool said it.
         if (all.isNotEmpty() && !(unanswered && brain != null) && all.all { answers(it) && (it.closed || it.away || it.stands || it in settled) }) {
-            val told = all.filter { it.worked }.map { it.text.trim() }.distinct() + all.filter { it.closed || it.away }.map(::closed).distinct()
+            val told = once(all.filter { it.worked }.map { it.text.trim() }.distinct()).filter { it.isNotEmpty() } + all.filter { it.closed || it.away }.map(::closed).distinct()
             return (told + listOfNotNull(Briefs.unthought(greek).takeIf { unanswered })).joinToString("\n\n")
         }
         if (brain == null) return null
@@ -886,7 +886,7 @@ class Agency(
             // once more for whether to take an umbrella, is said once.
             val unsaid = from.filter { found ->
                 found.worked && !found.stands && tool(found.call.tool).let { tool -> (tool.quoted || found.text.length <= Deed.MAX_INPUT) && !tool.says(answer, found.text, task) }
-            }.map { it.text.trim() }.distinct().filter { it !in above }
+            }.map { it.text.trim() }.distinct().filter { it !in above }.map { once(above.toList() + it).last() }.filter { it.isNotEmpty() }
             // Sums stand one below the other. What has lines of its own stands apart.
             val quoted = unsaid.joinToString(if (unsaid.any { '\n' in it }) "\n\n" else "\n")
             // What a tool did or wants to be told, the model has not read: it is said below, as the tool said it.
@@ -903,7 +903,7 @@ class Agency(
                 above = known.filter { !it.first.closed && !it.first.away }.map { it.first.text.trim() },
             )
             return (known.map { (found, at) -> at to if (found.closed || found.away) closed(found) else found.text.trim() } + ((open.firstOrNull() ?: Int.MAX_VALUE) to rest))
-                .sortedBy { it.first }.map { it.second }.filter { it.isNotBlank() }.distinct().joinToString("\n\n")
+                .sortedBy { it.first }.map { it.second }.filter { it.isNotBlank() }.distinct().let(::once).filter { it.isNotEmpty() }.joinToString("\n\n")
         }
         return worded(errand.answering(done), all)
     }
@@ -919,6 +919,21 @@ class Agency(
         val kept = lines.filter { bare(it) !in known }
         if (known.isEmpty() || kept.size == lines.size) return answer
         return if (kept.all { it.isBlank() || it.trimEnd().endsWith(':') }) "" else kept.joinToString("\n").trim()
+    }
+
+    /**
+     * The same [texts], which are told one below the other, without what one of them says again: where it has a heading
+     * that stood in one before it, "the weather where you are:", the lines below it that stood there as well are left
+     * out, and the heading with them where nothing else is below it. The weather of a day is read once for what it is
+     * like, and once more for what to put on. A text that says nothing new is empty.
+     */
+    private fun once(texts: List<String>): List<String> = texts.mapIndexed { index, text ->
+        val before = texts.take(index).flatMap { it.lines() }.mapTo(HashSet()) { it.trim() }
+        val lines = text.lines()
+        val head = lines.indexOfFirst { it.trimEnd().endsWith(':') && it.trim() in before }
+        if (head < 0) return@mapIndexed text
+        val below = lines.drop(head + 1).filter { it.trim() !in before }
+        (lines.take(head) + if (below.all { it.isBlank() }) emptyList() else listOf(lines[head]) + below).joinToString("\n").trim()
     }
 
     /**

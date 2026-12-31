@@ -29,8 +29,11 @@ class WorldClock(private val clock: () -> Instant = Instant::now, private val zo
             "time zone|timezone|local time|current time",
     )
 
-    /** With a place in it. What time it is here, the model was told. */
-    override fun fits(task: String): Boolean = hints.containsMatchIn(flat(task)) && Atlas.find(task).isNotEmpty()
+    /** Asked about no place, and about nothing else either, that is the time here. */
+    private val now = beginnings("τι ωρα ειναι|τι ωρα εχουμε|τι ωρα εχει|τι ωρα πηγε|what time is it|what'?s the time|what is the time|current time")
+    private fun here(flat: String): Boolean = now.containsMatchIn(flat) && Rest.of(flat, listOf(now, beginnings("ωρα(?![\\p{L}])|time(?![\\p{L}])"))).isEmpty()
+
+    override fun fits(task: String): Boolean = flat(task).let { hints.containsMatchIn(it) && Atlas.find(task).isNotEmpty() || here(it) }
 
     override val terms get() = listOf(
         Days.vocabulary,
@@ -38,7 +41,7 @@ class WorldClock(private val clock: () -> Instant = Instant::now, private val zo
     )
 
     /** With nothing in it but places and the time. */
-    override suspend fun certain(task: String): Boolean = left(task, places = true).isEmpty()
+    override suspend fun certain(task: String): Boolean = here(flat(task)) || left(task, places = true).isEmpty()
 
     override fun says(answer: String, found: String, task: String): Boolean = Facts.said(answer, clocks.findAll(found).joinToString(" ") { it.value })
 
@@ -48,7 +51,7 @@ class WorldClock(private val clock: () -> Instant = Instant::now, private val zo
         val now = clock().atZone(here)
         val places = Atlas.find(input).take(MOST)
         fun day(moment: ZonedDateTime) = Days.day(moment.toLocalDate(), greek, now.toLocalDate())
-        if (places.isEmpty()) return say(greek, "It is ${Days.hour(now.toLocalTime())} here, ${day(now)}.", "Εδώ η ώρα είναι ${Days.hour(now.toLocalTime())}, ${day(now)}.")
+        if (places.isEmpty()) return say(greek, "It is ${Days.hour(now.toLocalTime())}, ${day(now)}.", "Η ώρα είναι ${Days.hour(now.toLocalTime())}, ${day(now)}.")
 
         val said = Clocks.find(input)
         if (said != null) {
