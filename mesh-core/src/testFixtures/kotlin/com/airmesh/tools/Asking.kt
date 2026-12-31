@@ -159,6 +159,9 @@ internal object Asking {
         // Which day is the fullest is said by the days against each other, and whether there is time for the gym by the day.
         "Ποια μέρα είμαι πιο φορτωμένος;" to "calendar", "Which day am I busiest?" to "calendar", "Ποια μέρα έχω τα περισσότερα ραντεβού;" to "calendar",
         "Θα προλάβω να πάω γυμναστήριο σήμερα;" to "calendar", "Τι ώρα να φύγω για να προλάβω τον οδοντίατρο;" to "calendar", "Πότε να διαβάσω για τον οδοντίατρο;" to "calendar",
+        // What to look out for in a day is what falls on top of something else, and that is counted.
+        "Τι έχω αύριο και τι να προσέξω;" to "calendar", "Πες μου τι έχω να κάνω σήμερα και τι να προσέξω" to "calendar", "Έχω ραντεβού που πέφτουν μαζί αύριο;" to "calendar",
+        "What do I have tomorrow, and what should I watch out for?" to "calendar",
         // Whether to take an umbrella is said by the rain of the day.
         "Να πάρω ομπρέλα;" to "outside", "Χρειάζομαι ομπρέλα αύριο;" to "outside", "Χρειάζεται ομπρέλα σήμερα;" to "outside", "Πρέπει να πάρω αδιάβροχο το Σάββατο;" to "outside",
         "Do I need an umbrella tomorrow?" to "outside", "Should I take a raincoat on Saturday?" to "outside",

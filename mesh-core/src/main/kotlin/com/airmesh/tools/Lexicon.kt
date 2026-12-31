@@ -45,6 +45,8 @@ class Dictionary(private val web: Web) : Sense() {
                 ?: forms.takeIf { !isGreek(word) }?.firstNotNullOfOrNull { inEnglish(it) }?.also { source = "Από το αγγλικό Βικιλεξικό." }
         } ?: throw ToolException(Deed.Outcome.NOTHING, "The dictionary has no entry for \"$word\".")
         return buildString {
+            // The word that the one asked about is a form of, and not the word itself: that is said, before what it means.
+            if (flat(entry.word) != flat(word)) append("Το «$word» δεν έχει δικό του λήμμα. Το πιο κοντινό είναι το «${entry.word}»:\n")
             entry.kinds.forEach { (kind, meanings) ->
                 append(entry.word)
                 if (kind.isNotBlank()) append(" (${kind.lowercase()})")
@@ -62,11 +64,13 @@ class Dictionary(private val web: Web) : Sense() {
     private suspend fun inGreek(word: String): Entry? = page("$GREEK&titles=${Web.asked(word)}")?.let { (title, text) -> entry(title, text) }
 
     /**
-     * The entry for a word that is not listed the way it was written: without its accent, mostly. The dictionary is
-     * asked to look for it, and what it finds counts where it is the same word, letter by letter.
+     * The entry for a word that is not listed the way it was written. The dictionary is asked to look for it, and
+     * what it finds counts where it is the same word, letter by letter: written without its accent, mostly. Or where
+     * it is the word that the one asked about is a form of, as "τρέχω" is for "τρέχει", which has no page of its own.
      */
     private suspend fun sought(word: String): Entry? =
-        page("$GREEK&generator=search&gsrlimit=1&gsrsearch=${Web.asked(word)}")?.takeIf { (title, _) -> title != word && flat(title) == flat(word) }?.let { (title, text) -> entry(title, text) }
+        page("$GREEK&generator=search&gsrlimit=1&gsrsearch=${Web.asked(word)}")?.takeIf { (title, _) -> title != word && (flat(title) == flat(word) || akin(word, title)) }
+            ?.let { (title, text) -> entry(title, text) }
 
     /** The first page that the Greek dictionary answers with, by its name and what it says. */
     private suspend fun page(asked: String): Pair<String, String>? {
@@ -135,8 +139,30 @@ class Dictionary(private val web: Web) : Sense() {
         /** The parts of an entry that are not a meaning. */
         private val other = beginnings(
             "ετυμολογ|προφορ|αναφορ|πηγεσ|πηγη|σημειωσ|συνδεσμ|δειτε|βλεπε|βιβλιογραφ|κλιση|συγγενικ|συνωνυμ|αντιθετ|αντωνυμ|μεταφρασ|εκφρασεισ|παραγωγ|συνθετ|πολυλεκτικ|παροιμι|" +
-                "αλλεσ μορφεσ|συμφραστικ|ομορριζ|υπωνυμ|υπερωνυμ|ταυτοσημ|μεταγραφ|συλλαβισμ",
+                "αλλεσ μορφεσ|αλλεσ γραφεσ|αλλη γραφη|συμφραστικ|ομορριζ|υπωνυμ|υπερωνυμ|ταυτοσημ|μεταγραφ|συλλαβισμ|υποκοριστικ|μεγεθυντικ|διαλεκτικ|απογον",
         )
+
+        /** A part of speech begins with the word itself, in bold and in a paragraph of its own, before anything is listed. */
+        private val headed = Regex("(?is)^\\s*<p\\b[^>]*>(?:(?!</p\\b).)*?<b\\b")
+
+        /** How many letters two forms of a word begin alike with at the least, and how many the one that is listed ends with besides. */
+        private const val STEM = 3
+        private const val ENDING = 2
+
+        /** And how many the one that was asked about may end with: "-ουμε", "-ονται". */
+        private const val INFLECTED = 5
+
+        /**
+         * Whether [listed] may be the word that [asked] is a form of: they begin alike, almost as far as the shorter of
+         * them goes, and differ in how they end. Greek words are told apart by their endings, and listed by one of them.
+         */
+        fun akin(asked: String, listed: String): Boolean {
+            val form = flat(asked)
+            val entry = flat(listed)
+            if (' ' in form || ' ' in entry) return false
+            val alike = form.commonPrefixWith(entry).length
+            return alike >= maxOf(STEM, minOf(form.length, entry.length) - ENDING) && entry.length - alike <= ENDING && form.length - alike <= INFLECTED
+        }
         private val heading = Regex("(?is)<h([2-6])\\b[^>]*>(.*?)</h\\1\\s*>")
         private val numbered = Regex("(?i)<ol\\b[^>]*>")
         private val bulleted = Regex("(?i)<ul\\b[^>]*>")
@@ -180,11 +206,12 @@ class Dictionary(private val web: Web) : Sense() {
 
         /**
          * The lines of the first numbered list in [html], each without the lists that stand further in below it. Where
-         * none is numbered, those of the first list that is not: the page of a form of a word says in one such line
-         * which form it is, and of which word.
+         * none is numbered, those of the first list that is not, below the word itself: many pages list what a word
+         * means so, and the page of a form of a word says in one such line which form it is, and of which word. Other
+         * lists of that kind are the diminutives of a word, or other ways to write it, and those begin with no word.
          */
         private fun listed(html: String): List<String> {
-            val opening = numbered.find(html) ?: bulleted.find(html) ?: return emptyList()
+            val opening = numbered.find(html) ?: bulleted.find(html)?.takeIf { headed.containsMatchIn(html.substring(0, it.range.first)) } ?: return emptyList()
             val items = ArrayList<StringBuilder>()
             var inside = 0
             var at = opening.range.last + 1

@@ -164,22 +164,34 @@ class LiveTest {
         // a word, a name, letters that stand for words. Each page that nothing was made of is printed as the dictionary
         // sends it, and so are two that are kept as samples: whoever teaches this to read a page has to see the page.
         val address = "https://el.wiktionary.org/w/api.php?action=query&prop=extracts&redirects=1&format=json&formatversion=2&titles="
-        val shown = setOf("τρέχω", "όμορφος")
-        val unread = listOf("τρέχω", "όμορφος", "καλός", "κεφάλι", "θάλασσα", "γρήγορα", "παιδιά", "τρέχει", "Αθήνα", "SMS").filter { word ->
+        val shown = setOf("γρήγορα", "παιδιά")
+        val answers = LinkedHashMap<String, String>()
+        val unread = listOf("τρέχω", "όμορφος", "καλός", "κεφάλι", "θάλασσα", "γρήγορα", "παιδιά", "τρέχει", "σπίτια", "Αθήνα", "SMS").filter { word ->
             val said = try {
                 told("dictionary", "Τι σημαίνει η λέξη $word;")
             } catch (e: AssertionError) {
                 println("    ✗ ${e.message}")
                 ""
             }
+            answers[word] = said
             val read = said.lines().size >= 3 && "==" !in said && "<" !in said && "Κατηγορία" !in said
             if (!read || word in shown) {
                 Thread.sleep(3_000)
-                laidOut(address + Web.asked(word), most = if (word in shown) 14_000 else 7_000)
+                laidOut(address + Web.asked(word), most = 7_000)
             }
             !read
         }
         assertEquals(emptyList(), unread, "Pages of the Greek dictionary that nothing was made of")
+        // What a page lists besides what the word means is none of its meanings: its diminutives, how it is said
+        // elsewhere, other ways to write it.
+        listOf("υποκοριστικά", "διαλεκτικοί τύποι", "άλλες γραφές", "άλλες μορφές", "συνώνυμα", "αντώνυμα", "εκφράσεις", "συγγενικά", "σύνθετα").forEach { kind ->
+            answers.forEach { (word, said) -> assertTrue("($kind)" !in said, "A list of the page of $word was taken for its meanings: $kind\n$said") }
+        }
+        assertTrue("που ευχαριστεί" in answers.getValue("όμορφος"), answers.getValue("όμορφος"))
+        // A form of a word that has no page of its own is answered with the word that it is a form of, and that is said.
+        listOf("τρέχει" to "τρέχω", "σπίτια" to "σπίτι").forEach { (form, listed) ->
+            answers.getValue(form).let { assertTrue(it.startsWith("$form (") || it.startsWith("Το «$form» δεν έχει δικό του λήμμα. Το πιο κοντινό είναι το «$listed»:\n$listed ("), it) }
+        }
         // The examples of that verb, which a page that is read as plain text lists like its meanings.
         val runs = told("dictionary", "Τι σημαίνει η λέξη τρέχω;")
         listOf("τρέξε να πάρεις", "οι εξελίξεις τρέχουν", "τρέχει η μύτη").forEach { assertTrue(it !in runs, "An example was taken for a meaning: $it\n$runs") }

@@ -378,6 +378,19 @@ class Agenda(
     )
     private val alarm = beginnings("ξυπνητηρι|alarm")
 
+    /**
+     * Who asks what to look out for in their days. A list of hours does not say that by itself, and a small model that
+     * is asked writes the list once more. What there is to look out for in a calendar is what falls on top of
+     * something else, and that is counted.
+     */
+    private val watching = beginnings(
+        "τι να προσεξ|τι πρεπει να προσεξ|τι θα πρεπει να προσεξ|κατι να προσεξ|να προσεξ|πεφτουν μαζι|πεφτει πανω|συμπιπτ|επικαλυπτ|" +
+            "what should i watch out for|what should i look out for|anything to watch out for|anything to look out for|watch out for|watch out|look out for|overlap|clash",
+    )
+
+    /** Whether a task, read [flat], asks that and nothing else to be made of the calendar. */
+    private fun watched(flat: String): Boolean = watching.containsMatchIn(flat) && !pondering(watching.replace(flat, " "))
+
     /** Whoever asks what they had asks about a day that is over. */
     private val was = beginnings("ειχα|ειχαμε|ηταν|εκανα|εκαναμε|πηγα|πηγαμε|did i have|did we have|did i do|was|were")
 
@@ -388,7 +401,7 @@ class Agenda(
     /** A plan of days: of the owner when it stands with days, and otherwise of a cinema as well. */
     private val plan = beginnings("προγραμμα|schedule|timetable|routine|ρουτινα")
 
-    override val terms get() = listOf(having, whenever, was, often, room, against, Days.vocabulary, more)
+    override val terms get() = listOf(having, whenever, was, often, room, against, watching, Days.vocabulary, more)
     private val more = beginnings(
         "κανονισ|προγραμμα|ελευθερ|απασχολημεν|κλεισμεν|να κανω|να παω|πωσ ειναι|πωσ παει|πωσ μοιαζει|γενικα|συνολ|εκανα|εκαναμε|κανω|κανουμε|πηγα|πηγαμε|παω|παμε|" +
             "planned|scheduled|coming up|free|busy|booked|to do|going on|schedule|routine|ρουτινα|how is|how does|how's|look like|looks like|looking|" +
@@ -399,7 +412,7 @@ class Agenda(
      * What is compared, or summed up, is made of a stretch of days as much as rules are. But which day is the fullest
      * needs nobody to make anything of it: the days against each other say that.
      */
-    override fun weighs(flat: String): Boolean = pondering(flat) || against.containsMatchIn(flat) && !whenever.containsMatchIn(flat)
+    override fun weighs(flat: String): Boolean = pondering(flat) && !watched(flat) || against.containsMatchIn(flat) && !whenever.containsMatchIn(flat)
 
     override val daily get() = true
 
@@ -433,10 +446,11 @@ class Agenda(
         // What is the most of something is read off the calendar by a model, and not said by a list. Unless it is a day:
         // which one is the fullest is said by the days against each other, see [digest].
         if (against.containsMatchIn(flat) && !whenever.containsMatchIn(flat)) return false
+        val made = pondering(flat) && !watched(flat)
         // A question about the owner's time that names something of the calendar: what the calendar has of that name.
-        if (!pondering(flat) && anchored(task, flat)) return true
+        if (!made && anchored(task, flat)) return true
         // And when there is room is said by the hours that nothing is in, whatever the room is for: coffee, or studying.
-        if (room.containsMatchIn(flat) && !pondering(flat) && loose(task)) return true
+        if (room.containsMatchIn(flat) && !made && loose(task)) return true
         val asked = left(task)
         if (asked.isEmpty()) return true
         return open() && diary.coming().let { titles -> asked.all { word -> titles.any { Names.about(word, it) } } }
@@ -512,7 +526,8 @@ class Agenda(
                 "\n" + (if (until in 1 until 24 * 60) say(greek, "It begins in ${Spans.told(until, false)}. ", "Αρχίζει σε ${Spans.told(until, true)}. ") else "") +
                     say(greek, "How long the way there takes is not known here: leave that much earlier.", "Πόση ώρα θέλει ο δρόμος ως εκεί δεν είναι γνωστό εδώ: φύγε τόσο νωρίτερα.")
             }.orEmpty()
-            return "$head:\n" + listed.joinToString("\n") { "- ${Days.day(local(it, zone).first, greek, today)}, ${line(it, zone, greek)}" } + leave
+            return "$head:\n" + listed.joinToString("\n") { "- ${Days.day(local(it, zone).first, greek, today)}, ${line(it, zone, greek)}" } + leave +
+                if (watching.containsMatchIn(flat)) "\n" + clashes(listed, zone, today, greek, dated = true) else ""
         }
 
         var events = diary.events(start(span.from), start(span.to.plusDays(1)))
@@ -526,12 +541,37 @@ class Agenda(
         )
         val time = if (part != null && span.single) " " + say(greek, part.english, part.greek) else ""
         if (events.isEmpty()) return aside(greek, "Nothing is in the calendar for $named$time.", "Δεν υπάρχει τίποτα στο ημερολόγιο για $named$time.")
-        if (!span.single && events.size > MOST) return named.replaceFirstChar { it.uppercase() } + " (${events.size}):\n" + byDay(events, span, zone, today, greek)
+        // For whoever asks what to look out for: what falls on top of something else, among all of it.
+        val clashing = if (watching.containsMatchIn(flat)) "\n" + clashes(events, zone, today, greek, dated = !span.single) else ""
+        if (!span.single && events.size > MOST) return named.replaceFirstChar { it.uppercase() } + " (${events.size}):\n" + byDay(events, span, zone, today, greek) + clashing
         val lines = events.take(MOST).joinToString("\n") { event ->
             "- " + (if (span.single) "" else Days.day(maxOf(local(event, zone).first, span.from), greek, today) + ", ") + line(event, zone, greek)
         }
         val more = (events.size - MOST).takeIf { it > 0 }?.let { "\n" + say(greek, "And $it more.", "Και $it ακόμη.") }.orEmpty()
-        return named.replaceFirstChar { it.uppercase() } + time + ":\n" + lines + more
+        return named.replaceFirstChar { it.uppercase() } + time + ":\n" + lines + more + clashing
+    }
+
+    /**
+     * What among [events] is at the same time as something else, each two with the time that they share, and with
+     * their day where they are [dated]. What takes a whole day, like a birthday, is in the way of nothing.
+     */
+    private fun clashes(events: List<Event>, zone: ZoneId, today: LocalDate, greek: Boolean, dated: Boolean): String {
+        val timed = events.filter { !it.allDay && it.to.isAfter(it.from) }.sortedBy { it.from }
+        val shared = ArrayList<String>()
+        for (first in timed.indices) {
+            for (second in first + 1 until timed.size) {
+                // In the order in which they begin: what begins after this one is over, and all that follows it, is clear of it.
+                if (!timed[second].from.isBefore(timed[first].to)) break
+                val from = timed[second].from.atZone(zone)
+                val to = minOf(timed[first].to, timed[second].to).atZone(zone)
+                fun title(event: Event) = clipped(event.title.trim().ifEmpty { say(greek, "(no title)", "(χωρίς τίτλο)") }, 40)
+                shared += "- " + (if (dated) Days.day(from.toLocalDate(), greek, today) + ", " else "") + Days.hour(from.toLocalTime()) + "–" + Days.hour(to.toLocalTime()) + ": " +
+                    title(timed[first]) + say(greek, " and ", " και ") + title(timed[second])
+            }
+        }
+        if (shared.isEmpty()) return say(greek, "Nothing in it is at the same time as something else.", "Τίποτα δεν πέφτει πάνω σε κάτι άλλο.")
+        val more = (shared.size - CLASHES).takeIf { it > 0 }?.let { "\n" + say(greek, "And $it more.", "Και $it ακόμη.") }.orEmpty()
+        return say(greek, "Look out, these are at the same time:", "Πρόσεξε, πέφτουν την ίδια ώρα:") + "\n" + shared.take(CLASHES).joinToString("\n") + more
     }
 
     /**
@@ -783,6 +823,9 @@ class Agenda(
     private companion object {
         const val MOST = 12
         const val LOOKS_AHEAD = 30L
+
+        /** How many pairs of things that are at the same time are told. */
+        const val CLASHES = 4
 
         /** How many days are told with a line each. */
         const val MOST_DAYS = 14

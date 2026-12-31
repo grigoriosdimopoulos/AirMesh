@@ -961,15 +961,24 @@ class OwnToolsTest {
         // The model is asked with the mark that the task asked with.
         assertTrue("τι να φορέσω;" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
         // A model that has nothing to add writes the list again, under a line that promises more. Neither is kept.
-        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) Calls.NONE else "Πρέπει να προσέξεις τα εξής:\n- 18:00–19:30 Γυμναστήριο\n* **10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)**" }
-        val care = anna.agency.start("Τι έχω σήμερα και τι να προσέξω;")
+        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) Calls.NONE else "Το πιο σημαντικό είναι τα εξής:\n- 18:00–19:30 Γυμναστήριο\n* **10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)**" }
+        val care = anna.agency.start("Τι έχω σήμερα και ποιο είναι το πιο σημαντικό;")
         delay(5_000)
-        assertTrue(anna.task(care).result.orEmpty().let { it.startsWith("Σήμερα, Τρίτη 29 Δεκεμβρίου:\n- 10:30–11:15 Οδοντίατρος") && it.endsWith("- 18:00–19:30 Γυμναστήριο") && "προσέξεις" !in it }, anna.task(care).result)
+        assertTrue(anna.task(care).result.orEmpty().let { it.startsWith("Σήμερα, Τρίτη 29 Δεκεμβρίου:\n- 10:30–11:15 Οδοντίατρος") && it.endsWith("- 18:00–19:30 Γυμναστήριο") && "σημαντικό" !in it }, anna.task(care).result)
         // What it does add stays, without the lines that it said again.
-        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) Calls.NONE else "Πρόσεξε να μην αργήσεις:\n- 10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)\nΕίναι στο κέντρο." }
-        val late = anna.agency.start("Τι έχω σήμερα και τι να προσέξω;")
+        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) Calls.NONE else "Ο οδοντίατρος, μην αργήσεις:\n- 10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)\nΕίναι στο κέντρο." }
+        val late = anna.agency.start("Τι έχω σήμερα και ποιο είναι το πιο σημαντικό;")
         delay(5_000)
-        assertTrue(anna.task(late).result.orEmpty().endsWith("- 18:00–19:30 Γυμναστήριο\n\nΠρόσεξε να μην αργήσεις:\nΕίναι στο κέντρο."), anna.task(late).result)
+        assertTrue(anna.task(late).result.orEmpty().endsWith("- 18:00–19:30 Γυμναστήριο\n\nΟ οδοντίατρος, μην αργήσεις:\nΕίναι στο κέντρο."), anna.task(late).result)
+        // What to look out for in a day is counted by the calendar, and no model is asked.
+        anna.script.thoughts.clear()
+        val watch = anna.agency.start("Τι έχω σήμερα και τι να προσέξω;")
+        delay(5_000)
+        assertEquals(
+            "Σήμερα, Τρίτη 29 Δεκεμβρίου:\n- 10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)\n- 18:00–19:30 Γυμναστήριο\nΤίποτα δεν πέφτει πάνω σε κάτι άλλο.",
+            anna.task(watch).result,
+        )
+        assertEquals(emptyList(), anna.script.thoughts.map { it.asked })
         anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) (if ("τρένο" in thought.text) "weather: [Place]" else "search: τι πουλήσω") else "Αυτό το αποφασίζεις εσύ." }
         anna.script.thoughts.clear()
         // And when there is time for something is said by the hours that nothing is in.

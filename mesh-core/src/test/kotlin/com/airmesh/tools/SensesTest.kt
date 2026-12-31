@@ -26,6 +26,9 @@ class SensesTest {
     /** The tools that a model would be told of for a task. */
     private fun suited(task: String): List<String> = tools.filter { it.suits(task) }.map { it.name }
 
+    /** The tools that answer a task by themselves, without a model being asked. */
+    private fun sure(task: String): List<String> = runBlocking { tools.filter { it.sure(task) }.map { it.name } }
+
     /** What a tool says to a task that is for it. */
     private fun said(name: String, task: String): String {
         val tool = tool(name)
@@ -225,6 +228,42 @@ class SensesTest {
         listOf("Τι κάνω αν χάσω το κινητό μου;", "Τι έκανα λάθος;", "Τι κάνω λάθος στη ζωή μου;").forEach { assertEquals(emptyList(), suited(it), it) }
         // And something that is over is told as that, to whoever asks when it is.
         assertEquals("Δεν έρχεται κάτι τέτοιο στο ημερολόγιο. Το πιο πρόσφατο:\n- Τετάρτη 23 Δεκεμβρίου, 17:00–18:00 Κομμωτήριο", said("calendar", "Πότε έχω κομμωτήριο;"))
+    }
+
+    @Test
+    fun `what to look out for in a day is what falls on top of something else`() {
+        pocket.routine()
+        // The lesson ends half an hour after the gym has begun.
+        val today = "Τι έχω σήμερα και τι να προσέξω;"
+        assertEquals(listOf("calendar"), sure(today))
+        assertFalse(runBlocking { tool("calendar").feeds(today) }, "Counted, and not for a model to make something of")
+        assertEquals(
+            "Σήμερα, Τρίτη 29 Δεκεμβρίου:\n- 08:00–09:00 Τρέξιμο\n- 09:00–10:00 Διάβασμα\n- 10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)\n- 17:00–18:30 Αγγλικά\n- 18:00–19:30 Γυμναστήριο\n" +
+                "Πρόσεξε, πέφτουν την ίδια ώρα:\n- 18:00–18:30: Αγγλικά και Γυμναστήριο",
+            said("calendar", today),
+        )
+        // Two things at nine, and one that begins as they end, which is in the way of neither.
+        assertEquals(
+            "Tomorrow, Wednesday 30 December:\n- 08:00–09:00 Τρέξιμο\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)\n- 09:00–10:00 Διάβασμα\n- 10:00–12:00 Γυμναστική\n- 13:30–14:30 Φαγητό με τη Μαρία\n" +
+                "Look out, these are at the same time:\n- 09:00–10:00: Σύσκεψη ομάδας and Διάβασμα",
+            said("calendar", "What do I have tomorrow, and what should I watch out for?"),
+        )
+        // A birthday takes the whole day and is in the way of nothing.
+        assertEquals(
+            "Μεθαύριο, Πέμπτη 31 Δεκεμβρίου:\n- όλη μέρα: Γενέθλια Νίκου\n- 08:00–09:00 Τρέξιμο\n- 09:00–10:00 Διάβασμα\n- 17:00–18:30 Αγγλικά\nΤίποτα δεν πέφτει πάνω σε κάτι άλλο.",
+            said("calendar", "Τι έχω την Πέμπτη και τι να προσέξω;"),
+        )
+        // Over a week, each with its day.
+        said("calendar", "Έχω ραντεβού που πέφτουν μαζί αυτή την εβδομάδα;").let { week ->
+            assertTrue(
+                week.endsWith("\nΠρόσεξε, πέφτουν την ίδια ώρα:\n- Τρίτη 29 Δεκεμβρίου, 18:00–18:30: Αγγλικά και Γυμναστήριο\n- Τετάρτη 30 Δεκεμβρίου, 09:00–10:00: Σύσκεψη ομάδας και Διάβασμα"),
+                week,
+            )
+        }
+        // With something else to be made of the calendar it is for a model, as ever.
+        assertEquals(emptyList(), sure("Τι έχω αύριο, τι να προσέξω και βγάλε κανόνες;"))
+        // And what to look out for when buying a car is in no calendar.
+        assertEquals(emptyList(), suited("Τι να προσέξω όταν αγοράζω αυτοκίνητο;"))
     }
 
     @Test

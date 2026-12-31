@@ -493,14 +493,23 @@ class WorldTest {
         assertEquals(eudaimonia, said("dictionary", "Τι σημαίνει η λέξη ευδαιμονία;"))
         // The dictionary hears of the word, and of nothing else.
         assertEquals(listOf("$greek&titles=ευδαιμονία"), asked())
-        // A word of every day, with an example below each meaning: the examples are none, however the page writes them,
-        // and of many meanings the first four are told.
-        assertEquals(
-            "τρέχω (ρήμα):\n1. κινούμαι γρήγορα με τα πόδια\n2. ενεργώ με ταχύτητα για να αντιμετωπίσω κάτι επείγον, σπεύδω\n" +
-                "3. (μεταφορικά) κινούμαι, μεταβάλλομαι με ταχύτητα\n4. (για υγρά) ρέω\nΑπό το Βικιλεξικό.",
-            said("dictionary", "Τι σημαίνει η λέξη τρέχω;"),
-        )
+        // A word of every day, with an example below some of its meanings: the examples are none, and neither is what
+        // the page lists further down, or what the word meant in an older Greek. Of many meanings the first four are told.
+        val runs = "τρέχω (ρήμα):\n1. χρησιμοποιώ τα πόδια μου για να κινηθώ γρήγορα\n2. συμμετέχω σε αγώνα δρόμου ή ταχύτητας\n" +
+            "3. ενεργώ με ταχύτητα για να αντιμετωπίσω κάτι επείγον, σπεύδω\n4. (μεταφορικά) κινούμαι, μεταβάλλομαι με ταχύτητα\nΑπό το Βικιλεξικό."
+        assertEquals(runs, said("dictionary", "Τι σημαίνει η λέξη τρέχω;"))
         assertEquals(listOf("$greek&titles=τρέχω"), asked())
+        // A form of that verb has no page of its own. The dictionary is asked to look for it, and what it finds is the
+        // verb: that is told, as the nearest that there is.
+        assertEquals("Το «τρέχει» δεν έχει δικό του λήμμα. Το πιο κοντινό είναι το «τρέχω»:\n$runs", said("dictionary", "Τι σημαίνει η λέξη τρέχει;"))
+        assertEquals(listOf("$greek&titles=τρέχει", "$greek&generator=search&gsrlimit=1&gsrsearch=τρέχει"), asked())
+        // But not whatever a search finds first: a word that does not begin like the one asked about is another word.
+        assertEquals(Deed.Outcome.NOTHING, refused("dictionary", "Τι σημαίνει η λέξη τραπεζάκι;").outcome)
+        assertEquals(listOf("$greek&titles=τραπεζάκι", "$greek&generator=search&gsrlimit=1&gsrsearch=τραπεζάκι"), asked())
+        listOf("τρέχει" to "τρέχω", "τρέχουμε" to "τρέχω", "παιδιά" to "παιδί", "όμορφη" to "όμορφος", "γάτες" to "γάτα", "θάλασσες" to "θάλασσα", "ανθρώπων" to "άνθρωπος")
+            .forEach { (form, listed) -> assertTrue(Dictionary.akin(form, listed), "$form is a form of $listed") }
+        listOf("και" to "καιρός", "τραπεζάκι" to "τρέχω", "μήλο" to "μηλόπιτα", "ευδεμονία" to "ευδαιμονία", "καλή μέρα" to "καλή", "τρέχω" to "τρεχαντήρι")
+            .forEach { (asked, found) -> assertFalse(Dictionary.akin(asked, found), "$found is not what $asked is a form of") }
         // A word that was written without its accent is looked for, and what is found is the same word letter by letter.
         assertEquals(eudaimonia, said("dictionary", "τι σημαινει ευδαιμονια"))
         assertEquals(listOf("$greek&titles=ευδαιμονια", "$greek&generator=search&gsrlimit=1&gsrsearch=ευδαιμονια"), asked())
@@ -577,8 +586,22 @@ class WorldTest {
         val boxed = "<div class=\"mw-heading mw-heading2\"><h2 id=\"Νέα_ελληνικά_(el)\">Νέα ελληνικά (el)</h2></div><div class=\"mw-heading mw-heading3\"><h3 id=\"Ετυμολογία_1\">Ετυμολογία 1</h3></div>" +
             "<div class=\"mw-heading mw-heading4\"><h4 id=\"Ουσιαστικό\">Ουσιαστικό</h4></div><p><b>λίμα</b> <i>θηλυκό</i></p><OL><LI>εργαλείο για λείανση</LI></OL>"
         assertEquals(listOf("Ουσιαστικό" to listOf("εργαλείο για λείανση")), Dictionary.entry("λίμα", boxed)!!.kinds, "A word with two origins has its parts of speech one step further down")
-        // A page with no meanings in it is no entry, and neither is one whose meanings stand in no list.
-        // The page of a form of a word has no numbered list: one line says which form it is, and of which word.
+        // An adjective as the dictionary really lists it: what it means in a list that is not numbered, below the word
+        // itself. The lists further down are other ways to say it, its opposites, its diminutives, and none of them is a meaning.
+        val handsome = "<h2 data-mw-anchor=\"Νέα_ελληνικά_(el)\" data-mw-wikitext=\"\"><span title=\"Από το 1700 ως σήμερα\">Νέα ελληνικά</span> (<span>el</span>)</h2>\n\n" +
+            "<h3 data-mw-anchor=\"Ετυμολογία\" data-mw-wikitext=\"\"><span title=\"Προέλευση και ιστορία της λέξης\"><span typeof=\"mw:File\"><span></span></span> Ετυμολογία </span></h3>\n" +
+            "<dl><dd><b>όμορφος</b> &lt; (κληρονομημένο) <span>μεσαιωνική ελληνική</span>  ὄμορφος</dd></dl>\n" +
+            "<h3 data-mw-anchor=\"Επίθετο\" data-mw-wikitext=\"\"><span id=\"elεπίθετο\"></span><span><span typeof=\"mw:File\"><span></span></span> Επίθετο</span></h3>\n" +
+            "<p><b>όμορφος, -η, -ο</b>, <span title=\"συγκριτικός βαθμός\"><i>συγκριτικός</i></span> <i>:</i>  ομορφότερος\n</p>\n" +
+            "<ul><li>που ευχαριστεί τις αισθήσεις μας με το παρουσιαστικό του</li></ul>\n" +
+            "<h4 data-mw-anchor=\"Άλλες_μορφές\" data-mw-wikitext=\"\"><span>Άλλες μορφές</span></h4>\n<ul><li>έμορφος (<i>λαϊκότροπο</i>)</li>\n<li>εύμορφος (<i>αρχαιοπρεπές</i>)</li></ul>\n" +
+            "<h4 data-mw-anchor=\"Αντώνυμα\" data-mw-wikitext=\"\"><span title=\"Τα αντίθετα\">Αντώνυμα</span></h4>\n<ul><li>άσχημος</li>\n<li>δύσμορφος</li></ul>\n" +
+            "<h4 data-mw-anchor=\"Υποκοριστικά\" data-mw-wikitext=\"\"><span>Υποκοριστικά</span></h4>\n<ul><li>ομορφούλα</li>\n<li>ομορφούλικος</li></ul>\n" +
+            "<h4 data-mw-anchor=\"Κοντινές_λέξεις\" data-mw-wikitext=\"\"><span>Κοντινές λέξεις</span></h4>\n<ul><li>ωραίος</li></ul>\n" +
+            "<h4 data-mw-anchor=\"Συγγενικά\" data-mw-wikitext=\"\"><span>Συγγενικά</span></h4>\n\n<p>→ <i>και</i> <i>δείτε</i> <i>τις λέξεις</i> ευ<i> και</i> μορφή\n</p>\n" +
+            "<h4 data-mw-anchor=\"Δείτε_επίσης\" data-mw-wikitext=\"\"><span>Δείτε επίσης</span></h4>\n<ul><li>έμμορφος</li></ul>"
+        assertEquals(listOf("Επίθετο" to listOf("που ευχαριστεί τις αισθήσεις μας με το παρουσιαστικό του")), Dictionary.entry("όμορφος", handsome)?.kinds)
+        // The page of a form of a word has no numbered list either: one line says which form it is, and of which word.
         assertEquals(
             listOf("Κλιτικός τύπος ουσιαστικού" to listOf("ονομαστική, αιτιατική και κλητική πληθυντικού του παιδί")),
             Dictionary.entry(
@@ -587,6 +610,7 @@ class WorldTest {
                     "<ul><li>ονομαστική, αιτιατική και κλητική πληθυντικού του <i>παιδί</i><ul><li>τα παιδιά παίζουν</li></ul></li></ul>",
             )?.kinds,
         )
+        // A page with no meanings in it is no entry, and neither is one whose meanings stand in no list.
         assertEquals(null, Dictionary.entry("θάλασσα", "<h2>Νέα ελληνικά (el)</h2><h3>Ετυμολογία</h3><dl><dd>άγνωστη</dd></dl>"))
         assertEquals(null, Dictionary.entry("θάλασσα", "\n== Νέα ελληνικά (el) ==\n\n=== Ουσιαστικό ===\nθάλασσα θηλυκό\n\nη θάλασσα\n"))
         assertEquals(null, Dictionary.entry("θάλασσα", ""))
