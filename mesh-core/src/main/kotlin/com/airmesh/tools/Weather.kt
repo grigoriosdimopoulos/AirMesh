@@ -27,6 +27,9 @@ class Weather(private val web: Web) : Tool {
 
     override fun ready(): Boolean = web.open()
 
+    /** "What is on tomorrow, and what will the weather be like in Athens" asks for the weather of tomorrow. */
+    override fun whole(thing: String, task: String): String = if (Outside.speaks(flat(thing))) dated(thing, task) else thing
+
     /** Which place it was. Villages share their names, and whoever looks at what the agent did sees which one it took. */
     override fun noted(input: String, found: String): String {
         // The first line of what it found, and of nothing else: the phone of somebody else may have found it, with an app of another time.
@@ -183,7 +186,7 @@ class Outside(
             "χρειαζεται|θα χρειαστει|θελει|θα θελει|" +
             "should i|shall i|should we|shall we|do i need|will i need|do we need|can i wear|what to wear|i wear|we wear|i put on|i take|i bring",
     )
-    override val hints = beginnings("$SKY|$DEGREES|$DRESSING")
+    override val hints get() = weathers
 
     /** Degrees, and hot and cold, are those of the weather where nothing else is spoken of: a fever has degrees as well. */
     private val sky = beginnings("$SKY|$DRESSING")
@@ -200,13 +203,7 @@ class Outside(
         ),
     )
 
-    /** "Καιρός" is the weather, and time that passes: how long something takes is no question about the sky. */
-    private val lasting = beginnings(
-        "ποσο καιρο|ποσον καιρο|πολυ καιρο|πολυν καιρο|λιγο καιρο|τοσο καιρο|τοσον καιρο|καιρο τωρα|εδω και καιρο|απο καιρο|με τον καιρο|τον τελευταιο καιρο|αυτο τον καιρο|" +
-            "αυτον τον καιρο|καιρο πριν|καιρο μετα|καιροσ να|καιρο να|εχω καιρο",
-    )
-
-    override fun hinted(flat: String): Boolean = hints.containsMatchIn(lasting.replace(flat, " "))
+    override fun hinted(flat: String): Boolean = speaks(flat)
 
     /**
      * "…and shall I take an umbrella", after the weather of a town that the task named: that is about the town, and
@@ -341,26 +338,37 @@ class Outside(
         return head + Forecast.told(forecast, greek, wanted, current = 0 in wanted).trim() + cut
     }
 
-    private companion object {
-        const val IN_TOWN = 4.0
-        const val NEAR = 40.0
+    internal companion object {
+        private const val IN_TOWN = 4.0
+        private const val NEAR = 40.0
 
         /** The weather, asked about. Not the wind at sea and not when the sun sets, which others tell. */
-        const val SKY = "καιρο|προγνωση|βρεξει|βρεχει|βροχη|βροχεσ|χιονισει|χιονιζει|χιονια|παγωνια|καυσωνα|λιακαδα|συννεφια|φυσαει|εχει ηλιο|θα εχει ηλιο|θερμοκρασια εξω|" +
+        private const val SKY = "καιρο|προγνωση|βρεξει|βρεχει|βροχη|βροχεσ|χιονισει|χιονιζει|χιονια|παγωνια|καυσωνα|λιακαδα|συννεφια|φυσαει|εχει ηλιο|θα εχει ηλιο|θερμοκρασια εξω|" +
             // Whole words: a rainforest has no forecast, and neither has a snowboard.
             "weather|forecast|(?:rain|snow)(?:s|y|ing|ed|fall)?(?![\\p{L}])|sunny|cloudy|windy|freezing|heatwave|temperature outside|degrees outside|" +
             "will it be (?:cold|hot|warm|chilly|sunny|windy)"
 
         /** How many words a task about what to put on may say about where one is going in it. */
-        const val OCCASION = 3
+        private const val OCCASION = 3
 
-        const val DEGREES = "ζεστη|ποσουσ βαθμουσ|ποσοι βαθμοι|τι θερμοκρασια|κανει κρυο|εχει κρυο|θα κανει κρυο|θα εχει κρυο|ποσο κρυο|how (?:cold|hot|warm)|is it (?:cold|hot|warm|chilly)"
+        private const val DEGREES = "ζεστη|ποσουσ βαθμουσ|ποσοι βαθμοι|τι θερμοκρασια|κανει κρυο|εχει κρυο|θα κανει κρυο|θα εχει κρυο|ποσο κρυο|how (?:cold|hot|warm)|is it (?:cold|hot|warm|chilly)"
 
-        const val DRESSING = "ρουχα|ρουχο|να φορεσω|φορεσω|φορεσουμε|φοραω|φορανε|φοραμε|ντυθω|ντυθουμε|ντυσιμο|ομπρελα|μπουφαν|ζακετα|παλτο|πουλοβερ|φουτερ|αδιαβροχο|αντηλιακο|κασκολ|γαντια|σκουφο|κοντομανικ|μακρυμανικ|" +
+        private const val DRESSING = "ρουχα|ρουχο|να φορεσω|φορεσω|φορεσουμε|φοραω|φορανε|φοραμε|ντυθω|ντυθουμε|ντυσιμο|ομπρελα|μπουφαν|ζακετα|παλτο|πουλοβερ|φουτερ|αδιαβροχο|αντηλιακο|κασκολ|γαντια|σκουφο|κοντομανικ|μακρυμανικ|" +
             "να απλωσω|να απλωσουμε|μπουγαδα|t-?shirt|wear|dress(?:ed)?(?![\\p{L}])|umbrella|jacket|coat|raincoat|cardigan|hoodie|sweater|jumper|sunscreen|scarf|gloves|laundry"
 
+        /** "Καιρός" is the weather, and time that passes: how long something takes is no question about the sky. */
+        private val lasting = beginnings(
+            "ποσο καιρο|ποσον καιρο|πολυ καιρο|πολυν καιρο|λιγο καιρο|τοσο καιρο|τοσον καιρο|καιρο τωρα|εδω και καιρο|απο καιρο|με τον καιρο|τον τελευταιο καιρο|αυτο τον καιρο|" +
+                "αυτον τον καιρο|καιρο πριν|καιρο μετα|καιροσ να|καιρο να|εχω καιρο",
+        )
+
+        private val weathers = beginnings("$SKY|$DEGREES|$DRESSING")
+
+        /** Whether a task, read [flat], speaks of the weather, or of what hangs on it. */
+        fun speaks(flat: String): Boolean = weathers.containsMatchIn(lasting.replace(flat, " "))
+
         /** "Here where I am": said about where, and known to this tool. */
-        val pointing = beginnings(
+        private val pointing = beginnings(
             "εδω που ειμαι|εδω που βρισκομαι|εδω που ειμαστε|εκει που ειμαι|εκει που βρισκομαι|οπου ειμαι|οπου βρισκομαι|στην περιοχη μου|στη γειτονια μου|στο μεροσ μου|" +
                 "where i am|where i'm|where we are|wherever i am|in my area|around here|round here|near me",
         )

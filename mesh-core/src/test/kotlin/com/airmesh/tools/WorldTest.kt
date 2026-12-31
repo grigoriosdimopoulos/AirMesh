@@ -272,10 +272,14 @@ class WorldTest {
             "Zermatt (Visp District, Valais, Switzerland).\nCoordinates 46.02° N, 7.75° E · 1620 m above the sea · 5802 people.\nAs the crow flies 126 km east of Geneva.",
             said("place", "Where is Zermatt?"),
         )
-        // A town that the phone knows is the one that was meant, and needs nobody to say where it is near.
-        assertEquals("Καλαμάτα (Μεσσηνία, Πελοπόννησος, Ελλάδα).\nΣυντεταγμένες 37,04° Β, 22,11° Α · υψόμετρο 21 μ. · 54.100 κάτοικοι.", said("place", "Πόσους κατοίκους έχει η Καλαμάτα;"))
-        // Where the list of places is silent, what the phone knows itself.
+        // A town that the phone knows is the one that was meant, and needs nobody to say where it is near. What was asked about it comes first.
+        assertEquals("Καλαμάτα (Μεσσηνία, Πελοπόννησος, Ελλάδα): 54.100 κάτοικοι.\nΣυντεταγμένες 37,04° Β, 22,11° Α · υψόμετρο 21 μ.", said("place", "Πόσους κατοίκους έχει η Καλαμάτα;"))
+        assertEquals("Καλαμάτα (Μεσσηνία, Πελοπόννησος, Ελλάδα): υψόμετρο 21 μ.\nΣυντεταγμένες 37,04° Β, 22,11° Α · 54.100 κάτοικοι.", said("place", "Τι υψόμετρο έχει η Καλαμάτα;"))
+        assertTrue(said("place", "What is the population of Zermatt?").startsWith("Zermatt (Visp District, Valais, Switzerland): 5802 people.\nCoordinates 46.02° N, 7.75° E · 1620 m above the sea.\n"))
+        // Where the list of places is silent, what the phone knows itself, and that it does not know what was asked.
         assertEquals("Πάτρα.\nΣυντεταγμένες 38,25° Β, 21,73° Α.", said("place", "Πού είναι η Πάτρα;"))
+        assertEquals("Πάτρα.\nΠόσους κατοίκους έχει, δεν το βρήκα.\nΣυντεταγμένες 38,25° Β, 21,73° Α.", said("place", "Πόσους κατοίκους έχει η Πάτρα;"))
+        assertEquals("Patras.\nI did not find how high it lies.\nCoordinates 38.25° N, 21.73° E.", said("place", "What is the elevation of Patras?"))
         val nowhere = refused("place", "Where is Atlantis?")
         assertEquals(Deed.Outcome.NOTHING to "No place called \"Atlantis\" was found. Give the name of a town, a village, an island or a mountain.", nowhere.outcome to nowhere.message)
     }

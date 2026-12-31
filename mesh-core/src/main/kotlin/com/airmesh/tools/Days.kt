@@ -446,6 +446,15 @@ internal object Days {
     /** The first of [all], or nothing. */
     fun find(text: String, today: LocalDate, past: Boolean = false): Span? = all(text, today, past).firstOrNull()
 
+    /** A time of the day, in a text that is read flat: at five, in the evening. */
+    private val timely = Regex(
+        "(?<![\\p{L}\\p{N}])(?:πρωι|μεσημερι|απογευμα|βραδυ|νυχτα|ωρα|ωρεσ|πμ|μμ|π\\.μ\\.?|μ\\.μ\\.?|morning|noon|afternoon|evening|night|hours?|am|pm|a\\.m\\.?|p\\.m\\.?|" +
+            "[0-9]{1,2}(?:[:.][0-9]{2})?)(?![\\p{L}\\p{N}])",
+    )
+
+    /** Whether [text] names a day, or several, or asks which. A time of the day does not: that is one of whatever day was spoken of. */
+    fun names(text: String): Boolean = find(text, LocalDate.ofEpochDay(0)) != null || vocabulary.containsMatchIn(timely.replace(flat(text), " "))
+
     /**
      * A day that is named with a word, which means the same wherever it stands in a sentence. A day of the week
      * with the small word that makes a day of it: "την Τρίτη" is one, and "η τρίτη" is the third of something.
@@ -476,6 +485,6 @@ internal object Days {
         Regex("(?iu)${B}(?:βραδυ|βραδι|αποψε|evening|tonight|night)") to Hours(19, 24, "in the evening", "το βράδυ"),
     )
 
-    /** The part of the day that [text] names, or nothing. */
-    fun hours(text: String): Hours? = flat(text).let { flat -> hours.firstOrNull { it.first.containsMatchIn(flat) }?.second }
+    /** The part of the day that [text] names, or nothing. Whoever names two of them is told of the whole day. */
+    fun hours(text: String): Hours? = flat(text).let { flat -> hours.filter { it.first.containsMatchIn(flat) }.singleOrNull()?.second }
 }

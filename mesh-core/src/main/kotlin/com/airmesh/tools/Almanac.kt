@@ -149,6 +149,8 @@ class Holidays(private val clock: () -> Instant = Instant::now, private val zone
 
     override suspend fun certain(task: String): Boolean = left(task, *Feasts.names).isEmpty()
 
+    override val daily get() = true
+
     private val asks = Regex(
         "(?iu)(?<![\\p{L}])(?:ποτε|ποια (?:η)?μερα|τι (?:η)?μερα|ποια ημερομηνια|ποσεσ (?:η)?μερεσ|σε ποσεσ|ποσο απεχει|πεφτει|πεφτουν|τι γιορταζ|φετοσ|εφετοσ|του χρονου|περσι|" +
             "when(?![\\p{L}])|what day|which day|what date|how many days|how long until|how long till|falls?(?![\\p{L}])|fall on|what do we celebrate|what is celebrated|this year|next year|last year)" +

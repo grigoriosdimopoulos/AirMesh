@@ -400,9 +400,6 @@ class Agenda(
     /** The one thing that comes next, and not all that is coming. */
     private val next = beginnings("επομενο(?![\\p{L}])|επομενη (?:συναντηση|υποχρεωση|εκδηλωση)(?![\\p{L}])|next (?:appointment|meeting|event|thing)(?![\\p{L}])|what'?s next|what is next")
 
-    /** Whoever asks what they had asks about a day that is over. */
-    private val was = beginnings("ειχα|ειχαμε|ηταν|εκανα|εκαναμε|πηγα|πηγαμε|did i have|did we have|did i do|was|were")
-
     private val myDay = beginnings("η μερα μου|τη μερα μου|τησ μερασ μου|την ημερα μου|η ημερα μου|τησ ημερασ μου|my day")
     private val myWeek = beginnings("η εβδομαδα μου|την εβδομαδα μου|τησ εβδομαδασ μου|η βδομαδα μου|τη βδομαδα μου|τησ βδομαδασ μου|my week")
     private val myMonth = beginnings("ο μηνασ μου|τον μηνα μου|του μηνα μου|my month")
@@ -446,7 +443,8 @@ class Agenda(
             if (asked.isNotEmpty() && diary.coming().let { titles -> asked.all { word -> titles.any { Names.about(word, it) } } }) return true
         }
         if (anchored(task, flat)) return true
-        return having.containsMatchIn(flat) && (whenever.containsMatchIn(flat) || room.containsMatchIn(flat) || Days.find(task, today(), past = was.containsMatchIn(flat)) != null)
+        return having.containsMatchIn(flat) &&
+            (whenever.containsMatchIn(flat) || room.containsMatchIn(flat) || Days.hours(task) != null || Days.find(task, today(), past = was.containsMatchIn(flat)) != null)
     }
 
     /** Also with words in it that name what is in the calendar: when the dentist is, and not when the banks open. */
@@ -481,17 +479,20 @@ class Agenda(
         val now = clock().atZone(zone)
         val today = now.toLocalDate()
         val flat = flat(input)
+        val part = Days.hours(input)
+        val counted = often.containsMatchIn(flat)
         // "My week" is this one, and "my day" is today.
         val span = Days.find(input, today, past = was.containsMatchIn(flat)) ?: when {
             myDay.containsMatchIn(flat) -> Days.Span(today, today)
             myWeek.containsMatchIn(flat) -> today.minusDays(today.dayOfWeek.value - 1L).let { Days.Span(it, it.plusDays(6)) }
             myMonth.containsMatchIn(flat) -> Days.Span(today.withDayOfMonth(1), today.withDayOfMonth(today.lengthOfMonth()))
+            // "In the evening" is that of today. Asked when it is over, the one that comes, unless it is asked what was.
+            part != null && !counted && !weighs(flat) && !whenever.containsMatchIn(flat) ->
+                today.plusDays(if (now.hour >= part.to && !was.containsMatchIn(flat)) 1 else 0).let { Days.Span(it, it) }
             else -> null
         }
-        val part = Days.hours(input)
         fun start(day: LocalDate) = day.atStartOfDay(zone).toInstant()
 
-        val counted = often.containsMatchIn(flat)
         // When there is room is told by the hours that nothing is in: of the day that was named, or of the days from now on.
         if (room.containsMatchIn(flat) && !counted && span?.to?.isBefore(today) != true) {
             val from = maxOf(span?.from ?: today, today)

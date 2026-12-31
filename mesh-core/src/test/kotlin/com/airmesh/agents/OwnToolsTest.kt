@@ -864,6 +864,56 @@ class OwnToolsTest {
         )
         assertEquals(listOf("calendar", "outside"), anna.task(both).deeds.map { it.tool })
         assertEquals(emptyList(), anna.script.thoughts.map { it.asked }, "Both say it themselves")
+        // The weather of a town, which a model has to take a tool for: it is asked about the day as well, and so is what answers.
+        val writes = anna.script.answer
+        anna.script.answer = { thought ->
+            when (thought.asked) {
+                Asked.TOOLS -> "weather: Αθήνα"
+                Asked.ANSWER -> "Αύριο θα έχει συννεφιά."
+                else -> null
+            }
+        }
+        for ((task, thing) in listOf(
+            "Τι έχω αύριο και τι καιρό θα κάνει στην Αθήνα;" to "τι καιρό θα κάνει στην Αθήνα αύριο;",
+            "What do I have tomorrow and what will the weather be like in Athens?" to "what will the weather be like in Athens tomorrow?",
+            // It has a day of its own, or it is asked before any was named.
+            "Τι έχω αύριο και τι καιρό θα κάνει το Σάββατο στην Αθήνα;" to "τι καιρό θα κάνει το Σάββατο στην Αθήνα;",
+        )) {
+            anna.script.thoughts.clear()
+            val town = anna.agency.start(task)
+            delay(5_000)
+            assertEquals(listOf("calendar", "weather"), anna.task(town).deeds.map { it.tool }, task)
+            assertEquals(listOf(Asked.TOOLS, Asked.ANSWER), anna.script.thoughts.map { it.asked }, task)
+            anna.script.thoughts.forEach { thought -> assertTrue(thought.text.lines().any { it.endsWith("ask: $thing") }, thought.text) }
+        }
+        // What has nothing to do with a day is asked as it was written.
+        anna.script.answer = { null }
+        anna.script.thoughts.clear()
+        val other = anna.agency.start("Τι έχω αύριο και ποιο είναι ένα καλό όνομα για βάρκα;")
+        delay(5_000)
+        assertTrue("The task: ποιο είναι ένα καλό όνομα για βάρκα;" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+        assertEquals(listOf("calendar"), anna.task(other).deeds.map { it.tool })
+        anna.script.thoughts.clear()
+        // The sun and the holidays are asked about that day too, and nobody has to think about it.
+        val dusk = anna.agency.start("Τι έχω αύριο και τι ώρα νυχτώνει;")
+        delay(3_000)
+        assertTrue("\n\nΑθήνα, αύριο, Τετάρτη 30 Δεκεμβρίου: ο ήλιος ανατέλλει" in anna.task(dusk).result.orEmpty(), anna.task(dusk).result)
+        // And a time of the day is one of the day that was spoken of. Not of the one that is over, when what is to come is asked.
+        val split = anna.agency.start("Τι έχω αύριο το πρωί και τι έχω το μεσημέρι;")
+        delay(3_000)
+        assertEquals(
+            "Αύριο, Τετάρτη 30 Δεκεμβρίου το πρωί:\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)\n\nΑύριο, Τετάρτη 30 Δεκεμβρίου το μεσημέρι:\n- 13:30–14:30 Φαγητό με τη Μαρία",
+            anna.task(split).result,
+        )
+        val past = anna.agency.start("Τι είχα χθες και τι ώρα νυχτώνει;")
+        delay(3_000)
+        assertTrue("\n\nΑθήνα, σήμερα, Τρίτη 29 Δεκεμβρίου: ο ήλιος ανατέλλει" in anna.task(past).result.orEmpty(), anna.task(past).result)
+        val idle = anna.agency.start("Τι έχω την Παρασκευή και είναι αργία;")
+        delay(3_000)
+        assertTrue("\n\nΠαρασκευή 1 Ιανουαρίου 2027: αργία, Πρωτοχρονιά." in anna.task(idle).result.orEmpty(), anna.task(idle).result)
+        assertEquals(emptyList(), anna.script.thoughts.map { it.asked })
+        anna.script.answer = writes
+
         // Said the other way round, the day belongs to what stands with it, and the clothes are those of today.
         val turned = anna.agency.start("Τι να φορέσω και τι έχω αύριο;")
         delay(5_000)

@@ -49,6 +49,10 @@ class Place(web: Web) : Afar(web) {
 
     override fun says(answer: String, found: String, task: String): Boolean = true
 
+    /** What may be asked about a place besides where it is. */
+    private val peopled = beginnings("κατοικ|πληθυσμ|ποσοι (?:μενουν|ζουν)|population|people|inhabitants")
+    private val high = beginnings("υψομετρο|ψηλ(?:α|ο|η|οσ)(?![\\p{L}])|elevation|altitude|how high|above (?:the )?sea")
+
     override suspend fun use(input: String): String {
         val greek = isGreek(input)
         val named = named(input).places.firstOrNull()?.second ?: return aside(greek, "Which place? Ask me like this: where is Zermatt?", "Ποιο μέρος; Ρώτα με έτσι: πού είναι το Καρπενήσι;")
@@ -71,10 +75,20 @@ class Place(web: Web) : Afar(web) {
             "STM" -> say(greek, "a river", "ποταμός")
             else -> null
         }
+        val height = site.height?.let { say(greek, "${Facts.written(it.roundToInt().toLong(), false)} m above the sea", "υψόμετρο ${Facts.written(it.roundToInt().toLong(), true)} μ.") }
+        val people = site.people?.let { say(greek, "${Facts.written(it, false)} people", "${Facts.written(it, true)} κάτοικοι") }
+        // What was asked about the place is said first. Where the list of places does not have it, that is said as well,
+        // and is not left to be noticed by whoever reads the rest.
+        val ofPeople = peopled.containsMatchIn(flat(input))
+        val ofHeight = high.containsMatchIn(flat(input))
+        val first = listOfNotNull(kind, height.takeIf { ofHeight }, people.takeIf { ofPeople })
+        val missing = listOfNotNull(
+            say(greek, "I did not find how many people live there.", "Πόσους κατοίκους έχει, δεν το βρήκα.").takeIf { ofPeople && people == null },
+            say(greek, "I did not find how high it lies.", "Τι υψόμετρο έχει, δεν το βρήκα.").takeIf { ofHeight && height == null },
+        )
         val parts = listOfNotNull(
             say(greek, "Coordinates ", "Συντεταγμένες ") + degrees(site.latitude, "N" to "Β", "S" to "Ν") + ", " + degrees(site.longitude, "E" to "Α", "W" to "Δ"),
-            site.height?.let { say(greek, "${Facts.written(it.roundToInt().toLong(), false)} m above the sea", "υψόμετρο ${Facts.written(it.roundToInt().toLong(), true)} μ.") },
-            site.people?.let { say(greek, "${Facts.written(it, false)} people", "${Facts.written(it, true)} κάτοικοι") },
+            height.takeIf { !ofHeight }, people.takeIf { !ofPeople },
         )
         val (town, away) = Atlas.nearest(site.latitude, site.longitude)
         val near = if (away < IN_TOWN || away > FAR) null else Atlas.wind(Atlas.bearing(town.latitude, town.longitude, site.latitude, site.longitude), greek).let { wind ->
@@ -82,7 +96,8 @@ class Place(web: Web) : Afar(web) {
         }
         val others = if (known != null) emptyList() else found.filter { it !== site }.map { it.title }.distinct().take(3)
         return listOfNotNull(
-            site.title + (kind?.let { ": $it" } ?: "") + ".",
+            Told.sentence(site.title + (if (first.isEmpty()) "" else ": " + first.joinToString(" · "))),
+            missing.joinToString(" ").ifEmpty { null },
             Told.sentence(parts.joinToString(" · ")),
             near,
             others.takeIf { it.isNotEmpty() }?.let { say(greek, "Other places with this name: ", "Άλλα μέρη με αυτό το όνομα: ") + it.joinToString("; ") + "." },

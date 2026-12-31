@@ -98,6 +98,14 @@ class SensesTest {
         assertEquals("Αύριο, Τετάρτη 30 Δεκεμβρίου:\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)\n- 13:30–14:30 Φαγητό με τη Μαρία", said("calendar", "Τι έχω αύριο;"))
         assertEquals("Tomorrow, Wednesday 30 December:\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)\n- 13:30–14:30 Φαγητό με τη Μαρία", said("calendar", "What do I have tomorrow?"))
         assertEquals("Σήμερα, Τρίτη 29 Δεκεμβρίου το απόγευμα:\n- 18:00–19:30 Γυμναστήριο", said("calendar", "Τι έχω σήμερα το απόγευμα;"))
+        // A time of the day alone is that of today, and of tomorrow when it is over. Two of them are the day.
+        assertEquals("Σήμερα, Τρίτη 29 Δεκεμβρίου το απόγευμα:\n- 18:00–19:30 Γυμναστήριο", said("calendar", "Τι έχω το απόγευμα;"))
+        assertEquals("Αύριο, Τετάρτη 30 Δεκεμβρίου:\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)\n- 13:30–14:30 Φαγητό με τη Μαρία", said("calendar", "Τι έχω αύριο το πρωί και το μεσημέρι;"))
+        val morning = pocket.now
+        pocket.now = java.time.Instant.parse("2026-12-29T19:00:00Z")
+        assertEquals("Αύριο, Τετάρτη 30 Δεκεμβρίου το πρωί:\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)", said("calendar", "Έχω τίποτα το πρωί;"))
+        assertEquals("Σήμερα, Τρίτη 29 Δεκεμβρίου το πρωί:\n- 10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)", said("calendar", "Τι είχα το πρωί;"))
+        pocket.now = morning
         assertSays("calendar", "Έχω κάτι την Πέμπτη;", "Πέμπτη 31 Δεκεμβρίου", "όλη μέρα: Γενέθλια Νίκου")
         assertSays("calendar", "Τι ραντεβού έχω αυτή την εβδομάδα;", "Δευτέρα 28 Δεκεμβρίου έως Κυριακή 3 Ιανουαρίου 2027", "Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)", "Τραπέζι στους γονείς")
         assertSays("calendar", "What's on my calendar next week?", "Monday 4 January 2027 to Sunday 10 January 2027", "ΚΤΕΟ αυτοκινήτου", "Θέατρο")

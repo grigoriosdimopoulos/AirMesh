@@ -186,6 +186,8 @@ class Sky(private val clock: () -> Instant = Instant::now, private val zone: () 
 
     override suspend fun certain(task: String): Boolean = left(task, places = true).isEmpty()
 
+    override val daily get() = true
+
     override fun says(answer: String, found: String, task: String): Boolean = Facts.said(answer, clocks.findAll(found).joinToString(" ") { it.value })
 
     override suspend fun use(input: String): String {

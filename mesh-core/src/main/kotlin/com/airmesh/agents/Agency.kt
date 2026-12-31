@@ -796,13 +796,17 @@ class Agency(
         // Each as it was written, and the last of a task that asks with the mark it asks with: "shall I take an umbrella"
         // without one is something that a small model says after whoever wrote it.
         val asks = words.trimEnd().lastOrNull()?.takeIf { it == ';' || it == '?' || it == '\u037E' }
-        val rest = open.map { at -> things[at].first.let { if (asks != null && at == things.lastIndex) "$it$asks" else it } }
+        // And with what the task said before it that holds for it too, as for the tools that are sure.
+        val steady = errand.tools.filter { !it.narrow }
+        val rest = open.map { at ->
+            steady.fold(things[at].first) { thing, tool -> tool.whole(thing, words) }.let { if (asks != null && at == things.lastIndex) "$it$asks" else it }
+        }
         val part = rest.takeIf { certain.isNotEmpty() && it.isNotEmpty() }?.joinToString("\n")
         val asking = when {
             certain.isEmpty() -> errand
             rest.isEmpty() -> null
             else -> narrow.filter { tool -> certain.none { it.tool == tool.name } && fed.none { it.first.tool == tool.name } && tool.suits(part!!) }.take(MOST_NARROW).let { pointed ->
-                errand.offering(pointed, barred(errand.tools.filter { !it.narrow }, pointed, part!!), part)
+                errand.offering(pointed, barred(steady, pointed, part!!), part)
             }
         }
         fun read(tool: Tool): String = when {

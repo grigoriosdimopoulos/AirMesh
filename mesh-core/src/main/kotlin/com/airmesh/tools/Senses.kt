@@ -143,13 +143,7 @@ abstract class Sense : Tool {
     /** Whether what it reads is of a day, so that a thing which names none takes the day that the task named before it. */
     protected open val daily: Boolean get() = false
 
-    override fun whole(thing: String, task: String): String {
-        if (!daily || Days.vocabulary.containsMatchIn(flat(thing))) return thing
-        val read = Flat(task)
-        val at = read.flat.indexOf(flat(thing)).takeIf { it > 0 } ?: return thing
-        val day = Days.said.findAll(read.flat.substring(0, at)).lastOrNull() ?: return thing
-        return thing.trim() + " " + read.cut(day.range)
-    }
+    override fun whole(thing: String, task: String): String = if (daily) dated(thing, task) else thing
 
     /** A long task is not shown again in full as what the tool was given. */
     override fun put(text: String, task: String): String = if (text.length > BRIEF && task.contains(text)) clipped(text, BRIEF) else text
@@ -321,6 +315,22 @@ private val wonder = beginnings(
         "χρειαζεται να|πρεπει να|why|how come|what's wrong|what is wrong|whats wrong|should i|what should|what can i|how do i|how can i|how could i|how to|" +
         "is it normal|is that normal|is this normal|explain|advice|advise|recommend|suggest|worth|how do you",
 )
+
+/** The [thing], one of several that a [task] asks, with the day that the task named before it, where it names none itself. */
+internal fun dated(thing: String, task: String): String {
+    if (Days.names(thing)) return thing
+    val read = Flat(task)
+    val at = read.flat.indexOf(flat(thing)).takeIf { it > 0 } ?: return thing
+    val day = Days.said.findAll(read.flat.substring(0, at)).lastOrNull() ?: return thing
+    // What was yesterday says nothing about what is now, or is still to come.
+    if (gone.containsMatchIn(day.value) && !was.containsMatchIn(flat(thing))) return thing
+    return thing.trim() + " " + read.cut(day.range)
+}
+
+private val gone = beginnings("χθεσ|χτεσ|προχθεσ|προχτεσ|yesterday")
+
+/** Whoever asks what they had asks about a day that is over. */
+internal val was = beginnings("ειχα|ειχαμε|ηταν|εκανα|εκανε|εκαναμε|πηγα|πηγαμε|did i|did we|was|were")
 
 /** That an answer is to be short, which the answer of a tool is. */
 internal const val SHORTLY = "με λιγα λογια|με δυο λογια|με δυο κουβεντεσ|συντομα|εν συντομια|περιληπτικα|επιγραμματικα|in short|in brief|briefly|in a few words|in a nutshell"
