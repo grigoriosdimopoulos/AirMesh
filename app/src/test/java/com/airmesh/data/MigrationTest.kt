@@ -11,6 +11,7 @@ import com.airmesh.agents.RoomAgentStore
 import com.airmesh.agents.Stage
 import com.airmesh.agents.Step
 import com.airmesh.mesh.Identity
+import com.airmesh.phone.Gate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -105,6 +106,44 @@ class MigrationTest {
         assertEquals(deeds, store.task(task)!!.deeds)
         assertEquals(deeds.take(1), store.part(part)!!.deeds)
         assertTrue("Saving it again does not make it seen", database.agents().task("$task")!!.unseen)
+        database.close()
+    }
+
+    /** Version 3.2 had tools that look things up, and none that read the phone. */
+    @Test
+    fun `the tools that read the phone start closed, whatever the agent was allowed before`() = runBlocking {
+        UpdateTest.writeDatabase(app, "tools.db", version = 5) { db ->
+            db.execSQL("INSERT INTO agent_habits VALUES (0, 1, 0, 'cooking', 1)")
+        }
+        val database = AirMeshDatabase.open(app, "tools.db")
+        val dao = database.agents()
+
+        val habits = dao.habits()!!
+        assertEquals(Habits(open = true, sharing = false, gift = "cooking"), RoomAgentStore(database).habits())
+        assertTrue("The internet stays as the owner had it", habits.online)
+        assertEquals("Nothing on the phone is read before the owner says so", "", habits.tools)
+        assertEquals(emptySet<String>(), Gate.read(habits.tools))
+
+        // And there is room for what the agent is asked to keep in mind.
+        assertTrue(dao.jots().isEmpty())
+        dao.add(JotEntity(list = "", text = "Το αυτοκίνητο είναι στο 3ο υπόγειο", at = 5))
+        dao.add(JotEntity(list = "ψώνια", text = "γάλα", at = 6))
+        dao.add(JotEntity(list = "ψώνια", text = "ψωμί", at = 7))
+        val kept = dao.jots()
+        assertEquals(listOf("" to "Το αυτοκίνητο είναι στο 3ο υπόγειο", "ψώνια" to "γάλα", "ψώνια" to "ψωμί"), kept.map { it.list to it.text })
+        assertEquals("Each has a number of its own", 3, kept.map { it.id }.toSet().size)
+        dao.removeJots(listOf(kept[1].id))
+        assertEquals(listOf("Το αυτοκίνητο είναι στο 3ο υπόγειο", "ψωμί"), dao.jots().map { it.text })
+        database.close()
+    }
+
+    /** Somebody who never opened the agents has nothing written down about them. */
+    @Test
+    fun `a phone that has no habits yet gets them with the tools closed`() = runBlocking {
+        UpdateTest.writeDatabase(app, "bare.db", version = 5) { }
+        val database = AirMeshDatabase.open(app, "bare.db")
+        assertNull(database.agents().habits())
+        assertTrue(database.agents().jots().isEmpty())
         database.close()
     }
 }

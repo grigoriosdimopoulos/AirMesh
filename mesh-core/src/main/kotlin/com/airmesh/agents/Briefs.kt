@@ -322,6 +322,13 @@ object Briefs {
     private fun inTongue(text: String) = language(text)?.let { ", in $it." } ?: "."
 
     /**
+     * What the owner of a phone without a model is told below what its tools knew, when they asked for more
+     * than that. In Greek for whoever asked in Greek.
+     */
+    fun unthought(greek: Boolean): String =
+        if (greek) "Για τα υπόλοιπα χρειάζεται μοντέλο. Διάλεξε ένα και ρώτα με ξανά." else "The rest takes a model. Choose one and ask me again."
+
+    /**
      * The language of [text] where its letters leave no doubt about it. Small models answer in English
      * unless they are told the language by name.
      */

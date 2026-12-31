@@ -320,6 +320,58 @@ internal fun folded(text: String): String =
 
 internal fun isGreek(text: String): Boolean = text.any { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.GREEK }
 
+/**
+ * [text] as flat as a word can be made: without accents, in small letters, and with one sigma. Greek
+ * words change their ends with what they do in a sentence, so whoever looks for one looks for how it
+ * begins: [beginnings].
+ */
+internal fun flat(text: String): String = folded(text).replace('ς', 'σ')
+
+/**
+ * Finds words by how they begin, in a text that is [flat]: of "ημερολογι" also "ημερολόγιό". What is
+ * a word as a whole goes into [words]. See [wholeWords] for why this is said in so many signs.
+ */
+internal fun beginnings(alternatives: String, words: String = ""): Regex = Regex(
+    "(?iu)(?<![\\p{L}\\p{N}_])(?:(?:$alternatives)" + (if (words.isEmpty()) "" else "|(?:$words)(?![\\p{L}\\p{N}_])") + ")",
+)
+
+/**
+ * A text read [flat], which still knows where in the text every one of its letters stands: what is
+ * found in the one can be cut out of the other, with its accents and its capitals.
+ */
+internal class Flat(val text: String) {
+    private val places = ArrayList<Int>(text.length)
+
+    val flat: String = buildString(text.length) {
+        text.forEachIndexed { index, char ->
+            flat(char.toString()).forEach {
+                append(it)
+                places += index
+            }
+        }
+    }
+
+    /** Where in the text the letter stands that is at [index] of what is flat. The end of the one is the end of the other. */
+    fun place(index: Int): Int = if (index >= places.size) text.length else places[index]
+
+    /** The text from where [range] of what is flat ends. */
+    fun after(range: IntRange): String = text.substring(place(range.last + 1))
+
+    /** The text that [range] of what is flat is made of. */
+    fun cut(range: IntRange): String = if (range.isEmpty()) "" else text.substring(place(range.first), place(range.last + 1))
+
+    /** The text with a [mark] in the place of what each of those [ranges] of what is flat is made of. */
+    fun without(ranges: List<IntRange>, mark: Char): String {
+        if (ranges.isEmpty()) return text
+        val out = StringBuilder(text)
+        ranges.sortedByDescending { it.first }.forEach { range -> out.replace(place(range.first), place(range.last + 1), mark.toString()) }
+        return out.toString()
+    }
+}
+
+/** Whichever of the two the language of whoever asked takes. */
+internal fun say(greek: Boolean, english: String, inGreek: String): String = if (greek) inGreek else english
+
 /** [text] in [most] characters at most, cut at the end of a word. */
 internal fun clipped(text: String, most: Int): String {
     if (text.length <= most) return text

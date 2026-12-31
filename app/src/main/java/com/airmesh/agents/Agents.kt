@@ -11,6 +11,11 @@ import com.airmesh.mesh.Messenger
 import com.airmesh.mesh.NodeId
 import com.airmesh.mesh.ParcelDesk
 import com.airmesh.notification.AgentAlerts
+import com.airmesh.phone.Gate
+import com.airmesh.phone.MeshNeighbours
+import com.airmesh.phone.RoomChats
+import com.airmesh.phone.RoomJotter
+import com.airmesh.phone.RoomLedger
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -47,8 +52,30 @@ class Agents(
     /** The same, for the tools themselves, which ask before every step. */
     @Volatile private var mayGoOnline = false
 
+    /** The tools that read something of the owner, of which each is closed until they switch it on. */
+    val switches: Flow<Set<String>> = dao.watchHabits().map { Gate.read(it?.tools.orEmpty()) }.distinctUntilChanged()
+
+    /** The same, for the tools themselves. */
+    @Volatile private var switched: Set<String> = emptySet()
+
+    /** What the agent has written down for its owner. */
+    private val jotter = RoomJotter(dao)
+
     /** What the agent can do besides thinking. */
-    val tools: List<Tool> = workshop.tools { mayGoOnline }
+    val tools: List<Tool> = workshop.tools(
+        mayGoOnline = { mayGoOnline },
+        open = ::open,
+        neighbours = MeshNeighbours { messenger.peers.value },
+        chats = RoomChats(database.messages()),
+        ledger = RoomLedger(database.messages()),
+        jotter = jotter,
+    )
+
+    /**
+     * Whether a tool may read. One that reads nothing of the owner always may. Any other only when they have
+     * switched it on and Android lets the app look, or when the phone has nothing for it to read anyway.
+     */
+    fun open(tool: String): Boolean = tool !in Gate.switched || tool in workshop.missing || (tool in switched && workshop.granted(tool))
 
     /** Whether the tools that need the internet can be used at this moment. */
     val reaching: Flow<Boolean> = combine(online, workshop.connected) { may, connected -> may && connected }.distinctUntilChanged()
@@ -91,6 +118,12 @@ class Agents(
         // Those the agent works for want to know what it thinks with.
         launch { host.mind.map { it.model?.file }.distinctUntilChanged().drop(1).collect { agency.changed() } }
         launch { online.collect { mayGoOnline = it } }
+        launch { switches.collect { switched = it } }
+        // From the moment that the owner has their steps counted, and from the first moment of every day after it.
+        launch {
+            combine(switches.map { "steps" in it }.distinctUntilChanged(), workshop.days) { counted, _ -> counted }
+                .collect { counted -> if (counted && open("steps")) workshop.markSteps() }
+        }
         // And which tools their phone would lend them. A way to the internet comes and goes, so only one that stays is news.
         launch {
             reaching.drop(1).collectLatest {
@@ -99,7 +132,11 @@ class Agents(
             }
         }
         // Known before the first task is looked at.
-        mayGoOnline = dao.habits()?.online == true
+        dao.habits().let { habits ->
+            mayGoOnline = habits?.online == true
+            switched = Gate.read(habits?.tools.orEmpty())
+        }
+        jotter.load()
         bell.trySend(Unit)
         agency.run()
     }
@@ -113,6 +150,12 @@ class Agents(
     suspend fun setOnline(online: Boolean) {
         change { it.copy(online = online) }
         mayGoOnline = online
+    }
+
+    /** Lets the agent read what the tools of these names are for, or not any more. */
+    suspend fun setTools(names: Collection<String>, on: Boolean) {
+        change { habits -> habits.copy(tools = Gate.write(Gate.read(habits.tools).let { if (on) it + names else it - names.toSet() })) }
+        switched = Gate.read(dao.habits()?.tools.orEmpty())
     }
 
     private suspend fun change(how: (HabitsEntity) -> HabitsEntity) {

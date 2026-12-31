@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.airmesh.phone.Gate
 import com.airmesh.agents.Agency
 import com.airmesh.agents.Credits
 import com.airmesh.agents.Deed
@@ -54,7 +55,7 @@ data class TaskWish(
 /** The agent of the user, the people around it and what they do together. */
 @HiltViewModel(assistedFactory = AgentsViewModel.Factory::class)
 class AgentsViewModel @AssistedInject constructor(
-    @Assisted private val session: Login.Session, private val host: ModelHost, shelf: ModelShelf, workshop: Workshop,
+    @Assisted private val session: Login.Session, private val host: ModelHost, shelf: ModelShelf, private val workshop: Workshop,
 ) : ViewModel() {
     private val agents = session.agents
     private val dao = session.database.agents()
@@ -99,12 +100,21 @@ class AgentsViewModel @AssistedInject constructor(
         )
     }
 
-    private val reach = combine(agents.online, workshop.connected) { online, connected -> online to connected }
+    /** Counts up whenever the user may have allowed something in the settings of Android, which tells nobody. */
+    private val looked = MutableStateFlow(0)
 
-    val state: StateFlow<AgentsState> = combine(models, people, work, agents.habits, reach) { models, people, work, habits, (online, connected) ->
+    /** What the tools of the agent may reach at this moment. */
+    private class Reach(val online: Boolean, val connected: Boolean, val switches: Set<String>, val granted: Set<String>)
+
+    private val reach = combine(agents.online, workshop.connected, agents.switches, looked) { online, connected, switches, _ ->
+        // Asked anew every time: what Android lets the app see changes behind its back.
+        Reach(online, connected, switches, Gate.switched.filterTo(HashSet()) { workshop.granted(it) })
+    }
+
+    val state: StateFlow<AgentsState> = combine(models, people, work, agents.habits, reach) { models, people, work, habits, reach ->
         models.copy(
             loaded = true, name = session.account.name, habits = habits,
-            tools = toolsOf(agents.tools, online, connected, people.crew),
+            tools = toolsOf(agents.tools, reach.online, reach.connected, people.crew, reach.switches, { it in reach.granted }, workshop.missing, workshop.leftOut),
             crew = people.crew, leads = people.leads, contacts = people.contacts,
             tasks = work.tasks, served = work.served, servedTasks = work.servedTasks,
         )
@@ -171,6 +181,16 @@ class AgentsViewModel @AssistedInject constructor(
     /** Lets the agent use the internet for its tools, or not any more. */
     fun setOnline(online: Boolean) {
         viewModelScope.launch { agents.setOnline(online) }
+    }
+
+    /** Lets the agent read what the tools of these names are for, or not any more. */
+    fun setTools(names: Set<String>, on: Boolean) {
+        viewModelScope.launch { agents.setTools(names, on) }
+    }
+
+    /** The user is back from where Android lets them allow things. */
+    fun lookAgain() {
+        looked.value++
     }
 
     private suspend fun change(how: (Habits) -> Habits) {

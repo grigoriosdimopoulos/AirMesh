@@ -39,6 +39,33 @@ fun toolName(name: String): String = when (name) {
     "search" -> stringResource(R.string.tool_search)
     "wikipedia" -> stringResource(R.string.tool_wikipedia)
     "page" -> stringResource(R.string.tool_page)
+    "calendar" -> stringResource(R.string.tool_calendar)
+    "sms" -> stringResource(R.string.tool_sms)
+    "calls" -> stringResource(R.string.tool_calls)
+    "contacts" -> stringResource(R.string.tool_contacts)
+    "notifications" -> stringResource(R.string.tool_notifications)
+    "location" -> stringResource(R.string.tool_location)
+    "battery" -> stringResource(R.string.tool_battery)
+    "steps" -> stringResource(R.string.tool_steps)
+    "compass" -> stringResource(R.string.tool_compass)
+    "sensors" -> stringResource(R.string.tool_sensors)
+    "device" -> stringResource(R.string.tool_device)
+    "network" -> stringResource(R.string.tool_network)
+    "alarm" -> stringResource(R.string.tool_alarm)
+    "apps" -> stringResource(R.string.tool_apps)
+    "nearby" -> stringResource(R.string.tool_nearby)
+    "chats" -> stringResource(R.string.tool_chats)
+    "mesh" -> stringResource(R.string.tool_mesh)
+    "dates" -> stringResource(R.string.tool_dates)
+    "time" -> stringResource(R.string.tool_time)
+    "units" -> stringResource(R.string.tool_units)
+    "holidays" -> stringResource(R.string.tool_holidays)
+    "sun" -> stringResource(R.string.tool_sun)
+    "loan" -> stringResource(R.string.tool_loan)
+    "random" -> stringResource(R.string.tool_random)
+    "words" -> stringResource(R.string.tool_words)
+    "notes" -> stringResource(R.string.tool_notes)
+    "lists" -> stringResource(R.string.tool_lists)
     else -> name
 }
 
@@ -49,6 +76,33 @@ fun toolIcon(name: String): ImageVector = when (name) {
     "search" -> Icons.Search
     "wikipedia" -> Icons.Book
     "page" -> Icons.Page
+    "calendar" -> Icons.Calendar
+    "sms" -> Icons.Sms
+    "calls" -> Icons.Phone
+    "contacts" -> Icons.Contact
+    "notifications" -> Icons.Bell
+    "location" -> Icons.Location
+    "battery" -> Icons.Battery
+    "steps" -> Icons.Steps
+    "compass" -> Icons.Compass
+    "sensors" -> Icons.Gauge
+    "device" -> Icons.Smartphone
+    "network" -> Icons.Wifi
+    "alarm" -> Icons.AlarmClock
+    "apps" -> Icons.Grid
+    "nearby" -> Icons.Radar
+    "chats" -> Icons.Chat
+    "mesh" -> Icons.Route
+    "dates" -> Icons.CalendarDays
+    "time" -> Icons.Clock
+    "units" -> Icons.Ruler
+    "holidays" -> Icons.Gift
+    "sun" -> Icons.Sun
+    "loan" -> Icons.Percent
+    "random" -> Icons.Dice
+    "words" -> Icons.Letters
+    "notes" -> Icons.Note
+    "lists" -> Icons.ListChecks
     else -> Icons.Wrench
 }
 
@@ -59,6 +113,7 @@ private fun outcomeText(outcome: Deed.Outcome): Pair<String, Color> = when (outc
     Deed.Outcome.OFFLINE -> stringResource(R.string.deed_offline) to Palette.Terracotta
     Deed.Outcome.REFUSED -> stringResource(R.string.deed_refused) to Palette.Dust
     Deed.Outcome.FAILED -> stringResource(R.string.deed_failed) to Palette.Terracotta
+    Deed.Outcome.CLOSED -> stringResource(R.string.deed_closed) to Palette.Dust
 }
 
 /** A tool and what it was given, in one line with a sign in front. */

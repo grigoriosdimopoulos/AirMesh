@@ -74,7 +74,7 @@ import com.airmesh.ui.model.TaskWish
 import com.airmesh.ui.theme.Palette
 
 @Composable
-private fun SheetTitle(title: String, text: String) {
+internal fun SheetTitle(title: String, text: String) {
     Text(title, style = MaterialTheme.typography.headlineSmall, color = Palette.Ivory)
     Text(text, Modifier.padding(top = 6.dp, bottom = 14.dp), style = MaterialTheme.typography.bodyMedium, color = Palette.Sand)
 }

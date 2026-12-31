@@ -20,6 +20,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import com.airmesh.tools.Clauses
+import com.airmesh.tools.Sure
+import com.airmesh.tools.flat
+import com.airmesh.tools.mine
+import com.airmesh.tools.wondering
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -173,7 +178,8 @@ class Agency(
     private suspend fun profile(): Profile {
         val habits = store.habits()
         val crew = if (habits.sharing) store.members().count { it.standing == Standing.JOINED } else 0
-        val lent = if (habits.open) hands().filter { it.online && it.ready() }.map { it.name } else emptyList()
+        // What reads the phone of its owner is nobody else's to use, with or without the internet.
+        val lent = if (habits.open) hands().filter { it.online && !it.personal && it.ready() }.map { it.name } else emptyList()
         return Profile(brain()?.model, habits.gift, habits.open, crew, lent)
     }
 
@@ -408,7 +414,8 @@ class Agency(
     // How a task goes its way -----------------------------------------------------------------
 
     private suspend fun begin(task: Task, helpers: List<Member>, withMe: Boolean) {
-        if (helpers.isEmpty()) return store.save(task.copy(stage = Stage.WORKING))
+        // What the tools of this phone know is not handed to anybody, whoever was to help.
+        if (helpers.isEmpty() || known(task.text, own = task.from == null)) return store.save(task.copy(stage = Stage.WORKING))
         val mind = brain() != null
         val parts = helpers.mapIndexedTo(ArrayList()) { index, member ->
             Part(UUID.randomUUID(), task.id, index, member.node, member.name, text = "", step = Step.WAITING)
@@ -567,11 +574,52 @@ class Agency(
     // The model at work ----------------------------------------------------------------------
 
     /** The tasks of the owner of the phone come before those of others. */
+    /**
+     * What this phone may use itself, and what somebody who works for its owner would use for it. And what its
+     * owner keeps closed: when a task of theirs takes that, they are told so instead of something made up.
+     */
+    private suspend fun there(): List<Tool> {
+        val lenders = lenders()
+        return hands().filter { tool -> tool.ready() || tool.personal || (tool.online && lenders.any { tool.name in it.profile?.hands.orEmpty() }) }
+    }
+
+    /**
+     * Whether the tools of this phone are sure of all that [text] asks: then it is theirs to answer, here and at
+     * once. Nobody else can say how full this battery is, and nobody has to think about it. A task of somebody
+     * else is never one for what belongs to the owner of this phone.
+     */
+    private suspend fun known(text: String, own: Boolean): Boolean {
+        val narrow = there().filter { it.narrow && (own || !it.personal) }
+        if (narrow.isEmpty()) return false
+        return Clauses.of(text) { thing -> narrow.any { it.suits(thing) } }.all { thing -> Sure.of(thing, narrow).isNotEmpty() }
+    }
+
     private suspend fun nextChore(): Chore? {
         val gift = store.habits().gift
-        val lenders = lenders()
-        // What this phone may use itself, and what somebody who works for its owner would use for it.
-        val tools = hands().filter { tool -> tool.ready() || (tool.online && lenders.any { tool.name in it.profile?.hands.orEmpty() }) }
+        val there = there()
+
+        /**
+         * What tools can do for [text], if anything: with all those that a model always hears of, and the few others
+         * that its words point to. [asked] is what exactly is to be done here, which may be more than one thing, and
+         * a tool that is for one of those is kept at hand. [make] says what is asked of the model.
+         */
+        suspend fun errand(text: String, asked: String, own: Boolean, make: (List<Tool>) -> Errand): Errand? {
+            val allowed = there.filter { own || !it.personal }
+            val narrow = allowed.filter { it.narrow }
+            val suited = narrow.filter { it.suits(text) }
+            // A model hears of a few. The others are at hand for what they are sure of themselves.
+            val pointed = suited.take(MOST_NARROW)
+            val things = Clauses.of(asked) { thing -> narrow.any { it.suits(thing) } }
+            val beside = (narrow - suited.toSet()).let { others ->
+                // For one of several things, or for a share of one thing that a verb asks of several tools.
+                val shared = things.flatMap { thing -> Sure.of(thing, narrow).map { it.first } }
+                others.filter { tool -> tool in shared || things.size > 1 && things.any { tool.suits(it) } }
+            }
+            val steady = allowed.filter { !it.narrow }
+            val barred = barred(steady, pointed, text)
+            if (beside.isEmpty() && (steady + pointed).none { it.name !in barred && it.suits(text) }) return null
+            return make(steady + suited + beside).offering(pointed, barred)
+        }
         for (task in store.openTasks().sortedBy { it.from != null }) {
             val parts = store.parts(task.id)
             when (task.stage) {
@@ -579,7 +627,7 @@ class Agency(
                     // Whoever splits a task should know who can find things out.
                     val gifts = parts.map { part ->
                         val profile = if (part.helper == self) null else store.member(part.helper)?.profile
-                        val finds = if (part.helper == self) tools.any { it.online } else profile?.hands?.isNotEmpty() == true
+                        val finds = if (part.helper == self) there.any { it.online && !it.personal } else profile?.hands?.isNotEmpty() == true
                         listOfNotNull((if (part.helper == self) gift else profile?.gift.orEmpty()).ifBlank { null }, FINDS.takeIf { finds })
                             .joinToString("; ")
                     }
@@ -587,15 +635,17 @@ class Agency(
                 }
                 Stage.WORKING -> {
                     if (task.from == null) {
-                        val errand = if (tools.none { it.suits(task.text) }) null else Briefs.alone(task.text, gift, tools, today())
-                        return Chore(task, null, Briefs.alone(task.text, gift), errand)
+                        return Chore(task, null, Briefs.alone(task.text, gift), errand(task.text, task.text, own = true) { Briefs.alone(task.text, gift, it, today()) })
                     }
-                    val errand = if (tools.none { it.suits(task.text + "\n" + task.context) }) null else Briefs.work(task.text, task.context, gift, tools, today())
+                    val about = task.text + "\n" + task.context
+                    val errand = errand(about, task.text, own = false) { Briefs.work(task.text, task.context, gift, it, today()) }
                     return Chore(task, null, Briefs.work(task.text, task.context, gift), errand)
                 }
                 Stage.WAITING -> parts.firstOrNull { it.step == Step.OWN && it.result == null }?.let { part ->
                     val context = if (part.text == task.text) task.context else task.text
-                    val errand = if (tools.none { it.suits(part.text + "\n" + context) }) null else Briefs.work(part.text, context, gift, tools, today())
+                    val about = part.text + "\n" + context
+                    // The part of a task that the owner of this phone gave may look at what is theirs.
+                    val errand = errand(about, part.text, own = task.from == null) { Briefs.work(part.text, context, gift, it, today()) }
                     return Chore(task, part, Briefs.work(part.text, context, gift), errand)
                 }
                 Stage.MERGING -> {
@@ -616,9 +666,10 @@ class Agency(
         val brain = brain()
         val started = clock()
         val deeds = ArrayList<Deed>()
-        val answer: String? = if (brain == null) null else try {
-            val whole = if (chore.errand == null) think(brain, chore, chore.thought) else act(brain, chore, chore.errand, deeds)
-            (if (chore.thought.asked == Asked.PLAN) whole.trim() else Briefs.tidy(whole)).ifEmpty { null }
+        val answer: String? = try {
+            // What a tool is sure of takes no model: how full the battery is, a phone can say that has none.
+            val whole = if (chore.errand != null) act(brain, chore, chore.errand, deeds) else brain?.let { think(it, chore, chore.thought) }
+            whole?.let { (if (chore.thought.asked == Asked.PLAN) it.trim() else Briefs.tidy(it)).ifEmpty { null } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -665,53 +716,102 @@ class Agency(
     // Tools ----------------------------------------------------------------------------------
 
     /**
-     * Lets the model say which tools the task takes, uses them, and lets it answer from what they found.
-     * What was done is added to [deeds] as it happens.
+     * The tools of the model that look things up and may not be taken for a task about the owner of the phone
+     * for which one of [narrow] reads what is on it: what is on the phone is looked for there, and not a word
+     * of such a task goes to a search engine because a model thought of that first. A task with such a word in
+     * it that is about something else is looked up as ever.
      */
-    private suspend fun act(brain: Brain, chore: Chore, errand: Errand, deeds: MutableList<Deed>): String {
+    private fun barred(steady: List<Tool>, narrow: List<Tool>, text: String): Set<String> =
+        if (narrow.any { it.personal } && mine(flat(text))) steady.filter { it.searches }.mapTo(HashSet()) { it.name } else emptySet()
+
+    /**
+     * Uses the tools that the task takes, and answers from what they found. Which tools those are, the tools
+     * say themselves where they are sure, and the model says for the rest. Without a [brain], only what the
+     * tools are sure of is done, and nothing where that is not all. What was done is added to [deeds] as it happens.
+     */
+    private suspend fun act(brain: Brain?, chore: Chore, errand: Errand, deeds: MutableList<Deed>): String? {
         val done = ArrayList<Errand.Done>()
         // What the model may fetch: from the places that the task names, and what its tools find. What the task is a
         // part of comes first, because that is what a person wrote.
         val task = listOf(chore.task.context, chore.task.text, chore.part?.text.orEmpty()).filter { it.isNotBlank() }.joinToString("\n")
+        // What exactly is asked of this phone. A tool that reads what it needs in the words of the task reads it there, where
+        // that says enough: a task that was split names more days and more places than the part that is done here.
+        val words = chore.part?.text?.takeIf { it.isNotBlank() } ?: chore.task.text
         val found = StringBuilder()
+        fun tool(name: String): Tool = errand.tools.first { it.name == name }
 
         suspend fun carryOut(calls: List<Call>) {
             done += Errand.Done(
                 calls.joinToString("\n") { "${it.tool}: ${it.input}" },
                 calls.map { call ->
-                    val tool = errand.tools.first { it.name == call.tool }
+                    val tool = tool(call.tool)
                     // Whoever reads what is asked of a tool reads it as the task is written.
                     val asked = call.copy(input = tool.put(call.input, task))
                     _writing.value = Writing(chore.task.id, chore.part?.id, chore.task.stage, "", asked)
                     val (text, deed) = use(tool, call, task, found.toString())
                     deeds += deed
                     if (tool.leads && deed.outcome == Deed.Outcome.DONE) found.append(' ').append(text)
-                    Errand.Found(asked, text, deed.outcome == Deed.Outcome.DONE)
+                    Errand.Found(asked, text, deed.outcome == Deed.Outcome.DONE, deed.outcome == Deed.Outcome.CLOSED)
                 },
             )
         }
 
-        val wrote = try {
-            think(brain, chore, errand.asking(), shown = false)
-        } catch (e: BrainException) {
-            // A model that cannot say what it needs does without.
-            return think(brain, chore, errand.plain)
+        // First the tools that are sure: of the task, or of one of the things that it asks. A small model is right about
+        // most of these and wrong about some, and it is not asked about what a tool knows better.
+        val narrow = errand.tools.filter { it.narrow }
+        val things = Clauses.of(words) { thing -> narrow.any { it.suits(thing) } }.map { thing -> thing to Sure.of(thing, narrow) }
+        // With the place of each in the task: what is found is told in the order in which it was asked.
+        val sure = things.flatMapIndexed { at, (_, tools) -> tools.map { (tool, share) -> Call(tool.name, tool.asked(share, share)) to at } }
+            .filter { it.first.input.isNotBlank() }.distinctBy { it.first }.take(MOST_SURE)
+        val certain = sure.map { it.first }
+        // What no tool is sure of is put to the model: all of the task as ever, or the things in it that are left.
+        val open = things.indices.filter { things[it].second.isEmpty() }
+        val rest = open.map { things[it].first }
+        val part = rest.takeIf { certain.isNotEmpty() && it.isNotEmpty() }?.joinToString("\n")
+        val asking = when {
+            certain.isEmpty() -> errand
+            rest.isEmpty() -> null
+            else -> narrow.filter { tool -> certain.none { it.tool == tool.name } && tool.suits(part!!) }.take(MOST_NARROW).let { pointed ->
+                errand.offering(pointed, barred(errand.tools.filter { !it.narrow }, pointed, part!!), part)
+            }
+        }
+        fun read(tool: Tool): String = when {
+            !tool.narrow -> task
+            part != null -> part
+            tool.suits(words) -> words
+            else -> task
+        }
+
+        val wrote = when {
+            asking == null || asking.usable.isEmpty() -> Calls.NONE
+            // Without a model there is nobody to ask. What the tools were sure of is done all the same.
+            brain == null -> if (certain.isEmpty()) return null else Calls.NONE
+            else -> try {
+                think(brain, chore, asking.asking(), shown = false)
+            } catch (e: BrainException) {
+                // A model that cannot say what it needs does without.
+                if (certain.isEmpty()) return think(brain, chore, errand.plain) else Calls.NONE
+            }
         }
         // What it wants from a tool that cannot help with this task is not done. And of what it gives a tool,
         // only what the tool is asked for goes on from here.
-        val calls = Calls.read(wrote, errand.tools.map { it.name }).mapNotNull { call ->
-            val tool = errand.tools.first { it.name == call.tool }
-            if (tool.suits(task)) call.copy(input = tool.asked(call.input, task)).takeIf { it.input.isNotBlank() } else null
-        }.distinct()
+        val chosen = if (asking == null) emptyList() else Calls.read(wrote, asking.usable.map { it.name }).mapNotNull { call ->
+            val tool = tool(call.tool)
+            if (tool.suits(if (tool.narrow && part != null) part else task)) call.copy(input = tool.asked(call.input, read(tool))).takeIf { it.input.isNotBlank() } else null
+        }
+        // What the model chose stands where the things stood that it was asked about, one after the other.
+        val placed = (sure + chosen.mapIndexed { index, call -> call to (open.getOrNull(index) ?: open.lastOrNull() ?: 0) })
+            .distinctBy { it.first }.sortedBy { it.second }
+        val calls = placed.map { it.first }
         if (calls.isNotEmpty()) {
             carryOut(calls)
             // A search finds pages. Whether one of them is worth reading is a second question, and the last one.
-            val reader = errand.tools.firstOrNull { it.fetches && it.name == Errand.READS }
-            val pages = if (reader == null) emptyList() else address.findAll(found).map { it.value.trimEnd('.', ',', ';', ':', '!', '?') }
+            val reader = asking?.usable?.firstOrNull { it.fetches && it.name == Errand.READS }
+            val pages = if (reader == null || brain == null) emptyList() else address.findAll(found).map { it.value.trimEnd('.', ',', ';', ':', '!', '?') }
                 .filter { it.length <= MAX_ADDRESS && Call(reader.name, it) !in calls }.distinct().take(MAX_PAGES).toList()
             if (pages.isNotEmpty()) {
                 val more = try {
-                    think(brain, chore, errand.asking(done, pages), shown = false)
+                    think(brain!!, chore, asking!!.asking(done, pages), shown = false)
                 } catch (e: BrainException) {
                     Calls.NONE
                 }
@@ -719,12 +819,47 @@ class Agency(
                 Calls.read(more, listOf(reader!!.name)).firstOrNull { it.input in pages }?.let { carryOut(listOf(it)) }
             }
         }
-        val answer = think(brain, chore, errand.answering(done))
-        // What was computed is in the answer, whatever the model made of it.
-        val unsaid = done.flatMap { it.found }.filter { found ->
-            found.worked && found.text.length <= Deed.MAX_INPUT && !errand.tools.first { it.name == found.call.tool }.says(answer, found.text, task)
-        }.map { it.text.trim() }.distinct()
-        return if (unsaid.isEmpty()) answer else answer.trimEnd() + "\n\n" + unsaid.joinToString("\n")
+        val all = done.flatMap { it.found }
+        // What the owner keeps closed is said in words that no model has made, and with nothing else to say, it says nothing.
+        val greek = Briefs.language(task) == "Greek"
+        fun closed(found: Errand.Found): String = tool(found.call.tool).closed(greek)
+        fun answers(found: Errand.Found): Boolean = found.closed || (found.worked && tool(found.call.tool).answers)
+        // What the tools found that were sure, each with its place in the task.
+        val known = done.firstOrNull()?.found.orEmpty().zip(placed).filter { (_, place) -> place.first in certain }.map { (found, place) -> found to place.second }
+        val settled = known.mapTo(HashSet()) { it.first }
+        // Where everything that was found is an answer by itself, that is the answer, and no model says it again in its own
+        // words. Unless a thing was asked that no tool was taken for: that is still to be answered, by a model. On a phone
+        // that has none it stays unanswered, and that is said.
+        val unanswered = part != null && chosen.isEmpty()
+        // And unless the model took a tool for a task that wants something explained: why the battery runs out so fast is
+        // not answered by how full it is. A tool that was sure knew that the task was all its own.
+        val plainly = !wondering(flat(words))
+        if (all.isNotEmpty() && !(unanswered && brain != null) && all.all { answers(it) && (plainly || it.closed || it in settled) }) {
+            val told = all.filter { it.worked }.map { it.text.trim() }.distinct() + all.filter { it.closed }.map(::closed).distinct()
+            return (told + listOfNotNull(Briefs.unthought(greek).takeIf { unanswered })).joinToString("\n\n")
+        }
+        if (brain == null) return null
+
+        /** What the model answers to [thought], and below it what it left unsaid of what was found [from] tools. */
+        suspend fun worded(thought: Thought, from: List<Errand.Found>): String {
+            val answer = think(brain, chore, thought)
+            // What was computed is in the answer, whatever the model made of it, and so is what was read on the phone.
+            val unsaid = from.filter { found ->
+                found.worked && tool(found.call.tool).let { tool -> (tool.quoted || found.text.length <= Deed.MAX_INPUT) && !tool.says(answer, found.text, task) }
+            }.map { it.text.trim() }.distinct()
+            // Sums stand one below the other. What has lines of its own stands apart.
+            val quoted = unsaid.joinToString(if (unsaid.any { '\n' in it }) "\n\n" else "\n")
+            return listOf(answer.trimEnd(), quoted, from.filter { it.closed }.map(::closed).distinct().joinToString("\n")).filter { it.isNotEmpty() }.joinToString("\n\n")
+        }
+        // A task that asked for more than tools were sure of: what they found stands as they said it, each in its place, and
+        // the model answers what is left, knowing what they found. It is not asked to say that again, which it gets wrong.
+        if (part != null && asking != null && known.isNotEmpty() && known.all { answers(it.first) }) {
+            // Where it took a tool for what is left, that is a question of its own, and what the others found is none of it.
+            val rest = worded(asking.answering(done, settled, recalled = chosen.isEmpty()), all - settled)
+            return (known.map { (found, at) -> at to if (found.closed) closed(found) else found.text.trim() } + ((open.firstOrNull() ?: Int.MAX_VALUE) to rest))
+                .sortedBy { it.first }.map { it.second }.distinct().joinToString("\n\n")
+        }
+        return worded(errand.answering(done), all)
     }
 
     /** What [tool] finds for [call], in words for the model, and what to note about it. Never fails. */
@@ -738,11 +873,14 @@ class Agency(
         var by = ""
         return try {
             val text = try {
-                if (!tool.ready()) throw ToolException(Deed.Outcome.OFFLINE, NO_WAY)
+                if (!tool.ready()) {
+                    throw if (tool.personal) ToolException(Deed.Outcome.CLOSED, CLOSED) else ToolException(Deed.Outcome.OFFLINE, NO_WAY)
+                }
                 withTimeoutOrNull(TOOL_MS) { tool.use(call.input) } ?: throw ToolException(Deed.Outcome.FAILED, "It took too long.")
             } catch (e: ToolException) {
-                // No way to the internet from here. Somebody who works for the owner of this phone may have one.
-                if (e.outcome != Deed.Outcome.OFFLINE || !tool.online) throw e
+                // No way to the internet from here. Somebody who works for the owner of this phone may have one. Not
+                // for what is about the owner: the phone of somebody else knows nothing of that, and is told nothing of it.
+                if (e.outcome != Deed.Outcome.OFFLINE || !tool.online || tool.personal) throw e
                 val lender = change { lenders().firstOrNull { call.tool in it.profile?.hands.orEmpty() } } ?: throw e
                 by = lender.name
                 borrow(lender, call)
@@ -783,7 +921,7 @@ class Agency(
 
     /** Uses a tool of this phone for somebody its owner works for, and sends back what came of it. */
     private suspend fun serve(lend: Lend) {
-        val tool = hands().firstOrNull { it.name == lend.call.tool && it.online && it.ready() }
+        val tool = hands().firstOrNull { it.name == lend.call.tool && it.online && !it.personal && it.ready() }
         val used = try {
             if (tool == null) throw ToolException(Deed.Outcome.REFUSED, "This phone does not lend that.")
             val text = withTimeoutOrNull(TOOL_MS) { tool.use(lend.call.input) } ?: throw ToolException(Deed.Outcome.FAILED, "It took too long.")
@@ -856,6 +994,13 @@ class Agency(
         private const val LENDS_EVERY_MS = 10 * 60_000L
 
         private const val NO_WAY = "There is no way to the internet right now."
+        private const val CLOSED = "The owner of the phone has not switched this tool on."
+
+        /** So many of the tools that only suit some tasks are told to a model for one task. More than that suit none. */
+        private const val MOST_NARROW = 3
+
+        /** How many tools are used at most because they were sure, for a task that asks one thing after another. */
+        private const val MOST_SURE = 6
         private const val FINDS = "can look things up on the internet"
         private val DAY = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH)
 

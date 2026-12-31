@@ -36,6 +36,7 @@ import com.airmesh.ui.model.Presence
 import com.airmesh.ui.model.RadarState
 import com.airmesh.ui.model.Refusal
 import com.airmesh.ui.model.TaskState
+import com.airmesh.ui.model.ToolGroup
 import com.airmesh.ui.model.ToolsState
 import com.airmesh.ui.screens.AgentsActions
 import com.airmesh.ui.screens.AgentsScreen
@@ -55,6 +56,7 @@ import com.airmesh.ui.screens.KeySheet
 import com.airmesh.ui.screens.ModelsSheet
 import com.airmesh.ui.screens.MyKeySheet
 import com.airmesh.ui.screens.NewTaskSheet
+import com.airmesh.ui.screens.ToolsSheet
 import com.airmesh.ui.screens.RadarActions
 import com.airmesh.ui.screens.RadarScreen
 import com.airmesh.ui.screens.SettingsActions
@@ -322,8 +324,64 @@ abstract class ScreensTest(private val kind: String, private val language: Langu
     }
 
     @Test
+    fun toolsOfThePhone() {
+        // Android has said no to one, and this phone counts no steps.
+        val state = Samples.agents.copy(
+            tools = ToolsState(online = true, connected = true, tools = Samples.tools(online = true, switched = Samples.switchedOn + "calls", refused = setOf("calls"), missing = setOf("steps"))),
+        )
+        compose.show(language) {
+            AgentsScreen(state, "", AgentsActions(), padding)
+            ToolsSheet(ToolGroup.PHONE, state.tools, { _, _ -> }, {}) {}
+        }
+        settle()
+        shoot("tools-phone")
+    }
+
+    @Test
+    fun toolsOfThePhoneInTheCopyWithoutTextMessages() {
+        val tools = Samples.tools(online = true, leftOut = setOf("sms", "notifications"))
+        val state = Samples.agents.copy(tools = ToolsState(online = true, connected = true, tools = tools))
+        compose.show(language) {
+            AgentsScreen(state, "", AgentsActions(), padding)
+            ToolsSheet(ToolGroup.PHONE, state.tools, { _, _ -> }, {}) {}
+        }
+        settle()
+        shoot("tools-phone-plain")
+    }
+
+    @Test
+    fun toolsOfTheMesh() {
+        compose.show(language) {
+            AgentsScreen(Samples.agents, "", AgentsActions(), padding)
+            ToolsSheet(ToolGroup.MESH, Samples.agents.tools, { _, _ -> }, {}) {}
+        }
+        settle()
+        shoot("tools-mesh")
+    }
+
+    @Test
+    fun toolsThatCount() {
+        compose.show(language) {
+            AgentsScreen(Samples.agents, "", AgentsActions(), padding)
+            ToolsSheet(ToolGroup.COUNTS, Samples.agents.tools, { _, _ -> }, {}) {}
+        }
+        settle()
+        shoot("tools-counts")
+    }
+
+    @Test
+    fun toolsThatGoOnline() {
+        compose.show(language) {
+            AgentsScreen(Samples.agentsOffline, "", AgentsActions(), padding)
+            ToolsSheet(ToolGroup.ONLINE, Samples.agentsOffline.tools, { _, _ -> }, {}) {}
+        }
+        settle()
+        shoot("tools-online")
+    }
+
+    @Test
     fun agentsOnTheFirstDay() {
-        val state = AgentsState(loaded = true, name = Samples.card.name, tools = ToolsState(tools = Samples.tools(online = false)))
+        val state = AgentsState(loaded = true, name = Samples.card.name, tools = ToolsState(tools = Samples.tools(online = false, switched = emptySet())))
         compose.show(language) { AgentsScreen(state, "", AgentsActions(), padding) }
         settle()
         shoot("agents-empty")

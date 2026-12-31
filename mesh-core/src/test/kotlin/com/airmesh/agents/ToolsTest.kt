@@ -110,7 +110,7 @@ class ToolsTest {
     }
 
     @Test
-    fun `a model that needs no tool answers as one that has none, and knows the day`() = town {
+    fun `a model that needs no tool answers as one that has none, and knows the day where the task speaks of time`() = town {
         val anna = citizen("Anna")
         val weather = ScriptedTool("weather", online = true)
         anna.hands = listOf(weather)
@@ -122,9 +122,17 @@ class ToolsTest {
         assertTrue(weather.uses.isEmpty())
         assertEquals(listOf(Asked.TOOLS, Asked.ANSWER), anna.script.thoughts.map { it.asked })
         val answering = anna.script.thoughts.last()
-        assertEquals("Today is Thursday, 1 January 1970, 00:00.\n\nWrite a poem about the sea.", answering.text)
+        // Told the day with a poem to write, a small model now and then thanks for the day.
+        assertEquals("Write a poem about the sea.", answering.text)
         assertEquals(Briefs.alone("Write a poem about the sea.", "").rules, answering.rules)
         assertTrue(answering.rounds.isEmpty() && answering.examples.isEmpty())
+
+        // No model knows what day it is, and a task that speaks of time may need it.
+        listOf("How old is somebody who was born in 1990?", "Πόσα χρόνια πέρασαν από το 1821;", "Which season is it now?").forEach { timely ->
+            anna.agency.start(timely)
+            delay(2_100)
+            assertEquals("Today is Thursday, 1 January 1970, 00:00.\n\n$timely", anna.script.thoughts.last().text)
+        }
     }
 
     @Test
@@ -307,7 +315,7 @@ class ToolsTest {
         delay(2_300)
         assertTrue(anna.task(none).deeds.isEmpty())
         val last = anna.script.thoughts.last()
-        assertEquals("Today is Thursday, 1 January 1970, 00:00.\n\nTell me about the ferry.", last.text, "As if it had asked for nothing")
+        assertEquals("Tell me about the ferry.", last.text, "As if it had asked for nothing")
     }
 
     @Test

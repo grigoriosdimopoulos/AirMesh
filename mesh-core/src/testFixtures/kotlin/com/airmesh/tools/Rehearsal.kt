@@ -124,6 +124,39 @@ object Rehearsal {
             "${bytes.size} -> ${sieve.size}\n" + runBlocking { Reader(CannedWeb("example.org" to said)).use("example.org/heavy") }
         }
 
+        // A phone that is made up, and what each of its tools makes of what people ask. On a phone the words of a task
+        // are read by other programs than here, and a tool that is not for a task there is not there.
+        val pocket = Pocket(chance = java.util.Random(20261229))
+        val own = pocket.hands(pages).filter { it.narrow }
+        note("the tools of a phone") { own.joinToString("\n") { "${it.name}: ${it.about} ${it.shown} personal=${it.personal} answers=${it.answers} ready=${it.ready()}" } }
+        Asking.all.forEach { question ->
+            note("asked: $question") {
+                own.filter { it.suits(question) }.joinToString("\n") { tool ->
+                    // Whether it would answer by itself is asked first: what it then does may change what it knows.
+                    val sure = runBlocking { tool.sure(question) }
+                    val found = runBlocking { tool.use(tool.asked("", question)) }
+                    "[${tool.name}${if (sure) ", sure" else ""}] $found\n[${tool.name}, noted] ${tool.noted(tool.put(question, question), found)}"
+                }.ifEmpty { "(none)" }
+            }
+        }
+        // Which tasks a tool answers without a model, and which only sound as if one could. Nothing is used here.
+        fun claims(task: String): String = own.filter { it.suits(task) }.joinToString(" ") { it.name + if (runBlocking { it.sure(task) }) "!" else "?" }.ifEmpty { "-" }
+        note("sure of") { (Asking.traps + Asking.clear.map { it.first }).joinToString("\n") { "$it -> ${claims(it)}" } }
+        note("one thing after another") {
+            (Asking.twofold.map { it.first } + Asking.all).joinToString("\n") { task ->
+                val things = Clauses.of(task) { thing -> own.any { it.suits(thing) } }
+                if (things.size == 1) "$task -> one" else "$task\n" + things.joinToString("\n") { "    $it -> ${claims(it)}" }
+            }
+        }
+        note("one verb for several tools") {
+            (Asking.shared.map { it.first } + Asking.unshared).joinToString("\n") { task ->
+                "$task -> " + runBlocking { Sure.of(task, own) }.joinToString(" | ") { (tool, share) -> tool.name + if (share == task) "" else ": $share" }.ifEmpty { "-" }
+            }
+        }
+        note("a phone with tools that are closed") {
+            Pocket(hashSetOf("calendar", "notes", "sms")).hands(pages).filter { !it.ready() }.joinToString("\n") { "${it.name}: ${it.closed(true)} / ${it.closed(false)}" }
+        }
+
         val tools = Hands.all(pages, { greek }, { athens })
         note("the tools") { tools.joinToString("\n") { "${it.name}: ${it.about} ${it.shown} online=${it.online} leads=${it.leads} fetches=${it.fetches}" } }
         listOf(

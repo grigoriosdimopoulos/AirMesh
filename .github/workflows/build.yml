@@ -163,10 +163,42 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      # The app comes in two copies. Some phones refuse to install an app from outside their store which says
+      # that it reads text messages or notifications, whatever it does with them, so there is a copy without
+      # the two tools of the agent that do. It is built first, so that what is left in the usual place is the
+      # full copy, which everything else here works with.
+      - name: The copy without text messages and notifications
+        run: |
+          ./gradlew :app:assembleRelease -Pairmesh.reach=plain
+          cp app/build/outputs/apk/release/app-release.apk AirMesh-without-sms.apk
       # Without the private key it is signed with one that changes every time, which is good enough for a test.
       # The model is for the phones whose agents think with it. The programs are what the app computes
       # with on phones, made of the same files as its libraries, to be tried without Android.
       - run: ./gradlew :app:assembleRelease :app:trialPrograms :llm:testModel
+      # What a copy says to a phone that it may ask for is all that such a phone goes by.
+      - name: Each copy says what it reads, and no more
+        run: |
+          aapt=$(ls -d $ANDROID_HOME/build-tools/*/ | tail -1)aapt2
+          says() { $aapt dump xmltree --file AndroidManifest.xml $1 | grep -c "$2" || true; }
+          full=app/build/outputs/apk/release/app-release.apk
+          plain=AirMesh-without-sms.apk
+          for apk in $full $plain; do
+            echo "$apk asks for:"
+            $aapt dump permissions $apk | sed 's/^/  /'
+          done
+          for word in android.permission.READ_SMS NotificationListenerService; do
+            test "$(says $full $word)" -ge 1 || { echo "::error::The full copy does not say $word"; exit 1; }
+            test "$(says $plain $word)" = 0 || { echo "::error::The copy without text messages says $word"; exit 1; }
+          done
+          # Neither of them receives text messages, sends any, or looks at the screen for somebody else.
+          for word in RECEIVE_SMS SEND_SMS RECEIVE_MMS BIND_ACCESSIBILITY_SERVICE SYSTEM_ALERT_WINDOW READ_PHONE_STATE; do
+            for apk in $full $plain; do
+              test "$(says $apk $word)" = 0 || { echo "::error::$apk says $word"; exit 1; }
+            done
+          done
+          # In everything else they are the same app: what the one may ask for and the other may not is those two.
+          diff <($aapt dump permissions $full | grep -v READ_SMS) <($aapt dump permissions $plain)
+          test "$($aapt dump badging $full | head -1)" = "$($aapt dump badging $plain | head -1)"
       # A library that needs more of a processor than the app asks a phone for would end the app there. No
       # machine here is old enough to tell, so processors are played: one from before the newer
       # instructions, which has to run what every phone with 64 bits gets, one of the first that knew
@@ -206,6 +238,10 @@ jobs:
         with:
           name: AirMesh
           path: app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AirMesh without text messages
+          path: AirMesh-without-sms.apk
       - uses: actions/upload-artifact@v4
         with:
           name: model
@@ -312,8 +348,8 @@ jobs:
     name: ${{ matrix.title || matrix.phones == 1 && 'One phone' || matrix.phones == 2 && 'Two phones in one room' || 'Three phones' }}, Android ${{ matrix.version }}${{ matrix.animations == 1 && ' with all animations' || '' }}
     needs: apk
     runs-on: ubuntu-latest
-    # Two phones with all animations take 41 to 58 minutes when everything goes well, depending on the
-    # computer they get, and a slower one than those has been seen.
+    # Two phones with all animations are the slowest of these: about half an hour when everything goes
+    # well, depending on the computer they get, and far slower ones than that have been seen.
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -324,6 +360,8 @@ jobs:
           - { version: 14, api: "34", phones: 3, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { title: Agents with a real model, script: agents, version: 14, api: "34", phones: 3, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { title: An update from 2.0, script: an_update, version: 14, api: "34", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
+          - { title: The agent reads the phone, script: senses, version: 14, api: "34", phones: 1, animations: 0, gpu: lavapipe, renderer: skiavk }
+          - { title: The agent reads the phone, script: senses, version: 16, api: "36", phones: 1, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 17, api: "37.0", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 16, api: "36", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 15, api: "35", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
@@ -351,7 +389,7 @@ jobs:
           name: AirMesh 2.0
           path: before
       - uses: actions/download-artifact@v4
-        if: matrix.script == 'agents'
+        if: matrix.script == 'agents' || matrix.script == 'senses'
         with:
           name: model
       - name: Allow hardware acceleration

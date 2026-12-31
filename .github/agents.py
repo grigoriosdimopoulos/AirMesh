@@ -13,13 +13,12 @@ import os
 import re
 import time
 
-from phones import PACKAGE, PAGE, NotThere, Phone, finish, first_minute, install, no_crash, seconds_until, start, step
+from phones import (
+    MODEL_NAME as NAME, PACKAGE, PAGE, NotThere, Phone, brings_model, finish, first_minute, gives_task, install, no_crash, saying,
+    seconds_until, start, step, thoughts,
+)
 
-MODEL = os.environ["MODEL"]
-# What the phones call the file, and what the model says it is called.
-FILE = "smollm2-135m.gguf"
-NAME = "SmolLM2 135M Instruct"
-# The way somebody else gets to see it: with how much of it is left after it was made small.
+# The way somebody else gets to see the model: with how much of it is left after it was made small.
 LABEL = f"{NAME} · Q4_K_M"
 TASK = "Plan a day in Athens"
 # What the app puts in front of a parcel for agents, for a phone whose app is too old to know them.
@@ -31,50 +30,10 @@ nikos = Phone("emulator-5556", "Nikos")
 markos = Phone("emulator-5558", "Markos")
 
 
-def saying(text):
-    """Something that says this, alone or among other things: a row that can be tapped is read out as one."""
-    return re.compile(f".*{re.escape(text)}.*", re.DOTALL)
-
-
 def memory(phone):
     """How much the app takes, in MB."""
     found = re.search(r"TOTAL PSS:\s+(\d+)", phone.sh(f"dumpsys meminfo {PACKAGE}"))
     return int(found[1]) // 1024 if found else 0
-
-
-def brings_model(phone):
-    """The file lies where downloads end up, and the user picks it there."""
-    pushed = phone.adb("push", MODEL, f"/sdcard/Download/{FILE}", timeout=300)
-    if pushed.returncode != 0:
-        raise NotThere(f"{phone.name} did not take the file: {pushed.stdout.decode()} {pushed.stderr.decode()}")
-    phone.tap("Agents")
-    phone.await_("No model yet")
-    time.sleep(2)
-    phone.picture("agents")
-    if phone.find("New task"):
-        raise NotThere("A task is offered although there is nobody who could do it")
-    phone.scroll_to("Add a model file")
-    phone.tap("Add a model file")
-    phone.await_("Models in this phone")
-    phone.await_("Nothing here yet")
-    time.sleep(2)
-    phone.tap("Add a model file")
-    try:
-        phone.tap(FILE, seconds=40)
-    except NotThere as lost:
-        # The picker of this Android did not start where it was asked to.
-        print(f"    {lost}", flush=True)
-        phone.picture("picker")
-        phone.tap(re.compile("Show roots|Open navigation drawer"))
-        phone.tap("Downloads")
-        phone.tap(FILE)
-    note = seconds_until(lambda: phone.await_(saying("Chosen"), seconds=180))
-    time.sleep(1)
-    phone.picture("model")
-    phone.back()
-    phone.await_(NAME)
-    phone.await_("Resting")
-    return note
 
 
 def befriends(phone, other):
@@ -112,11 +71,6 @@ def invites(lead, helper):
     lead.await_(LABEL, seconds=90)
 
 
-def thoughts(phone):
-    """What the model of a phone was asked for, as the app has noted it. What it answered is in no log."""
-    return re.findall(r"AirMeshModel.*: (\w+) took \d+ ms", phone.log())
-
-
 def libraries(phone):
     """Which of its builds of llama.cpp the app of a phone has computed with, as the app has noted it."""
     return set(re.findall(r"AirMeshModel.*computed by (\w+)", phone.log()))
@@ -125,24 +79,6 @@ def libraries(phone):
 def paces(phone):
     """With how many threads on how many cores the model of a phone has computed, thought by thought."""
     return [(int(threads), int(cores)) for threads, cores in re.findall(r"with (\d+) threads on (\d+) cores", phone.log())]
-
-
-def gives_task(phone, text, before=lambda: None):
-    """Writes a task into the sheet for it and sends it off. [before] changes what the sheet suggests."""
-    phone.scroll_to("New task", back=True)
-    phone.tap("New task")
-    phone.await_("Who works on it")
-    time.sleep(2)
-    phone.fill("What should the mesh do?", text)
-    if not phone.keyboard():
-        raise NotThere(f"{phone.name} has no keyboard to write with")
-    phone.hide_keyboard()
-    # Going back is for the keyboard alone. The sheet stays, and so does what was written.
-    if not phone.find(text) or not phone.find("Who works on it"):
-        raise NotThere(f"Going back with the keyboard up took the task away that was being written: {phone.labels()}")
-    before()
-    phone.tap("Start")
-    phone.await_("Task")
 
 
 step("The phones start", vital=True)(start)
@@ -299,11 +235,11 @@ def _():
 
 @step("An agent has hands and feet")
 def _():
-    # Nothing so far had a number in it, and nobody has let an agent onto the internet: no tool could
-    # have helped, so no model was asked which ones a task takes.
-    for phone in (ariadne, nikos, markos):
-        if "TOOLS" in thoughts(phone):
-            raise NotThere(f"The model of {phone.name} was asked about tools that could not help: {thoughts(phone)}")
+    # Nobody has let an agent onto the internet so far, which the switch says further down. Whether a model
+    # was asked about tools is up to what the tasks were split into: a part that speaks of a date or of a
+    # time may take a tool that needs no internet.
+    asked = {phone.name: thoughts(phone).count("TOOLS") for phone in (ariadne, nikos, markos)}
+    print(f"    How often the models were asked about tools so far: {asked}", flush=True)
     internet = saying("Internet for the agent")
 
     def to_the_tools():
@@ -333,12 +269,24 @@ def _():
 
     to_the_tools()
     markos.picture("tools")
-    labels = markos.labels()
-    for tool in ("Hands and feet", "Calculator", "Weather", "News", "Search", "Wikipedia", "Web page"):
-        if tool not in labels:
-            raise NotThere(f"{tool} is not among what the agent of Markos can do: {labels}")
-    # That no model was asked about tools so far says that nobody is let onto the internet without being asked.
-    # The switch says it as well, where a screen can be read that far.
+    # What the agent can do is shown by kind, and each kind says on a sheet of its own what it holds.
+    kinds = (
+        ("With the internet", "These need the internet", ("Weather", "News", "Search", "Wikipedia", "Web page")),
+        ("Reckoning and memory", "These work without the internet", ("Calculator", "Dates", "Units")),
+    )
+    for kind, begins, tools in kinds:
+        markos.scroll_to(saying(kind), back=True)
+        markos.tap(saying(kind))
+        markos.await_(saying(begins))
+        time.sleep(2)
+        markos.picture(f"tools-{kind.split()[-1]}")
+        labels = markos.labels()
+        for tool in tools:
+            if not any(label.startswith(tool) for label in labels):
+                raise NotThere(f"{tool} is not among what the agent of Markos can do {kind.lower()}: {labels}")
+        markos.back()
+        markos.await_(internet)
+    # Nobody is let onto the internet without being asked, which the switch says where a screen can be read that far.
     on = markos.switched(internet)
     if on:
         raise NotThere(f"An agent is on the internet although nobody has let it: {markos.switches}")
@@ -355,7 +303,7 @@ def _():
     markos.picture("sum")
     if not markos.find("Done"):
         raise NotThere(f"The task came to nothing: {markos.labels()}")
-    if thoughts(markos).count("TOOLS") != 1:
+    if thoughts(markos).count("TOOLS") != asked["Markos"] + 1:
         raise NotThere(f"The model of Markos was not asked once which tools a sum takes: {thoughts(markos)}")
     answer = answered()
     done = did()
@@ -391,7 +339,7 @@ def _():
     if not markos.find("Done"):
         raise NotThere(f"The task came to nothing: {markos.labels()}")
     # Nothing in this task is a number: only an agent that is let onto the internet has a tool for it.
-    if thoughts(markos).count("TOOLS") < 2:
+    if thoughts(markos).count("TOOLS") < asked["Markos"] + 2:
         raise NotThere(f"The model of Markos was not asked which tools the weather takes: {thoughts(markos)}")
     # Which tool a model of this size reaches for is up to it, and whether the service answers is up to the service.
     answer = answered()

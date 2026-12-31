@@ -22,6 +22,14 @@ val cmakeVersion = "3.22.1"
 val abis: List<String> = providers.gradleProperty("airmesh.abis").orNull?.split(',')?.map { it.trim() }
     ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
+/**
+ * Whether the app is built with the two tools that read text messages and notifications. A phone may refuse
+ * to install an app from outside its store that says it reads either, so there is a copy without them:
+ * -Pairmesh.reach=plain. Everything else is the same in both.
+ */
+val reach: String = providers.gradleProperty("airmesh.reach").orNull ?: "full"
+require(reach == "full" || reach == "plain") { "airmesh.reach is full or plain, not $reach" }
+
 android {
     namespace = "com.airmesh"
     compileSdk = 34
@@ -31,8 +39,8 @@ android {
         applicationId = "com.airmesh"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "3.2.1"
+        versionCode = 11
+        versionName = "3.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
@@ -69,6 +77,11 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName(if (signing != null) "release" else "debug")
         }
+    }
+
+    // What only the full copy says of itself to Android is laid over the manifest of each kind of build.
+    if (reach == "full") sourceSets.configureEach {
+        if (name == "debug" || name == "release") manifest.srcFile("src/full/AndroidManifest.xml")
     }
 
     compileOptions {

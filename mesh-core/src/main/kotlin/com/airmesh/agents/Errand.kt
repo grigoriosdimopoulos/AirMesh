@@ -1,5 +1,7 @@
 package com.airmesh.agents
 
+import com.airmesh.tools.flat
+
 /**
  * Something to do that tools may help with.
  *
@@ -22,13 +24,60 @@ class Errand internal constructor(
     private val closing: String,
     /** The day and the time in words, which no model knows by itself. */
     private val now: String,
+    /** Every tool that may be used for it, whether a model is asked about it or not. */
     val tools: List<Tool>,
+    /**
+     * The tools that the model is told of as ever and may not take for this task. What it is told never
+     * changes with the task, so that it reads it once; what it can write does.
+     */
+    private val barred: Set<String> = emptySet(),
+    /**
+     * Of the tools that a model only hears of where the words of a task point to them, those that it hears
+     * of here. All of them, unless said: a tool that is sure of a task is used without a model hearing of it.
+     */
+    private val heard: Set<String>? = null,
 ) {
+    /**
+     * The tools that a model is told of for every task, and those that it only hears of because the
+     * words of this task point to them. Where there are none of the first kind, the others take their place.
+     */
+    private val steady: List<Tool> = tools.filter { !it.narrow }.ifEmpty { tools.filter { heard == null || it.name in heard } }
+    private val added: List<Tool> = (tools - steady.toSet()).filter { heard == null || it.name in heard }
+
+    /** The tools that a model may take for this task. */
+    val usable: List<Tool> = (steady + added).filter { it.name !in barred }
+
+    /**
+     * The same errand, put to a model that hears of [narrow] and of no other tool of that kind, and that may
+     * not take the tools called [barred]. With [only] a part of the task, that is all the model is asked
+     * about: which tools it takes, and what the answer to it is. The rest of the task was for tools that
+     * were sure of it.
+     */
+    internal fun offering(narrow: Collection<Tool>, barred: Set<String> = emptySet(), only: String? = null): Errand {
+        val heard = narrow.mapTo(HashSet()) { it.name }
+        if (only == null) return Errand(plain, rules, task, asked, closing, now, tools, barred, heard)
+        val left = listOf(Passage(only, foreign = true))
+        return Errand(
+            plain = Thought(plain.asked, plain.rules, left, plain.maxTokens, plain.temperature, about = plain.about),
+            rules = rules,
+            task = left,
+            asked = listOf(Passage(THE_TASK)) + left,
+            closing = closing,
+            now = now,
+            tools = tools,
+            barred = barred,
+            heard = heard,
+        )
+    }
+
     /** What a model asked for in one go, and what came of every call. */
     class Done(val wrote: String, val found: List<Found>)
 
-    /** What a tool said to a [call], in words for a model, and whether it [worked]: then that is what it found. */
-    class Found(val call: Call, val text: String, val worked: Boolean)
+    /**
+     * What a tool said to a [call], in words for a model, and whether it [worked]: then that is what it
+     * found. A tool that is [closed] said nothing, because the owner of the phone does not let it.
+     */
+    class Found(val call: Call, val text: String, val worked: Boolean, val closed: Boolean = false)
 
     /**
      * The question which tools the task takes. After a first answer to it was [done], it is the
@@ -44,7 +93,7 @@ class Errand internal constructor(
         about = plain.about,
         examples = shown,
         rounds = done.map { Round(it.wrote, found(it) + Passage(MORE)) },
-        choice = if (done.isEmpty()) tools.map { it.name } else emptyList(),
+        choice = if (done.isEmpty()) usable.map { it.name } else emptyList(),
         options = if (done.isEmpty()) emptyList() else pages.map { "$READS: $it" },
         // Asked before every answer, with a beginning that never changes.
         apart = true,
@@ -55,24 +104,39 @@ class Errand internal constructor(
      * that has no tools. And when no tool found anything, the model says so and answers from what it
      * knows: who somebody was it can tell without an encyclopedia, and the weather it cannot.
      */
-    fun answering(done: List<Done>): Thought {
-        val found = done.flatMap { it.found }
+    fun answering(done: List<Done>, told: Collection<Found> = emptyList(), recalled: Boolean = true): Thought {
+        // Of a tool that the owner keeps closed there is nothing to tell a model: the owner is told, in words that are not its own.
+        val found = done.flatMap { it.found }.filter { !it.closed && it !in told }
+        // What a tool was sure of has been [told] to whoever asked, as the tool said it. A model that knows it goes on from there.
+        // Unless it has a question of its own to answer that is not about any of it: then it only gets in the way.
+        val said = if (recalled) told.filter { it.worked && !it.closed } else emptyList()
         return Thought(
             asked = plain.asked,
             rules = if (found.isEmpty()) plain.rules else rules,
             question = buildList {
-                add(Passage("Today is $now.\n\n"))
+                // The day and the hour, for what was found and for a task that speaks of time. Told with a task about
+                // something else, a small model now and then answers that it was told the time.
+                if (found.isNotEmpty() || said.isNotEmpty() || timely.containsMatchIn(flat(task.joinToString("") { it.text }))) add(Passage("Today is $now.\n\n"))
+                if (said.isNotEmpty()) {
+                    add(Passage(SAID))
+                    said.forEach {
+                        add(Passage(it.text.trim(), mayShrink = true, foreign = true))
+                        add(Passage("\n\n"))
+                    }
+                }
                 if (found.isEmpty()) {
-                    addAll(plain.question)
+                    if (said.isEmpty()) addAll(plain.question) else addAll(asked + Passage("\n\n$closing.$ONCE"))
                     return@buildList
                 }
                 val worked = found.any { it.worked }
                 val computed = found.filter { it.worked && exact(it) }
                 add(Passage(if (worked) "Found just now, for the task below:\n\n" else "Looked up just now, for the task below, without finding anything:\n\n"))
-                done.forEach { addAll(found(it)) }
+                done.forEach { addAll(found(it, told)) }
                 addAll(asked)
                 // Whoever only had a sum done is not asked whether that answers the task: a small model then answers something else.
-                add(Passage("\n\n$closing" + if (computed.size == found.size) WITH_IT else if (worked) FROM_IT else WITHOUT_IT))
+                // What a model knows by itself is nothing about the phone it runs on, or about the life of its owner.
+                val own = found.any { personal(it) }
+                add(Passage("\n\n$closing" + if (computed.size == found.size) WITH_IT else if (worked) FROM_IT else if (own) ONLY_SORRY else WITHOUT_IT))
                 // Said once more, and last: a small model that reads a sum far up computes again by itself, and believes itself.
                 if (computed.isNotEmpty()) {
                     add(Passage(COMPUTED))
@@ -91,11 +155,13 @@ class Errand internal constructor(
 
     private fun exact(found: Found) = tools.firstOrNull { it.name == found.call.tool }?.exact == true
 
+    private fun personal(found: Found) = tools.firstOrNull { it.name == found.call.tool }?.personal == true
+
     /** Who the model is while it chooses. Nothing in it is about the task, so no model reads it twice. */
     private val chooser: String = buildString {
         append("You choose the tools for an assistant on a phone. You get a task and say which tools it takes. You never answer the task yourself.\n\n")
         append("The tools:\n")
-        tools.forEach { append("- ${it.name}: ${it.about}\n") }
+        steady.forEach { append("- ${it.name}: ${it.about}\n") }
         append("\nWrite one line for every tool that the task takes: the name of the tool, a colon, and what to give it. ")
         append("Most tasks take one tool or none. Write ${Calls.NONE} for a task that takes no tool: ")
         append("writing, explaining, translating, advice, and knowledge that does not change.")
@@ -109,14 +175,14 @@ class Errand internal constructor(
      */
     private val shown: List<Example> = buildList {
         fun with(tool: Tool, index: Int) = tool.shown.getOrNull(index)?.let { (task, given) -> add(Example(TASK + task, "${tool.name}: $given")) }
-        tools.forEach { with(it, 0) }
+        steady.forEach { with(it, 0) }
         add(Example(TASK + "Write a short poem about the sea.", Calls.NONE))
-        tools.forEach { with(it, 1) }
+        steady.forEach { with(it, 1) }
         add(Example(TASK + "Εξήγησε με απλά λόγια τι είναι ο πληθωρισμός.", Calls.NONE))
         // What a tool has more to show than how it is asked for in two languages.
-        tools.forEach { tool -> (2 until tool.shown.size).forEach { with(tool, it) } }
+        steady.forEach { tool -> (2 until tool.shown.size).forEach { with(tool, it) } }
         // Two at once, for the task that asks two things.
-        tools.filter { it.shown.isNotEmpty() }.let { listOfNotNull(it.firstOrNull(), it.lastOrNull()).distinct() }.takeIf { it.size == 2 }?.let { two ->
+        steady.filter { it.shown.isNotEmpty() }.let { listOfNotNull(it.firstOrNull(), it.lastOrNull()).distinct() }.takeIf { it.size == 2 }?.let { two ->
             add(
                 Example(
                     TASK + two.joinToString(" And ") { it.shown.first().first.replaceFirstChar { char -> char.lowercase() } }.replaceFirstChar { it.uppercase() },
@@ -125,10 +191,17 @@ class Errand internal constructor(
             )
         }
         add(Example(TASK + "Δώσε μου τρεις ιδέες για δώρο γενεθλίων.", Calls.NONE))
+        // What only this task brings along comes last, with what it is for: everything before it is the same for
+        // every task, and a model that has read that once does not read it again.
+        added.forEach { tool ->
+            tool.shown.forEachIndexed { index, (task, given) ->
+                add(Example((if (index == 0) "$ONE_MORE- ${tool.name}: ${tool.about}\n\n" else "") + TASK + task, "${tool.name}: $given"))
+            }
+        }
     }
 
-    private fun found(round: Done): List<Passage> = buildList {
-        round.found.forEach {
+    private fun found(round: Done, except: Collection<Found> = emptyList()): List<Passage> = buildList {
+        round.found.filter { !it.closed && it !in except }.forEach {
             add(Passage("${it.call.tool}: "))
             add(Passage(it.call.input, foreign = true))
             add(Passage("\n"))
@@ -142,6 +215,25 @@ class Errand internal constructor(
         private const val CHOICE_TOKENS = 72
 
         private const val TASK = "Task: "
+
+        /** How the task is called where a model answers it. */
+        private const val THE_TASK = "The task: "
+
+        /** What a task says that has to do with when it is asked, read flat. */
+        private val timely = Regex(
+            "(?<![\\p{L}])(?:σημερα|αυριο|χθεσ|αποψε|τωρα|φετοσ|περσι|του χρονου|ποτε|μερα|μερεσ|ημερ|μηνα|μηνεσ|εβδομαδ|χρονο|χρονια|χρονων|ετοσ|ετων|ετη|ηλικια|ωρα|ωρεσ|επομεν|προηγουμεν|τελευται|προσφατ|" +
+                "ακομα|ακομη|ηδη|πριν|μετα απο|εποχη|σε ποσ|ποσο καιρο|today|tomorrow|yesterday|tonight|now|this (?:year|month|week|morning|evening)|next|last|latest|recent|current|when|date|days?|months?|" +
+                "years?|weeks?|hours?|old|age|ago|since|until|still|yet|season|time)",
+        )
+
+        /** What stands above the findings that a model does not have to say again. */
+        private const val SAID = "This was found just now, and whoever asked has read it already:\n\n"
+
+        /** What keeps a small model from saying it all again, which it does, and not always as it was found. */
+        private const val ONCE = " Write only what the task asks for. Do not write again what was found: it has been read."
+
+        /** How a tool is told of that the model has not heard of so far. */
+        private const val ONE_MORE = "There is one more tool from now on:\n"
 
         /** How freely a model writes that has a computed number to say. */
         private const val SOBER = 0.2f
@@ -175,6 +267,7 @@ class Errand internal constructor(
             return "about $sign" + rounded.replace(".", point)
         }
         private const val WITHOUT_IT = ". Say first, in one sentence, that you could not look it up just now. Then answer from what you know yourself."
+        private const val ONLY_SORRY = ". Say in one sentence that you could not look at it just now, and why if you were told. Say nothing else, and make nothing up."
 
         private const val MORE = "This was found. If one of these pages has to be read to do the task well, write $READS, a colon and its address. " +
             "Write ${Calls.NONE} if what was found is enough."

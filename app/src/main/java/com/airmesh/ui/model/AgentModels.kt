@@ -1,5 +1,6 @@
 package com.airmesh.ui.model
 
+import com.airmesh.phone.Gate
 import com.airmesh.agents.Call
 import com.airmesh.agents.Credit
 import com.airmesh.agents.Deed
@@ -89,6 +90,34 @@ data class Contact(
 
 data class Importing(val copied: Long, val total: Long)
 
+/** Where a tool stands among the others on screen, and the order of those that the app knows. */
+enum class ToolGroup(private val order: List<String>) {
+    /** It reads something on the phone of the user. */
+    PHONE(listOf("calendar", "sms", "calls", "contacts", "notifications", "location", "battery", "steps", "compass", "sensors", "device", "network", "alarm", "apps")),
+
+    /** What AirMesh itself knows. */
+    MESH(listOf("nearby", "chats", "mesh")),
+
+    /** Computed, or kept in mind, without the internet. */
+    COUNTS(listOf("calculator", "dates", "time", "units", "holidays", "sun", "loan", "random", "words", "notes", "lists")),
+
+    /** It needs the internet. */
+    ONLINE(emptyList());
+
+    /** The tools of this kind as they are shown. One that this app has not heard of comes after the others. */
+    fun of(tools: List<ToolLine>): List<ToolLine> =
+        tools.filter { it.group == this }.sortedBy { tool -> order.indexOf(tool.name).let { if (it < 0) order.size else it } }
+
+    companion object {
+        fun of(name: String, online: Boolean): ToolGroup = when {
+            name in PHONE.order -> PHONE
+            name in MESH.order -> MESH
+            online -> ONLINE
+            else -> COUNTS
+        }
+    }
+}
+
 /** Something the agent can do besides thinking. */
 data class ToolLine(
     /** What the agents call it among themselves, see [com.airmesh.ui.screens.toolName] for what people call it. */
@@ -99,8 +128,24 @@ data class ToolLine(
     val ready: Boolean,
     /** Somebody whose agent works for the user would do it for them right now. */
     val lent: Boolean = false,
+    val group: ToolGroup = ToolGroup.of(name, online),
+    /** It reads something of the user, who therefore switches it on and off themselves. */
+    val switched: Boolean = false,
+    /** They have switched it on. */
+    val on: Boolean = false,
+    /** Android lets the app look. */
+    val granted: Boolean = true,
+    /** The phone has nothing that it could read, or this copy of the app was made without it. */
+    val missing: Boolean = false,
+    /** The second of the two: the phone has it, and the app leaves it alone. */
+    val leftOut: Boolean = false,
+    /** Something to ask that takes it: in English, and in Greek. */
+    val example: Pair<String, String>? = null,
 ) {
     val usable: Boolean get() = ready || lent
+
+    /** Switched on, and Android does not let it look. */
+    val refused: Boolean get() = switched && on && !granted && !missing
 }
 
 /** The tools of the agent, and whether it may go online for them. */
@@ -202,15 +247,37 @@ fun MemberEntity.toLine(near: Set<NodeId>) = CrewLine(
     hands = if (introduced) hands.split(' ').filter { it.isNotEmpty() } else emptyList(),
 )
 
-/** What the agent can do: on this phone, or through one of the [crew]. */
-fun toolsOf(own: List<com.airmesh.agents.Tool>, online: Boolean, connected: Boolean, crew: List<CrewLine>): ToolsState {
+/**
+ * What the agent can do: on this phone, or through one of the [crew]. Of the tools that read something of
+ * the user, those in [switches] are the ones they have switched on, [granted] tells whether Android lets
+ * the app look, and for those in [missing] the phone has nothing to read.
+ */
+fun toolsOf(
+    own: List<com.airmesh.agents.Tool>,
+    online: Boolean,
+    connected: Boolean,
+    crew: List<CrewLine>,
+    switches: Set<String> = emptySet(),
+    granted: (String) -> Boolean = { true },
+    missing: Set<String> = emptySet(),
+    leftOut: Set<String> = emptySet(),
+): ToolsState {
     val lenders = crew.filter { it.lends }
+    val absent = missing + leftOut
     return ToolsState(
         online = online,
         connected = connected,
         tools = own.map { tool ->
-            val ready = if (tool.online) online && connected else true
-            ToolLine(tool.name, tool.online, ready, lent = !ready && lenders.any { tool.name in it.hands })
+            val switched = tool.name in Gate.switched
+            val on = tool.name in switches
+            val may = !switched || tool.name in absent || granted(tool.name)
+            val ready = if (tool.online) online && connected else !switched || tool.name in absent || (on && may)
+            ToolLine(
+                tool.name, tool.online, ready,
+                lent = !ready && tool.online && lenders.any { tool.name in it.hands },
+                switched = switched, on = on, granted = may, missing = tool.name in absent, leftOut = tool.name in leftOut,
+                example = tool.shown.takeIf { it.size >= 2 }?.let { it[0].first to it[1].first },
+            )
         },
         lenders = if (online && connected) emptyList() else lenders.map { it.name },
     )

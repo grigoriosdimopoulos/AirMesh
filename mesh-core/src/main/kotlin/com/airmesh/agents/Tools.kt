@@ -40,6 +40,48 @@ interface Tool {
     val exact: Boolean get() = false
 
     /**
+     * Whether it looks for whatever it is given, somewhere out there, as a search does. A task about what is
+     * on the phone of its owner is not for such a tool: a small model that is asked to find the message with
+     * the code sends those words to a search engine, and the owner gets pages for an answer.
+     */
+    val searches: Boolean get() = false
+
+    /**
+     * Whether a model is only told of it for a task that it [suits]. A phone has dozens of tools. A small
+     * model that is told of all of them reads for a minute and then takes one that has nothing to do
+     * with the task, so it hears of the few that the words of the task point to.
+     */
+    val narrow: Boolean get() = false
+
+    /**
+     * Whether it reads or changes what belongs to the owner of the phone alone: their calendar, their
+     * messages, where they are. Such a tool works for the tasks of the owner and for nobody else's,
+     * nobody borrows it, and what it finds never leaves the phone.
+     */
+    val personal: Boolean get() = false
+
+    /**
+     * Whether what it finds is put under an answer that does not say it, however long it is: what is
+     * in a calendar is not for a small model to retell as it sees fit.
+     */
+    val quoted: Boolean get() = false
+
+    /**
+     * Whether what it finds is the answer already, in the language of whoever asked. Then no model is
+     * asked to say it again: a small one that reads "in 86 days" writes 395, and takes as long over it
+     * as the phone took to find out.
+     */
+    val answers: Boolean get() = false
+
+    /**
+     * What the owner of the phone is told when a task of theirs takes it and it may not be used: they
+     * have not switched it on, or the phone does not let the app look. In Greek for whoever asked in Greek.
+     */
+    fun closed(greek: Boolean): String =
+        if (greek) "Το εργαλείο «$name» είναι κλειστό. Άνοιξέ το από τα εργαλεία του πράκτορα και ρώτα με ξανά."
+        else "The tool \"$name\" is switched off. Switch it on in the tools of the agent and ask me again."
+
+    /**
      * [text], which it was asked or which it found, the way the [task] writes such things. Numbers are
      * written differently from language to language, and whoever reads an answer reads them their way.
      */
@@ -60,6 +102,14 @@ interface Tool {
      * is not done: a small model reaches for whatever is there.
      */
     fun suits(task: String): Boolean = true
+
+    /**
+     * Whether [words], a task or one of the things that it asks, are for this tool beyond doubt: it [suits]
+     * them, and there is nothing in them that it has no use for. Then it is used without a model being asked.
+     * A small model is right about that most of the time, and wrong now and then about a question as plain as
+     * how full the battery is: asked the same thing twice, it took the tool once and made something up once.
+     */
+    suspend fun sure(words: String): Boolean = false
 
     /**
      * What of [input] it is asked for, to do the [task]. A model writes more than that: with a sum, what
@@ -111,7 +161,10 @@ data class Deed(
 
         /** It was not allowed, or it made no sense. */
         REFUSED(3),
-        FAILED(4);
+        FAILED(4),
+
+        /** The owner of the phone has not let the agent use it. */
+        CLOSED(5);
 
         companion object {
             fun of(code: Int): Outcome = entries.firstOrNull { it.code == code } ?: FAILED

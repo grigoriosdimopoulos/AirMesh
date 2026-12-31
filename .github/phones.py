@@ -615,6 +615,76 @@ def finish():
     sys.exit(0 if all(result[0] for result in results) else 1)
 
 
+# Agents ------------------------------------------------------------------------------------------
+
+# What the phones call the file of the model, and what the model says it is called.
+MODEL_FILE = "smollm2-135m.gguf"
+MODEL_NAME = "SmolLM2 135M Instruct"
+
+
+def saying(text):
+    """Something that says this, alone or among other things: a row that can be tapped is read out as one."""
+    return re.compile(f".*{re.escape(text)}.*", re.DOTALL)
+
+
+def thoughts(phone):
+    """What the model of a phone was asked for, as the app has noted it. What it answered is in no log."""
+    return re.findall(r"AirMeshModel.*: (\w+) took \d+ ms", phone.log())
+
+
+def brings_model(phone):
+    """The file lies where downloads end up, and the user picks it there. MODEL is that file on this computer."""
+    pushed = phone.adb("push", os.environ["MODEL"], f"/sdcard/Download/{MODEL_FILE}", timeout=300)
+    if pushed.returncode != 0:
+        raise NotThere(f"{phone.name} did not take the file: {pushed.stdout.decode()} {pushed.stderr.decode()}")
+    phone.tap("Agents")
+    phone.await_("No model yet")
+    time.sleep(2)
+    phone.picture("agents")
+    if phone.find("New task"):
+        raise NotThere("A task is offered although there is nobody who could do it")
+    phone.scroll_to("Add a model file")
+    phone.tap("Add a model file")
+    phone.await_("Models in this phone")
+    phone.await_("Nothing here yet")
+    time.sleep(2)
+    phone.tap("Add a model file")
+    try:
+        phone.tap(MODEL_FILE, seconds=40)
+    except NotThere as lost:
+        # The picker of this Android did not start where it was asked to.
+        print(f"    {lost}", flush=True)
+        phone.picture("picker")
+        phone.tap(re.compile("Show roots|Open navigation drawer"))
+        phone.tap("Downloads")
+        phone.tap(MODEL_FILE)
+    note = seconds_until(lambda: phone.await_(saying("Chosen"), seconds=180))
+    time.sleep(1)
+    phone.picture("model")
+    phone.back()
+    phone.await_(MODEL_NAME)
+    phone.await_("Resting")
+    return note
+
+
+def gives_task(phone, text, before=lambda: None):
+    """Writes a task into the sheet for it and sends it off. [before] changes what the sheet suggests."""
+    phone.scroll_to("New task", back=True)
+    phone.tap("New task")
+    phone.await_("Who works on it")
+    time.sleep(2)
+    phone.fill("What should the mesh do?", text)
+    if not phone.keyboard():
+        raise NotThere(f"{phone.name} has no keyboard to write with")
+    phone.hide_keyboard()
+    # Going back is for the keyboard alone. The sheet stays, and so does what was written.
+    if not phone.find(text) or not phone.find("Who works on it"):
+        raise NotThere(f"Going back with the keyboard up took the task away that was being written: {phone.labels()}")
+    before()
+    phone.tap("Start")
+    phone.await_("Task")
+
+
 # How every test begins ---------------------------------------------------------------------------
 
 

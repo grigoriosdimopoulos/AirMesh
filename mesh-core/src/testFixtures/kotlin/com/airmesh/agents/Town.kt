@@ -81,6 +81,11 @@ class ScriptedTool(
     override val leads: Boolean = false,
     override val fetches: Boolean = false,
     var takesMs: Long = 100,
+    override val narrow: Boolean = false,
+    override val personal: Boolean = false,
+    override val answers: Boolean = false,
+    override val quoted: Boolean = false,
+    override val searches: Boolean = false,
 ) : Tool {
     override val about: String = "does what a test needs."
     override val shown: List<Pair<String, String>> = listOf("What does $name say to something?" to "something", "Τι λέει το $name για κάτι;" to "κάτι")
@@ -99,6 +104,19 @@ class ScriptedTool(
 
     override fun suits(task: String): Boolean = suited(task)
 
+    /** The tasks, and the things in a task, that are for it beyond doubt. */
+    var certain: (String) -> Boolean = { false }
+
+    override suspend fun sure(words: String): Boolean = suited(words) && certain(words)
+
+    /** A tool that is sure of something is given that, as it was written. */
+    override fun asked(input: String, task: String): String = if (narrow && certain(task)) task else input
+
+    /** Whether an answer says what it found. */
+    var said: (answer: String, found: String) -> Boolean = { _, _ -> true }
+
+    override fun says(answer: String, found: String, task: String): Boolean = said(answer, found)
+
     override suspend fun use(input: String): String {
         uses += input
         delay(takesMs)
@@ -114,6 +132,8 @@ class Town(
     private val scope: CoroutineScope,
     private val now: () -> Long,
     private val latencyMs: Long = 200,
+    /** Where its people live, for the day and the hour that their agents are told. */
+    private val zone: java.time.ZoneId = ZoneOffset.UTC,
 ) {
     private val citizens = LinkedHashMap<NodeId, Citizen>()
     private val away = HashSet<NodeId>()
@@ -146,7 +166,7 @@ class Town(
 
         val agency = Agency(
             node, { name }, store, post, { brain }, { citizens.keys - away - node }, now, tickMs = 1_000,
-            hands = { hands }, zone = { ZoneOffset.UTC },
+            hands = { hands }, zone = { zone },
         )
 
         private var running: Job = start()

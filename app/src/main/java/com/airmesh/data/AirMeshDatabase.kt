@@ -25,8 +25,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TaskEntity::class,
         PartEntity::class,
         LetterEntity::class,
+        JotEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(KeyConverters::class)
@@ -43,7 +44,7 @@ abstract class AirMeshDatabase : RoomDatabase() {
             Room.databaseBuilder(context, AirMeshDatabase::class.java, file)
                 // Version 1 could not deliver messages, so there is nothing in it worth keeping.
                 .fallbackToDestructiveMigrationFrom(1)
-                .addMigrations(ToAccounts, ToAgents, ToTools)
+                .addMigrations(ToAccounts, ToAgents, ToTools, ToSenses)
                 .build()
     }
 }
@@ -121,5 +122,16 @@ internal object ToTools : Migration(4, 5) {
         "ALTER TABLE agent_tasks ADD COLUMN deeds TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE agent_parts ADD COLUMN deeds TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE crew_members ADD COLUMN hands TEXT NOT NULL DEFAULT ''",
+    ).forEach(db::execSQL)
+}
+
+/**
+ * With version 3.3 the agent reads what is on the phone, where its owner lets it: which of those tools are
+ * switched on, and what it was asked to remember.
+ */
+internal object ToSenses : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) = listOf(
+        "ALTER TABLE agent_habits ADD COLUMN tools TEXT NOT NULL DEFAULT ''",
+        "CREATE TABLE agent_jots (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, list TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)",
     ).forEach(db::execSQL)
 }

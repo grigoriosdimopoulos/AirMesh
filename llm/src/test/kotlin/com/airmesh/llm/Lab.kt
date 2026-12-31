@@ -181,7 +181,8 @@ class Lab {
      * internet is made up, so that it says the same every time. Runs with `-Pairmesh.llm.lab.tools=@<file>`,
      * one question a line. A question that begins with "[down]" is asked while no service answers. With
      * `-Pairmesh.llm.lab.hands=calculator` the phone has only the tools that are named, as one whose
-     * owner keeps the agent off the internet.
+     * owner keeps the agent off the internet. The phone is made up as well, see Pocket: it is always the
+     * same morning there. With `-Pairmesh.llm.lab.shut=calendar,notes` its owner keeps those tools closed.
      */
     @Test
     fun tools() {
@@ -199,12 +200,15 @@ class Lab {
         try {
             runBlocking {
                 withContext(scope.coroutineContext.minusKey(kotlinx.coroutines.Job)) {
-                    val town = Town(scope, System::currentTimeMillis, latencyMs = 20)
+                    val pocket = com.airmesh.tools.Pocket()
+                    System.getProperty("airmesh.llm.lab.shut")?.split(',')?.forEach { pocket.shut += it.trim() }
+                    // The agent lives on the morning of the phone, and its minutes pass as they do here.
+                    val began = System.currentTimeMillis()
+                    val town = Town(scope, { pocket.now.toEpochMilli() + System.currentTimeMillis() - began }, latencyMs = 20, zone = pocket.zone)
                     val web = madeUp()
                     val anna = town.citizen("Anna", Watched("Anna", ModelBrain(engine, name), whole))
                     val named = System.getProperty("airmesh.llm.lab.hands")?.split(',')?.map { it.trim() }
-                    anna.hands = Hands.all(web, { java.util.Locale.forLanguageTag("el-GR") }, { java.time.ZoneId.of("Europe/Athens") })
-                        .filter { named == null || it.name in named }
+                    anna.hands = pocket.hands(web).filter { named == null || it.name in named }
                     for (question in questions) {
                         say()
                         say("═══ $question ═══")

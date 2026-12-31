@@ -5,12 +5,14 @@ import com.airmesh.agents.Places
 import com.airmesh.agents.Tool
 import com.airmesh.agents.ToolException
 import java.net.URLDecoder
+import java.security.SecureRandom
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
+import java.util.Random
 
 /** What newspapers write today, as Google News collects it for the country and the language of the phone. */
 class News(
@@ -20,6 +22,7 @@ class News(
     private val clock: () -> Instant = Instant::now,
 ) : Tool {
     override val name = "news"
+    override val searches = true
     override val about = "what is in the news today. Give a subject, or the word today for all the news."
     override val shown = listOf("What is in the news today?" to "today", "Τι νέα έχουμε για τις εκλογές στη Γαλλία;" to "εκλογές Γαλλία")
     override val online = true
@@ -81,6 +84,7 @@ class News(
 /** Looks something up, wherever it is written. */
 class Search(private val web: Web) : Tool {
     override val name = "search"
+    override val searches = true
     override val about = "searches the internet for anything else: facts, prices, people, places, events. Give what to search for."
     override val shown = listOf(
         "When does the last ferry from Piraeus to Naxos leave?" to "last ferry Piraeus to Naxos",
@@ -173,6 +177,7 @@ class Search(private val web: Web) : Tool {
 /** What the encyclopedia that everybody writes says about somebody or something. */
 class Encyclopedia(private val web: Web) : Tool {
     override val name = "wikipedia"
+    override val searches = true
     override val about = "the encyclopedia: who somebody is or was, what something is, history, countries and places. Give its name."
     override val shown = listOf("Who was Ioannis Kapodistrias?" to "Ioannis Kapodistrias", "Ποιος ήταν ο Οδυσσέας Ελύτης;" to "Οδυσσέας Ελύτης")
     override val online = true
@@ -249,7 +254,47 @@ class Reader(private val web: Web) : Tool {
 
 /** Everything an agent can do besides thinking. */
 object Hands {
-    /** In the order in which a model is told of them: what is asked for most comes first. */
-    fun all(web: Web, locale: () -> Locale = Locale::getDefault, zone: () -> ZoneId = ZoneId::systemDefault): List<Tool> =
-        listOf(Weather(web), News(web, locale, zone), Search(web), Encyclopedia(web), Reader(web), Calculator())
+    /**
+     * In the order in which a model is told of them: what is asked for most comes first. After the
+     * tools that every task hears of come those for one kind of question each, see [Sense]: what is
+     * about the owner of the [phone] first, then what is about the phone, then what is only computed.
+     */
+    fun all(
+        web: Web,
+        locale: () -> Locale = Locale::getDefault,
+        zone: () -> ZoneId = ZoneId::systemDefault,
+        clock: () -> Instant = Instant::now,
+        phone: Phone = Phone(),
+        chance: Random = SecureRandom(),
+    ): List<Tool> = listOf(Weather(web), News(web, locale, zone), Search(web), Encyclopedia(web), Reader(web), Calculator()) + senses(zone, clock, phone, chance)
+
+    private fun senses(zone: () -> ZoneId, clock: () -> Instant, phone: Phone, chance: Random): List<Tool> = listOfNotNull(
+        phone.diary?.let { Agenda(it, { phone.open("calendar") }, clock, zone) },
+        phone.inbox?.let { Texts(it, { phone.open("sms") }, clock, zone) } ?: Texts(null, { false }, clock, zone).takeIf { "sms" in phone.leftOut },
+        phone.callLog?.let { CallList(it, { phone.open("calls") }, clock, zone) },
+        phone.people?.let { Contacts(it, { phone.open("contacts") }, clock, zone) },
+        phone.notices?.let { Notifications(it, { phone.open("notifications") }, clock, zone) } ?: Notifications(null, { false }, clock, zone).takeIf { "notifications" in phone.leftOut },
+        phone.chats?.let { Conversations(it, { phone.open("chats") }, clock, zone) },
+        phone.neighbours?.let { Nearby(it) { phone.open("nearby") } },
+        phone.ledger?.let { MeshNumbers(it) { phone.open("mesh") } },
+        phone.whereabouts?.let { Location(it, { phone.open("location") }, clock, zone) },
+        phone.battery?.let { BatteryLevel(it) { phone.open("battery") } },
+        phone.pedometer?.let { Steps(it, { phone.open("steps") }, zone) },
+        phone.sensors?.let { Compass(it) { phone.open("compass") } },
+        phone.sensors?.let { Surroundings(it) { phone.open("sensors") } },
+        phone.device?.let { Gadget(it, { phone.open("device") }, clock) },
+        phone.radios?.let { Connections(it) { phone.open("network") } },
+        phone.alarms?.let { AlarmClock(it, { phone.open("alarm") }, clock, zone) },
+        phone.programs?.let { Apps(it) { phone.open("apps") } },
+        phone.jotter?.let { Notes(it, { phone.open("notes") }, clock, zone) },
+        phone.jotter?.let { Lists(it, { phone.open("lists") }, clock) },
+        Holidays(clock, zone),
+        Sky(clock, zone),
+        WorldClock(clock, zone),
+        Dates(clock, zone),
+        Units(),
+        Loan(),
+        Luck(chance),
+        Letters(),
+    )
 }

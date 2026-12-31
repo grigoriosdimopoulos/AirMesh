@@ -1,30 +1,62 @@
 package com.airmesh.agents
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.util.Log
 import com.airmesh.BuildConfig
+import androidx.core.content.ContextCompat
 import com.airmesh.language.Speech
+import com.airmesh.phone.AndroidAlarms
+import com.airmesh.phone.AndroidBattery
+import com.airmesh.phone.AndroidCallLog
+import com.airmesh.phone.AndroidDevice
+import com.airmesh.phone.AndroidDiary
+import com.airmesh.phone.AndroidInbox
+import com.airmesh.phone.AndroidNotices
+import com.airmesh.phone.AndroidPedometer
+import com.airmesh.phone.AndroidPeople
+import com.airmesh.phone.AndroidPrograms
+import com.airmesh.phone.AndroidRadios
+import com.airmesh.phone.AndroidSensors
+import com.airmesh.phone.AndroidWhereabouts
+import com.airmesh.phone.Gate
+import com.airmesh.tools.Chats
 import com.airmesh.tools.Hands
 import com.airmesh.tools.HttpWeb
+import com.airmesh.tools.Jotter
+import com.airmesh.tools.Ledger
+import com.airmesh.tools.Neighbours
+import com.airmesh.tools.Phone
 import com.airmesh.tools.Web
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Where the agents of this phone get their tools: something to compute with, and several ways to look
- * things up on the internet.
+ * Where the agents of this phone get their tools: something to compute with, several ways to look things
+ * up on the internet, and what the phone itself knows.
  *
  * Nothing else in the app goes online, and the tools only do when the owner of an account has said so.
- * Messages never do.
+ * Messages never do. What a tool reads on the phone is read for its owner alone, and only once they have
+ * switched that tool on.
  */
 @Singleton
 class Workshop @Inject constructor(@ApplicationContext private val context: Context, private val speech: Speech) {
@@ -46,9 +78,89 @@ class Workshop @Inject constructor(@ApplicationContext private val context: Cont
         watch()
     }
 
-    /** The tools of one agent, which goes online as long as [mayGoOnline] says so and there is a way. */
-    fun tools(mayGoOnline: () -> Boolean): List<Tool> =
-        Hands.all(web { mayGoOnline() && connected.value }, ::locale, ZoneId::systemDefault)
+    /**
+     * What the phone lets the tools of an agent see. Each part is read only for an owner who has switched the
+     * tool for it on, see [Gate]. A test puts a phone here that it made up.
+     */
+    @Volatile var phone: Phone = Phone(
+        diary = AndroidDiary(context),
+        // Not on a tablet that is no telephone, and not in a copy of the app that leaves them out.
+        inbox = AndroidInbox(context).takeIf { telephone && Gate.built(context, "sms") },
+        callLog = AndroidCallLog(context).takeIf { telephone },
+        people = AndroidPeople(context),
+        notices = AndroidNotices(context).takeIf { Gate.built(context, "notifications") },
+        whereabouts = AndroidWhereabouts(context),
+        battery = AndroidBattery(context),
+        pedometer = AndroidPedometer(context),
+        sensors = AndroidSensors(context),
+        device = AndroidDevice(context),
+        radios = AndroidRadios(context),
+        alarms = AndroidAlarms(context),
+        programs = AndroidPrograms(context),
+        // A telephone has text messages and every phone has notifications: where the app has no tool for them, it says why.
+        leftOut = setOfNotNull("sms".takeIf { telephone && !Gate.built(context, "sms") }, "notifications".takeIf { !Gate.built(context, "notifications") }),
+    )
+
+    private val telephone get() = context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+
+    /** What time it is, and where. A test has its own day. */
+    @Volatile var clock: () -> Instant = Instant::now
+    @Volatile var zone: () -> ZoneId = ZoneId::systemDefault
+
+    /** Whether Android lets the app look, for the tool of this name. A test says so itself. */
+    @Volatile var granted: (String) -> Boolean = { Gate.granted(context, it) }
+
+    /**
+     * The tools for which this phone has nothing to read. They say so to whoever asks, and need no switch for
+     * that: where there is no counter of steps, nobody has to allow the counting of them.
+     */
+    val missing: Set<String> by lazy {
+        val sensors = context.getSystemService(SensorManager::class.java)
+        setOfNotNull("steps".takeIf { sensors?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) == null })
+    }
+
+    /** The tools that this copy of the app was made without, which is said where they are shown. */
+    val leftOut: Set<String> get() = phone.leftOut
+
+    /**
+     * The tools of one agent, which goes online as long as [mayGoOnline] says so and there is a way, and
+     * reads on the phone what [open] says. The last four are those of the account itself.
+     */
+    fun tools(mayGoOnline: () -> Boolean, open: (String) -> Boolean, neighbours: Neighbours, chats: Chats, ledger: Ledger, jotter: Jotter): List<Tool> {
+        val phone = phone
+        return Hands.all(
+            web { mayGoOnline() && connected.value }, ::locale, { zone() }, { clock() },
+            phone = Phone(
+                open, phone.diary, phone.inbox, phone.callLog, phone.people, phone.notices, phone.whereabouts, phone.battery, phone.pedometer,
+                phone.sensors, phone.device, phone.radios, phone.alarms, phone.programs, neighbours, chats, ledger, jotter, phone.leftOut,
+            ),
+        )
+    }
+
+    /**
+     * Tells at once, and then whenever a day begins or the clock of the phone is set anew: the steps of a day
+     * are counted from where the counter stood when it began.
+     */
+    val days: Flow<Unit> = callbackFlow {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                trySend(Unit)
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        trySend(Unit)
+        awaitClose { context.unregisterReceiver(receiver) }
+    }.conflate()
+
+    /** Writes down where the counter of steps stands, for an owner who has it counted. */
+    suspend fun markSteps() {
+        (phone.pedometer as? AndroidPedometer)?.mark()
+    }
 
     private fun locale(): Locale = speech.context.resources.configuration.locales[0]
 

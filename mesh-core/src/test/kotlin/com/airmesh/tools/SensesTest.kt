@@ -1,0 +1,509 @@
+package com.airmesh.tools
+
+import com.airmesh.agents.Deed
+import com.airmesh.agents.Tool
+import kotlinx.coroutines.runBlocking
+import java.time.Instant
+import java.util.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * The tools that read a phone and count without the internet, on a phone that is made up: which
+ * tasks each of them is for, and what it says.
+ */
+class SensesTest {
+    private val pocket = Pocket()
+    private val tools = pocket.hands().filter { it.narrow }
+
+    private fun tool(name: String): Tool = tools.first { it.name == name }
+
+    /** The tools that a model would be told of for a task. */
+    private fun suited(task: String): List<String> = tools.filter { it.suits(task) }.map { it.name }
+
+    /** What a tool says to a task that is for it. */
+    private fun said(name: String, task: String): String {
+        val tool = tool(name)
+        assertTrue(tool.suits(task), "$name is not for: $task")
+        return runBlocking { tool.use(tool.asked("", task)) }
+    }
+
+    private fun assertSays(name: String, task: String, vararg parts: String) {
+        val said = said(name, task)
+        parts.forEach { assertTrue(it in said, "$name, asked \"$task\", does not say \"$it\" but:\n$said") }
+    }
+
+    @Test
+    fun `the tools of a phone, each with tasks that it is for`() {
+        assertEquals(
+            listOf(
+                "calendar", "sms", "calls", "contacts", "notifications", "chats", "nearby", "mesh", "location", "battery", "steps", "compass", "sensors", "device",
+                "network", "alarm", "apps", "notes", "lists", "holidays", "sun", "time", "dates", "units", "loan", "random", "words",
+            ),
+            tools.map { it.name },
+        )
+        assertEquals(tools.size + 6, pocket.hands().size, "And the six that were there before")
+        // What is the owner's own never leaves the phone; what is counted can be lent.
+        assertEquals(listOf("holidays", "sun", "time", "dates", "units", "loan", "random", "words"), tools.filter { !it.personal }.map { it.name })
+        tools.forEach { tool ->
+            assertTrue(tool.name.length <= Deed.MAX_NAME && tool.name.all { it in 'a'..'z' }, tool.name)
+            assertTrue(tool.answers && !tool.online, tool.name)
+            assertTrue(tool.ready(), "${tool.name} is open on this phone")
+            assertEquals(2, tool.shown.size, tool.name)
+            // A model is shown each tool with two tasks. They have to be tasks that the tool is offered for.
+            tool.shown.forEach { (task, _) -> assertTrue(tool.suits(task), "${tool.name} is shown with a task that it is not for: $task") }
+            assertTrue(tool.closed(true).startsWith("Το εργαλείο «") && tool.closed(false).startsWith("The tool \""), tool.name)
+        }
+    }
+
+    @Test
+    fun `a task that names a thing without being about this phone is for none of them`() {
+        listOf(
+            "Γράψε ένα ποίημα για τη θάλασσα", "Τι είναι η μπαταρία λιθίου;", "Πες μου ένα ανέκδοτο για το Πάσχα", "Τι σημαίνει η λέξη ημερολόγιο;", "Πώς φτιάχνω ψωμί;",
+            "Μετάφρασε στα αγγλικά: θυμήσου να πάρεις γάλα αύριο.", "Ποια είναι η πρωτεύουσα της Γαλλίας;", "Εξήγησέ μου πώς δουλεύει το Bluetooth", "Τι είναι το GPS;",
+            "Γιατί ο ουρανός είναι μπλε;", "Πόσο κάνει 17 επί 23;", "Τι καιρό έχει στην Αθήνα;", "Ποιος ήταν ο Καποδίστριας;", "Γράψε ένα email στον προϊστάμενό μου για άδεια",
+            "Πώς στέλνω SMS από υπολογιστή;", "Τι είναι οι ειδοποιήσεις push;", "Πώς λειτουργεί η πυξίδα;", "Πόσα βήματα πρέπει να κάνει ένας άνθρωπος τη μέρα;",
+            "Τι είναι ο αισθητήρας εγγύτητας;", "Ποιο κινητό να αγοράσω;", "Πώς ρυθμίζω το ξυπνητήρι στο iPhone;", "Ποιες εφαρμογές προτείνεις για γυμναστική;",
+            "Τι είναι το πλέγμα Bluetooth;", "Πώς γράφω μια καλή σημείωση;", "Φτιάξε μου μια λίστα με 5 ταινίες", "Πόσο απέχει ο ήλιος από τη γη;", "Πόσο κάνει ένα μίλι;",
+            "Τι είναι το στεγαστικό δάνειο;", "Πες μου έναν τυχαίο μύθο του Αισώπου", "Ποια είναι η μεγαλύτερη λέξη στα ελληνικά;", "Τι είναι το Τζόκερ;", "Τι νόμισμα έχει η Ιαπωνία;",
+            "Πόσες πλευρές έχει ένα ζάρι;", "Ποιο είναι το μήνυμα της ταινίας Matrix;", "Στείλε SMS στη Μαρία ότι θα αργήσω", "Με πήρε ο ύπνος στον καναπέ, τι να κάνω;",
+            "Πάρε τηλέφωνο τη Μαρία", "Ποια φαρμακεία είναι κοντά μου;", "Είναι η Θεσσαλονίκη κοντά στην Αθήνα;", "Με περιμένουν στο σπίτι, τι ώρα φεύγει το λεωφορείο;",
+            "Έχω πονοκέφαλο από χθες, τι να κάνω;", "Θέλω 2 κούπες αλεύρι και 100 ml γάλα για τη συνταγή", "Πόσο κάνουν 3 κιλά μήλα προς 2 ευρώ το κιλό;", "Τι ώρα είναι;",
+            "Τι είναι το επιτόκιο;", "Πώς αλλάζω τον κωδικό του wifi στο ρούτερ;",
+            "Summarize the plot of Hamlet", "What is a calendar year?", "How do text messages work?", "Who invented the telephone?", "What is a contact lens?",
+            "Explain how notifications work on Android", "What is the best location for a vacation?", "How does a battery work?", "How many steps are in a marathon?",
+            "What is a compass rose?", "What sensors does a self-driving car have?", "Which device is better, iPhone or Pixel?", "What is a neural network?", "What is an alarm system?",
+            "What are the best apps for learning Greek?", "What is a mesh network?", "Write a note to my landlord about the heating", "Make a list of 5 books to read",
+            "What is a public holiday?", "How hot is the sun?", "What is a time zone?", "What date did World War II end?", "How long is a mile?", "What is compound interest?",
+            "Write a random story about a dragon", "How many words should an essay have?", "Pick a good movie for tonight", "Call mom", "I missed the bus, what do I do?",
+        ).forEach { task -> assertEquals(emptyList(), suited(task), task) }
+    }
+
+    @Test
+    fun `the calendar of a day, of a week, and of what comes next`() {
+        assertEquals("Αύριο, Τετάρτη 30 Δεκεμβρίου:\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)\n- 13:30–14:30 Φαγητό με τη Μαρία", said("calendar", "Τι έχω αύριο;"))
+        assertEquals("Tomorrow, Wednesday 30 December:\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)\n- 13:30–14:30 Φαγητό με τη Μαρία", said("calendar", "What do I have tomorrow?"))
+        assertEquals("Σήμερα, Τρίτη 29 Δεκεμβρίου το απόγευμα:\n- 18:00–19:30 Γυμναστήριο", said("calendar", "Τι έχω σήμερα το απόγευμα;"))
+        assertSays("calendar", "Έχω κάτι την Πέμπτη;", "Πέμπτη 31 Δεκεμβρίου", "όλη μέρα: Γενέθλια Νίκου")
+        assertSays("calendar", "Τι ραντεβού έχω αυτή την εβδομάδα;", "Δευτέρα 28 Δεκεμβρίου έως Κυριακή 3 Ιανουαρίου 2027", "Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)", "Τραπέζι στους γονείς")
+        assertSays("calendar", "What's on my calendar next week?", "Monday 4 January 2027 to Sunday 10 January 2027", "ΚΤΕΟ αυτοκινήτου", "Θέατρο")
+        assertEquals("Δεν υπάρχει τίποτα στο ημερολόγιο για Σάββατο 2 Ιανουαρίου 2027.", said("calendar", "Είμαι ελεύθερος το Σάββατο;"))
+        // What is over, for whoever asks what was.
+        assertEquals("Τετάρτη 23 Δεκεμβρίου:\n- 17:00–18:00 Κομμωτήριο", said("calendar", "Τι είχα την περασμένη Τετάρτη;"))
+        // Without a day it is what comes next, and when something is that the task names: also without the word calendar.
+        assertSays("calendar", "Τι έχω στο ημερολόγιο;", "Τα επόμενα στο ημερολόγιο:", "Οδοντίατρος", "Τραπέζι στους γονείς")
+        assertEquals("Στο ημερολόγιο:\n- Παρασκευή 8 Ιανουαρίου 2027, 20:30–23:00 Θέατρο (Θέατρο Τέχνης)", said("calendar", "Πότε έχω θέατρο;"))
+        assertEquals("Στο ημερολόγιο:\n- Δευτέρα 4 Ιανουαρίου 2027, 08:00–08:30 ΚΤΕΟ αυτοκινήτου (ΚΤΕΟ Χολαργού)", said("calendar", "Πότε είναι το ΚΤΕΟ;"))
+        assertSays("calendar", "Τι ώρα είναι ο οδοντίατρος;", "10:30–11:15 Οδοντίατρος")
+        assertEquals(listOf("alarm"), suited("When is my next alarm?"), "What rings in the morning is not in the calendar")
+    }
+
+    @Test
+    fun `text messages, of somebody, unread, of a day, and one that is looked for`() {
+        assertSays("sms", "Έχω αδιάβαστα μηνύματα;", "SMS, αδιάβαστα (3):", "Μαρία Παπαδοπούλου, σήμερα 08:52, αδιάβαστο: Θα αργήσω 10 λεπτά", "ΤΡΑΠΕΖΑ", "COURIER")
+        assertEquals(
+            "SMS, Μαρία Παπαδοπούλου (2):\n- Μαρία Παπαδοπούλου, σήμερα 08:52, αδιάβαστο: Θα αργήσω 10 λεπτά, κράτα μου θέση.\n- προς Μαρία Παπαδοπούλου, χθες 21:14: Εντάξει, σε περιμένω.",
+            said("sms", "Τι μου έγραψε η Μαρία;"),
+        )
+        assertEquals("SMS, Νίκος Γεωργίου, σταλμένα από σένα (1):\n- προς Νίκος Γεωργίου, 25/12 11:30: Χρόνια πολλά ρε φίλε!", said("sms", "Τι έγραψα στον Νίκο;"))
+        assertEquals("SMS, με αυτές τις λέξεις (1):\n- ΤΡΑΠΕΖΑ, σήμερα 08:40, αδιάβαστο: Ο κωδικός σας είναι 482913. Ισχύει για 5 λεπτά.", said("sms", "Βρες το μήνυμα με τον κωδικό"))
+        assertSays("sms", "Ποιο μήνυμα είναι για το δέμα;", "COURIER, σήμερα 07:30", "55301")
+        assertSays("sms", "Τι SMS πήρα χθες;", "SMS, χθες, Δευτέρα 28 Δεκεμβρίου (2):", "Νίκος Γεωργίου, χθες 19:05: Πάμε για καφέ το Σάββατο;", "Μαμά, χθες 13:20")
+        assertSays("sms", "Δείξε μου τα τελευταία SMS", "SMS, τα τελευταία (6):", "+306900000000, 27/12 10:02")
+        assertSays("sms", "Do I have any unread text messages?", "SMS, unread (3):", "today 08:52, unread:")
+        // Whoever asks what somebody wrote is not told what everybody else wrote.
+        assertEquals("SMS: κανένα μήνυμα από ή προς «Κατερίνα».", said("sms", "Τι μου έγραψε η Κατερίνα;"))
+        assertEquals("SMS: nothing from or to \"Anna\".", said("sms", "Do I have messages from Anna?"))
+        // A day is no name, although Greek writes both with a capital.
+        assertSays("sms", "Τι SMS πήρα την Τρίτη;", "Τρίτη 29 Δεκεμβρίου (3):")
+    }
+
+    @Test
+    fun `the messages of AirMesh are another box than the text messages`() {
+        assertEquals("AirMesh, αδιάβαστα (2):\n- Bob, σήμερα 08:47, αδιάβαστο: Έφτασα στο καταφύγιο, όλα καλά.\n- Κώστας, σήμερα 08:31, αδιάβαστο: Φέρε και το σχοινί αν μπορείς.", said("chats", "Έχω αδιάβαστα στο AirMesh;"))
+        assertSays("chats", "Τι μου έγραψε ο Bob;", "AirMesh, Bob (3):", "προς Bob, χθες 22:12: Εντάξει, θα είμαι εκεί.", "Ξεκινάμε στις 7")
+        assertSays("chats", "Τι λένε οι συνομιλίες μου;", "AirMesh, τα τελευταία (4):", "Carl, χθες 20:05: See you at the hut tomorrow.")
+        assertEquals("AirMesh: κανένα μήνυμα από ή προς «Μαρία».", said("chats", "Τι μου έγραψε η Μαρία;"))
+        assertEquals("SMS: κανένα μήνυμα από ή προς «Bob».", said("sms", "Τι μου έγραψε ο Bob;"))
+        // A task that names one kind is for that kind, and one that names none is for both.
+        assertEquals(listOf("chats"), suited("Έχω αδιάβαστα στο AirMesh;"))
+        assertEquals(listOf("sms"), suited("Δείξε μου τα τελευταία SMS"))
+        assertEquals(listOf("sms", "chats"), suited("Έχω αδιάβαστα μηνύματα;"))
+        assertEquals(listOf("notifications"), suited("Τι μου έγραψε η Μαρία στο Viber;"))
+        // How many went out and arrived is in the numbers of the mesh.
+        assertEquals(listOf("mesh"), suited("Πόσα μηνύματα έχω στείλει;"))
+        assertEquals(listOf("mesh"), suited("Παραδόθηκαν όλα τα μηνύματά μου;"))
+    }
+
+    @Test
+    fun `calls that were missed, made, and with somebody`() {
+        assertEquals("Κλήσεις, αναπάντητες (2):\n- Μαμά, σήμερα 08:15, αναπάντητη\n- +302107770123, χθες 17:42, αναπάντητη", said("calls", "Έχω αναπάντητες κλήσεις;"))
+        assertEquals("Calls, missed (2):\n- Μαμά, today 08:15, missed\n- +302107770123, yesterday 17:42, missed", said("calls", "Did I miss any calls?"))
+        assertEquals("Κλήσεις, προς εσένα, σήμερα, Τρίτη 29 Δεκεμβρίου (1):\n- Μαμά, σήμερα 08:15, αναπάντητη", said("calls", "Ποιος με πήρε τηλέφωνο σήμερα;"))
+        // Talking takes a call that was answered.
+        assertEquals("Κλήσεις, Μαμά, που απαντήθηκαν (1):\n- Μαμά, 27/12 12:00, εξερχόμενη, 14 λεπ. 5 δευτ.", said("calls", "Πότε μίλησα τελευταία φορά με τη μαμά;"))
+        assertSays("calls", "Δείξε μου τις τελευταίες κλήσεις", "Κλήσεις, οι τελευταίες (7):", "Νίκος Γεωργίου, χθες 14:10, εισερχόμενη, 4 λεπ. 32 δευτ.", "+302310555000, 27/12 19:31, την απέρριψες")
+        assertEquals("Κλήσεις, Μαμά, προς εσένα (1):\n- Μαμά, σήμερα 08:15, αναπάντητη", said("calls", "Με πήρε η μαμά;"))
+        assertEquals("Κλήσεις: καμία με «Κατερίνα» στο αρχείο.", said("calls", "Με πήρε η Κατερίνα;"))
+        assertEquals(listOf("nearby"), suited("Who is in range?"), "A range is nothing that rang")
+    }
+
+    @Test
+    fun `somebody in the contacts, by what was asked about them`() {
+        assertEquals("Μαρία Παπαδοπούλου: τηλέφωνο +30 697 123 4567.", said("contacts", "Ποιο είναι το τηλέφωνο της Μαρίας;"))
+        assertEquals("Γιώργος Παππάς: email pappas@example.org.", said("contacts", "Το email του Γιώργου Παππά;"))
+        assertEquals("Νίκος Γεωργίου: γενέθλια Πέμπτη 31 Δεκεμβρίου, σε 2 μέρες.", said("contacts", "Πότε έχει γενέθλια ο Νίκος;"))
+        assertEquals("Anna Schmidt: phone +49 30 5550 1234.", said("contacts", "What is Anna's phone number?"))
+        assertEquals("Anna Schmidt: email anna.schmidt@example.org.", said("contacts", "What is Anna's email?"))
+        assertEquals("Anna Schmidt: birthday Tuesday 5 January 2027, in 7 days, turning 39.", said("contacts", "When is Anna’s birthday?"))
+        assertEquals("Μαμά: τηλέφωνο +30 210 555 0199 ή +30 693 555 0177.", said("contacts", "Το τηλέφωνο της μαμάς;"))
+        assertEquals("Μαμά: δεν έχει αποθηκευμένο γενέθλια.", said("contacts", "Πότε έχει γενέθλια η Μαμά;"))
+        assertEquals("Γενέθλια που έρχονται:\n- Anna Schmidt: Τρίτη 5 Ιανουαρίου 2027, σε 7 μέρες, κλείνει τα 39", said("contacts", "Ποιος έχει γενέθλια τον Ιανουάριο;"))
+        assertEquals("Έχεις 6 επαφές.", said("contacts", "Πόσες επαφές έχω;"))
+        assertEquals("Δεν βρήκα επαφή με αυτό το όνομα. Το κινητό έχει 6 επαφές.", said("contacts", "Ποιο είναι το τηλέφωνο του Κώστα;"))
+        // An office is no contact of most, and what it is called is written in capitals or without one.
+        assertEquals(emptyList(), suited("Ποιο είναι το τηλέφωνο του ΕΚΑΒ;"))
+        assertEquals(emptyList(), suited("Ποιο είναι το τηλέφωνο της αστυνομίας;"))
+        assertEquals(listOf("contacts"), suited("Το email του Γιώργου Παππά;"), "Mail that is asked for is not mail that came")
+    }
+
+    @Test
+    fun `what apps say at the top of the screen`() {
+        assertSays("notifications", "Τι ειδοποιήσεις έχω;", "Ειδοποιήσεις αυτή τη στιγμή (4):", "Viber · Ελένη: Έρχεσαι το βράδυ; (09:02)", "WhatsApp · Οικογένεια: Μπαμπάς: Κυριακή τραπέζι στο χωριό (07:55)")
+        assertEquals("Ειδοποιήσεις από Viber (1):\n- Viber · Ελένη: Έρχεσαι το βράδυ; (09:02)", said("notifications", "Έχω κάτι στο Viber;"))
+        assertEquals("Ειδοποιήσεις από Telegram: καμία.", said("notifications", "Έχω κάτι στο Telegram;"))
+        assertEquals("Ειδοποιήσεις από email (1):\n- Gmail · Λογαριασμός ρεύματος: Ο λογαριασμός Δεκεμβρίου είναι 86,40 €, λήξη 15/1. (08:20)", said("notifications", "Έχω νέα email;"))
+        assertSays("notifications", "Do I have any notifications?", "Notifications right now (4):")
+        // From somebody, and from something that is no person.
+        assertEquals("Ειδοποιήσεις από Viber, Ελένη (1):\n- Viber · Ελένη: Έρχεσαι το βράδυ; (09:02)", said("notifications", "Τι μου έγραψε η Ελένη στο Viber;"))
+        assertEquals("Ειδοποιήσεις από Viber, «Μαρία»: καμία.", said("notifications", "Τι μου έγραψε η Μαρία στο Viber;"))
+        assertSays("notifications", "Έχω καμιά ειδοποίηση από το ρεύμα;", "(1):", "Λογαριασμός ρεύματος")
+        // A bank is no table, although the two begin alike in Greek.
+        assertEquals("Ειδοποιήσεις από «τράπεζα»: καμία.", said("notifications", "Έχω καμιά ειδοποίηση από την τράπεζα;"))
+        assertEquals(listOf("apps"), suited("Έχω εγκατεστημένο το Viber;"), "Whether an app is there is another question")
+
+        // A phone has to let the app look, apart from the switch of the tool.
+        pocket.notes = null
+        assertFalse(tool("notifications").ready())
+    }
+
+    @Test
+    fun `where the phone is, and what it feels`() {
+        assertEquals(
+            "Βρίσκεσαι στις 37,9755° Β, 23,7348° Α, με ακρίβεια 12 μέτρων. Το υψόμετρο είναι περίπου 92 μέτρα, όπως το δίνουν οι δορυφόροι. Η πόλη: Αθήνα.",
+            said("location", "Πού είμαι;"),
+        )
+        assertTrue(said("location", "Σε τι υψόμετρο είμαι;").startsWith("Το υψόμετρο είναι περίπου 92 μέτρα"), "What was asked for comes first")
+        assertSays("location", "Where am I right now?", "You are at 37.9755° N, 23.7348° E, to within 12 metres.", "The town: Athens.")
+        // Outside a town: the nearest one, and which way it lies. And when the phone saw it, if that was a while ago.
+        pocket.spot = Spot(38.95, 22.5, Instant.parse("2026-12-29T06:40:00Z"))
+        assertEquals(
+            "Βρίσκεσαι στις 38,95° Β, 22,5° Α. Η πιο κοντινή πόλη που ξέρω: Λαμία, 8,2 χλμ νοτιοδυτικά από εδώ. Το κινητό είδε τελευταία φορά πού είναι στις 08:40.",
+            said("location", "Πού είμαι;"),
+        )
+        pocket.spot = null
+        assertSays("location", "Πού είμαι;", "Το κινητό δεν ξέρει πού βρίσκεται αυτή τη στιγμή.")
+
+        assertEquals("Η μπαταρία είναι στο 67% και δεν φορτίζει. Έχει θερμοκρασία 28,5 °C.", said("battery", "Πόση μπαταρία έχω;"))
+        assertEquals("The battery is at 67% and is not charging. It is 28.5 °C warm.", said("battery", "How much battery is left?"))
+        assertEquals(listOf("battery"), suited("Γιατί δεν φορτίζει το κινητό;"), "Why this phone does not charge is about this phone")
+        assertEquals("Σήμερα ως τώρα: 3482 βήματα, περίπου 2,6 χλμ.", said("steps", "Πόσα βήματα έκανα σήμερα;"))
+        assertEquals("Today so far: 3482 steps, about 2.6 km.", said("steps", "How many steps today?"))
+        listOf("How many steps did I take today?", "How many steps have I made so far?", "How many steps did I get today?").forEach { task ->
+            assertTrue(runBlocking { tool("steps").sure(task) }, task)
+        }
+        pocket.walk = Walk(12_480, Instant.parse("2026-12-29T05:30:00Z"), wholeDay = false)
+        assertSays("steps", "Πόσα βήματα έκανα σήμερα;", "Από τις 07:30, που άρχισα να μετράω: 12.480 βήματα, περίπου 9,4 χλμ.")
+        pocket.walk = null
+        assertEquals("Αυτό το κινητό δεν μετρά βήματα.", said("steps", "Πόσα βήματα έκανα σήμερα;"))
+
+        assertEquals(
+            "Το πάνω μέρος του κινητού δείχνει βορειοανατολικά, στις 47°. Ο βορράς είναι 47° αριστερά από εκεί. Κράτα το οριζόντια και μακριά από μέταλλα.",
+            said("compass", "Πού είναι ο βορράς;"),
+        )
+        assertSays("compass", "Which way am I facing?", "The top of the phone points north-east, at 47°. North is 47° to the left of that.")
+        assertEquals("Φως: 320 lux, φωτισμός δωματίου. Πίεση αέρα: 1013,2 hPa. Το κινητό δεν έχει αισθητήρα για: θερμοκρασία, υγρασία.", said("sensors", "Πόσο φως έχει εδώ μέσα;"))
+        assertEquals(listOf("sensors"), suited("Τι αισθητήρες έχει το κινητό μου;"))
+        pocket.feel = Feel(heading = 300.0)
+        assertSays("compass", "Πού είναι ο βορράς;", "βορειοδυτικά, στις 300°. Ο βορράς είναι 60° δεξιά από εκεί.")
+        pocket.feel = Feel()
+        assertEquals("Αυτό το κινητό δεν έχει πυξίδα.", said("compass", "Πού είναι ο βορράς;"))
+    }
+
+    @Test
+    fun `the phone as a machine, its connections, its alarm clock and its apps`() {
+        assertEquals(
+            "Google Pixel 8, Android 14. Αποθηκευτικός χώρος: 38 GB ελεύθερα από 128 GB. Μνήμη: 2,9 GB ελεύθερα από 8 GB. Ανοιχτό εδώ και 2 μέρες και 13 ώρες.",
+            said("device", "Πόσο χώρο έχω ελεύθερο στο κινητό;"),
+        )
+        assertSays("device", "Τι κινητό έχω;", "Google Pixel 8, Android 14.")
+        assertSays("device", "How much free space does my phone have?", "Storage: 38 GB free of 128 GB.", "Switched on for 2 days and 13 h.")
+        assertEquals(
+            "Wi-Fi: ανοιχτό και συνδεδεμένο. Δεδομένα κινητής: διαθέσιμα. Bluetooth: ανοιχτό. Λειτουργία πτήσης: κλειστή. Στο ίντερνετ βγαίνει από το Wi-Fi.",
+            said("network", "Είμαι συνδεδεμένος στο wifi;"),
+        )
+        assertSays("network", "Είναι ανοιχτό το Bluetooth;", "Bluetooth: ανοιχτό.")
+        pocket.links = Links(wifiOn = false, wifiConnected = false, mobileConnected = false, bluetoothOn = true, flightMode = true, through = "")
+        assertEquals("Wi-Fi: off. Mobile data: not there. Bluetooth: on. Flight mode: on. There is no way to the internet right now.", said("network", "Am I connected to Wi-Fi?"))
+        // The password of a Wi-Fi is in the notes, if anywhere.
+        assertEquals(listOf("notes"), suited("Ποιος είναι ο κωδικός του wifi στο εξοχικό;"))
+
+        assertEquals("Το επόμενο ξυπνητήρι χτυπά αύριο, Τετάρτη 30 Δεκεμβρίου, στις 07:00: σε 21 ώρες και 45 λεπτά.", said("alarm", "Τι ώρα χτυπάει το ξυπνητήρι;"))
+        assertEquals("The next alarm rings tomorrow, Wednesday 30 December, at 07:00: in 21 hours and 45 minutes.", said("alarm", "When is my next alarm?"))
+        assertTrue(said("alarm", "Βάλε ξυπνητήρι στις 7").startsWith("Δεν μπορώ να βάλω ή να αλλάξω ξυπνητήρι, μόνο να το διαβάσω. "))
+        pocket.alarm = null
+        assertEquals("Δεν υπάρχει ρυθμισμένο ξυπνητήρι.", said("alarm", "Τι ώρα χτυπάει το ξυπνητήρι;"))
+
+        assertEquals("Ναι, η εφαρμογή «Viber» είναι εγκατεστημένη.", said("apps", "Έχω εγκατεστημένο το Viber;"))
+        assertEquals("Yes, \"Spotify\" is installed.", said("apps", "Is Spotify installed?"))
+        assertEquals(
+            "12 εφαρμογές που ανοίγουν: AirMesh, Gmail, Spotify, Viber, Αριθμομηχανή, Κάμερα, Μηνύματα, Ραδιόφωνο, Ρολόι, Συλλογή, Τηλέφωνο, Χάρτες.",
+            said("apps", "Ποιες εφαρμογές έχω;"),
+        )
+    }
+
+    @Test
+    fun `who is in reach of AirMesh, and what the mesh has done`() {
+        assertEquals("Σε εμβέλεια του AirMesh τώρα (3): Bob και Κώστας απευθείας; Carl μέσω άλλων κινητών.", said("nearby", "Ποιος είναι κοντά μου τώρα;"))
+        assertEquals("In reach of AirMesh right now (3): Bob and Κώστας directly; Carl through other phones.", said("nearby", "Who is in range?"))
+        assertTrue(said("nearby", "Είναι ο Bob κοντά;").startsWith("Ναι. Σε εμβέλεια"))
+        assertTrue(said("nearby", "Is Carl near?").startsWith("Yes. In reach"))
+        assertTrue(said("nearby", "Είναι η Μαρία κοντά;").startsWith("Όχι, «Μαρία» δεν είναι σε εμβέλεια. Σε εμβέλεια"))
+        pocket.near.clear()
+        assertEquals("Κανείς δεν είναι σε εμβέλεια του AirMesh αυτή τη στιγμή.", said("nearby", "Ποιος είναι κοντά μου τώρα;"))
+
+        assertEquals(
+            "AirMesh σε αυτό το κινητό: έστειλες 42 μηνύματα, έφτασαν τα 39 και 3 είναι ακόμη στον δρόμο. Έλαβες 57. " +
+                "Το κινητό μετέφερε 128 μηνύματα άλλων και κρατά 4 από αυτά τώρα. Γράφεις με 5 άτομα και το κινητό έχει συναντήσει 9 κινητά.",
+            said("mesh", "Στατιστικά του πλέγματος"),
+        )
+        assertSays("mesh", "How many messages has my phone carried for others?", "The phone carried 128 messages of other people, and holds 4 of them right now.")
+    }
+
+    @Test
+    fun `what was noted is kept, found by other words, and forgotten when asked`() {
+        assertEquals("Το σημείωσα: «ο κωδικός της πόρτας είναι 4821».", said("notes", "Θυμήσου ότι ο κωδικός της πόρτας είναι 4821"))
+        assertEquals("Noted: \"the bins are collected on Tuesdays\".", said("notes", "Remember that the bins are collected on Tuesdays."))
+        assertEquals("Το σημείωσα: «ο υδραυλικός έρχεται Πέμπτη στις 10».", said("notes", "Σημείωσε: ο υδραυλικός έρχεται Πέμπτη στις 10"))
+        // What begins with "remember" is kept, whatever it goes on to say.
+        assertEquals("Το σημείωσα: «η Μαρία εξήγησε γιατί δεν θα έρθει».", said("notes", "Θυμήσου ότι η Μαρία εξήγησε γιατί δεν θα έρθει"))
+        assertEquals(6, pocket.jots.count { it.list.isEmpty() })
+        // Found by what it is about, in the words of whoever asks.
+        assertEquals("Από τις σημειώσεις σου:\n- Το αυτοκίνητο είναι παρκαρισμένο στο 3ο υπόγειο, θέση 47 (χθες)", said("notes", "Πού έχω παρκάρει το αυτοκίνητο;"))
+        assertEquals("Από τις σημειώσεις σου:\n- Ο κωδικός του wifi στο εξοχικό είναι kalokairi2024 (20/12)", said("notes", "Ποιος είναι ο κωδικός του wifi στο εξοχικό;"))
+        assertSays("notes", "Θυμάσαι τι σου είπα για το αυτοκίνητο;", "3ο υπόγειο, θέση 47")
+        assertSays("notes", "Δείξε μου τις σημειώσεις μου", "Οι σημειώσεις σου (6):", "kalokairi2024", "4821")
+        assertEquals("Έσβησα τη σημείωση: «Ο κωδικός του wifi στο εξοχικό είναι kalokairi2024».", said("notes", "Ξέχνα τον κωδικό του wifi"))
+        assertEquals(5, pocket.jots.count { it.list.isEmpty() })
+        assertTrue(pocket.jots.none { "kalokairi" in it.text })
+    }
+
+    @Test
+    fun `what begins with remember is kept, and by one tool only`() {
+        // An appointment at five that is to be remembered is nothing to look up in the calendar, and so on.
+        listOf(
+            "ΘΥΜΉΣΟΥ ΌΤΙ ΤΟ ΡΑΝΤΕΒΟΎ ΕΊΝΑΙ ΣΤΙΣ 5", "Θυμήσου ότι η μπαταρία του αυτοκινήτου θέλει αλλαγή", "Θυμήσου ότι ο Νίκος έχει γενέθλια στις 31 Δεκεμβρίου",
+            "Remember that the guest list has 40 names", "Remember to call mom tomorrow", "Please remember that my locker number is 318", "Θυμήσου να πάρω γάλα",
+            "Σημείωσε ότι το Πάσχα πάμε στο χωριό", "Note that the wifi at work is slow",
+        ).forEach { task -> assertEquals(listOf("notes"), suited(task), task) }
+        // Unless it goes on a list.
+        listOf("Σημείωσε στη λίστα για τα ψώνια: γάλα και αυγά", "Σημείωσε στα ψώνια αλεύρι", "Note down on the shopping list: tape", "Remember to buy milk, put it on my list")
+            .forEach { task -> assertEquals(listOf("lists"), suited(task), task) }
+        assertEquals("Έβαλα στη λίστα «ψώνια»: αλεύρι. Τώρα έχει 4.", said("lists", "Σημείωσε στα ψώνια αλεύρι"))
+        assertEquals("Put on the list \"shopping\": tape. It has 5 things now.", said("lists", "Note down on the shopping list: tape"))
+        assertEquals("Το σημείωσα: «το wifi του γραφείου είναι grafeio5G».", said("notes", "Να θυμάσαι ότι το wifi του γραφείου είναι grafeio5G"))
+        assertEquals("Noted: \"my locker number is 318\".", said("notes", "Please remember that my locker number is 318"))
+        // Whoever asks what was noted bids nothing, with the same word.
+        assertSays("notes", "Θυμάσαι τι σου είπα για το wifi του γραφείου;", "Από τις σημειώσεις σου:", "grafeio5G")
+        assertEquals("From your notes:\n- my locker number is 318 (today)", said("notes", "What is my locker number?"))
+        // Asked with the word for noting, and without "my".
+        assertEquals("From your notes:\n- my locker number is 318 (today)", said("notes", "What did I note about the locker?"))
+        assertSays("notes", "Τι είχα σημειώσει για το wifi του γραφείου;", "Από τις σημειώσεις σου:", "grafeio5G")
+        assertSays("notes", "Τι σημείωσα για το γραφείο;", "Από τις σημειώσεις σου:", "grafeio5G")
+        listOf("What are my notes?", "Read me my notes", "Τι έχω στις σημειώσεις μου;", "Διάβασε μου τις σημειώσεις").forEach { task ->
+            assertTrue(said("notes", task).let { it.startsWith("Your notes (") || it.startsWith("Οι σημειώσεις σου (") }, task)
+            assertTrue(runBlocking { tool("notes").sure(task) }, task)
+        }
+        assertTrue(runBlocking { tool("notes").sure("What did I note about the locker?") })
+    }
+
+    @Test
+    fun `lists are added to, shown, and things taken off them`() {
+        assertEquals("Η λίστα «ψώνια» (3):\n- γάλα\n- ψωμί\n- καφές", said("lists", "Τι έχει η λίστα με τα ψώνια;"))
+        assertEquals("Έβαλα στη λίστα «ψώνια»: αυγά. Υπήρχαν ήδη: γάλα, ψωμί. Τώρα έχει 4.", said("lists", "Πρόσθεσε γάλα, ψωμί και αυγά στη λίστα για τα ψώνια"))
+        assertEquals("Έσβησα από τη λίστα «ψώνια»: γάλα. Έμειναν:\n- ψωμί\n- καφές\n- αυγά", said("lists", "Σβήσε το γάλα από τη λίστα με τα ψώνια"))
+        assertEquals("Έβαλα στη λίστα «εκκρεμότητες»: να πληρώσω το ρεύμα. Τώρα έχει 1.", said("lists", "Βάλε στις εκκρεμότητες: να πληρώσω το ρεύμα"))
+        assertEquals("Η λίστα «εκκρεμότητες» (1):\n- να πληρώσω το ρεύμα", said("lists", "Τι εκκρεμότητες έχω;"))
+        assertEquals("Οι λίστες σου:\n- ψώνια (3)\n- εκκρεμότητες (1)", said("lists", "Ποιες λίστες έχω;"))
+        assertEquals("Put on the list \"shopping\": batteries, tape. It has 5 things now.", said("lists", "Add batteries and tape to the shopping list"))
+        assertSays("lists", "What's on my shopping list?", "The list \"shopping\" (5):", "- batteries\n- tape")
+        assertEquals("Άδειασα τη λίστα «ψώνια»: έσβησα 5.", said("lists", "Άδειασε τη λίστα με τα ψώνια"))
+        assertEquals("Η λίστα «ψώνια» είναι άδεια. Οι λίστες σου: εκκρεμότητες.", said("lists", "Τι έχει η λίστα με τα ψώνια;"))
+        // A list of the owner's own keeps its name as it was written.
+        assertEquals("Έβαλα στη λίστα «ταξίδι»: αντηλιακό. Τώρα έχει 1.", said("lists", "Πρόσθεσε αντηλιακό στη λίστα για το ταξίδι"))
+        assertEquals("Η λίστα «ταξίδι» (1):\n- αντηλιακό", said("lists", "Τι έχει η λίστα για το ταξίδι;"))
+        // Notes and lists are kept in one place and do not show each other's.
+        assertEquals(2, pocket.jots.count { it.list.isEmpty() })
+    }
+
+    @Test
+    fun `holidays, feasts and days are counted from the day of the phone`() {
+        assertEquals(
+            "Κυριακή του Πάσχα: Κυριακή 2 Μαΐου 2027, σε 124 μέρες, αργία.\nΓύρω του: Καθαρά Δευτέρα 15 Μαρτίου, Μεγάλη Παρασκευή 30 Απριλίου, Δευτέρα του Πάσχα 3 Μαΐου, Αγίου Πνεύματος 21 Ιουνίου.",
+            said("holidays", "Πότε είναι το Πάσχα;"),
+        )
+        assertSays("holidays", "Πότε είναι το Πάσχα το 2028;", "Κυριακή 16 Απριλίου 2028, σε 474 μέρες")
+        assertSays("holidays", "When is Easter next year?", "Easter Sunday: Sunday 2 May 2027, in 124 days, a public holiday.")
+        assertEquals("Καθαρά Δευτέρα: Δευτέρα 15 Μαρτίου 2027, σε 76 μέρες, αργία.", said("holidays", "Είναι αργία την Καθαρά Δευτέρα;"))
+        assertSays("holidays", "Ποιες είναι οι αργίες του 2027;", "Αργίες στην Ελλάδα, 2027:", "- Παρασκευή 1 Ιανουαρίου: Πρωτοχρονιά", "- Δευτέρα 21 Ιουνίου: Αγίου Πνεύματος (αργία για δημόσιο, τράπεζες και σχολεία)", "- Κυριακή 26 Δεκεμβρίου")
+        assertEquals("Τετάρτη 30 Δεκεμβρίου 2026: δεν είναι αργία. Η επόμενη μετά: Πρωτοχρονιά, Παρασκευή 1 Ιανουαρίου 2027.", said("holidays", "Είναι αργία αύριο;"))
+        assertSays("holidays", "Τι αργίες έχει ο Μάιος;", "Αργίες στην Ελλάδα, Μάιος 2027:", "Πρωτομαγιά (τέτοια χρονιά μεταφέρεται με υπουργική απόφαση)")
+        assertSays("holidays", "Πότε είναι το Πάσχα των Καθολικών;", "Κυριακή 28 Μαρτίου 2027, σε 89 μέρες, δεν είναι επίσημη αργία.")
+        assertSays("holidays", "Τι γιορτάζουμε την 25η Μαρτίου;", "Πέμπτη 25 Μαρτίου 2027, σε 86 μέρες, αργία")
+
+        assertEquals("Πέμπτη 25 Μαρτίου 2027: σε 86 μέρες από σήμερα (2 μήνες και 25 μέρες).", said("dates", "Πόσες μέρες έμειναν μέχρι τις 25 Μαρτίου;"))
+        assertEquals("Sunday 14 February 2027: in 47 days from today (6 weeks and 5 days).", said("dates", "How many days until 14 February?"))
+        assertEquals("Σάββατο 17 Νοεμβρίου 1973: πριν από 19400 μέρες (53 χρόνια, 1 μήνας και 12 μέρες).", said("dates", "Τι μέρα ήταν στις 17 Νοεμβρίου 1973;"))
+        assertEquals("From Monday 1 March 2027 to Tuesday 15 June 2027 is 106 days (3 months and 14 days).", said("dates", "How many days between 1 March and 15 June?"))
+        assertEquals("Σήμερα είναι Τρίτη 29 Δεκεμβρίου 2026, η μέρα 363 του χρόνου, εβδομάδα 53.", said("dates", "Τι μέρα είναι σήμερα;"))
+        assertEquals("Παρασκευή 12 Φεβρουαρίου 2027: σε 45 μέρες από σήμερα (6 εβδομάδες και 3 μέρες).", said("dates", "Τι μέρα είναι σε 45 μέρες;"))
+        assertSays("dates", "Πόσων χρονών είναι κάποιος που γεννήθηκε στις 14/3/1990;", "36 χρόνια, 9 μήνες και 15 μέρες")
+        assertEquals("Φεβρουάριος 2028: ο μήνας έχει 29 μέρες.", said("dates", "Πόσες μέρες έχει ο Φεβρουάριος του 2028;"))
+        assertEquals("Φεβρουάριος 2027: ο μήνας έχει 28 μέρες.", said("dates", "Πόσες μέρες έχει ο Φεβρουάριος;"))
+    }
+
+    @Test
+    fun `the time elsewhere, the sun and the moon`() {
+        assertEquals("Τόκιο: 16:15, Τρίτη 29 Δεκεμβρίου, 7 ώρες μπροστά από εδώ.", said("time", "Τι ώρα είναι στο Τόκιο;"))
+        assertEquals("New York: 02:15, Tuesday 29 December, 7 hours behind here.", said("time", "What time is it in New York?"))
+        assertEquals("Λονδίνο: 07:15, Τρίτη 29 Δεκεμβρίου, 2 ώρες πίσω από εδώ.\nΣίδνεϊ: 18:15, Τρίτη 29 Δεκεμβρίου, 9 ώρες μπροστά από εδώ.", said("time", "Τι ώρα είναι τώρα στο Λονδίνο και στο Σίδνεϊ;"))
+        assertEquals("Δελχί: 12:45, Τρίτη 29 Δεκεμβρίου, 3 ώρες και 30 λεπτά μπροστά από εδώ.", said("time", "Τι ώρα είναι στην Ινδία;"))
+        assertEquals("Όταν η ώρα είναι 15:00 εδώ: Τόκιο 22:00.", said("time", "Αν εδώ είναι 15:00 τι ώρα είναι στο Τόκιο;"))
+        assertEquals("Όταν η ώρα είναι 09:00 (Νέα Υόρκη): εδώ 16:00.", said("time", "Όταν είναι 9 το πρωί ώρα Νέας Υόρκης, τι ώρα είναι εδώ;"))
+        assertEquals("Όταν η ώρα είναι 22:00 εδώ: Σίδνεϊ 07:00 την επόμενη μέρα.", said("time", "Αν εδώ είναι 22:00 τι ώρα είναι στο Σίδνεϊ;"))
+
+        assertEquals(
+            "Αθήνα, σήμερα, Τρίτη 29 Δεκεμβρίου: ο ήλιος ανατέλλει στις 07:40 και δύει στις 17:13. Η μέρα κρατά 9 ώρες και 33 λεπτά. Φως υπάρχει από τις 07:11 έως τις 17:43.",
+            said("sun", "Τι ώρα δύει ο ήλιος σήμερα;"),
+        )
+        assertSays("sun", "Πότε ανατέλλει ο ήλιος αύριο στη Θεσσαλονίκη;", "Θεσσαλονίκη, αύριο, Τετάρτη 30 Δεκεμβρίου: ο ήλιος ανατέλλει στις 07:5")
+        assertSays("sun", "When is sunset in London on 21 June?", "London, Monday 21 June 2027: the sun rises at 04:4", "The day is 16 hours and 3")
+        assertSays("sun", "Πότε έχει πανσέληνο;", "Η σελήνη τώρα: φθίνων αμφίκυρτος, φωτισμένο το 71%.", "Επόμενη πανσέληνος: Παρασκευή 22 Ιανουαρίου 2027 στις 14:1", "Επόμενη νέα σελήνη: Πέμπτη 7 Ιανουαρίου 2027 στις 22:2")
+    }
+
+    @Test
+    fun `units, loans and interest`() {
+        assertEquals("26,2 μίλια = 42,1648 χιλιόμετρα", said("units", "Πόσα χιλιόμετρα είναι 26,2 μίλια;"))
+        assertEquals("26.2 miles = 42.1648 kilometres", said("units", "How many kilometres are 26.2 miles?"))
+        assertEquals("350 °F = 176,667 °C", said("units", "Μετάτρεψε 350 Φαρενάιτ σε Κελσίου"))
+        assertEquals("70 °F = 21,1111 °C", said("units", "Πόσο είναι 70 Φαρενάιτ;"))
+        assertEquals("2 εκτάρια = 20 στρέμματα", said("units", "Πόσα στρέμματα είναι 2 εκτάρια;"))
+        assertEquals("450 λεπτά = 7,5 ώρες", said("units", "Πόσες ώρες είναι 450 λεπτά;"))
+        assertEquals("100 χλμ/ώρα = 62,1371 μίλια την ώρα", said("units", "100 km/h σε mph"))
+        assertEquals("180 pounds = 81.6466 kilos", said("units", "Convert 180 pounds to kg"))
+
+        assertEquals(
+            "Δάνειο 100.000 με 4,5% για 20 χρόνια: δόση 632,65 τον μήνα, σε 240 δόσεις. Συνολικά 151.836, από τα οποία 51.836 είναι τόκοι. Με σταθερό επιτόκιο, χωρίς έξοδα και εισφορές.",
+            said("loan", "Πόση δόση βγαίνει για δάνειο 100.000 ευρώ με 4,5% σε 20 χρόνια;"),
+        )
+        assertSays("loan", "What is the monthly payment on a 15,000 loan at 7% over 5 years?", "297.02 a month, in 60 instalments. 17,821.20 in all, of which 2,821.20 is interest.")
+        assertSays("loan", "Στεγαστικό 150 χιλιάδες με επιτόκιο 3,8 για 25 έτη", "Δάνειο 150.000 με 3,8% για 25 χρόνια: δόση 775,28 τον μήνα")
+        assertEquals(
+            "5.000 με 3% τον χρόνο για 10 χρόνια: στο τέλος 6.719,58, από τα οποία 1.719,58 είναι τόκοι. Με ανατοκισμό μία φορά τον χρόνο, πριν από τον φόρο.",
+            said("loan", "Αν βάλω 5.000 ευρώ στην τράπεζα με 3% για 10 χρόνια, πόσα θα έχω;"),
+        )
+        assertEquals("Τόκος για 1.200 με 5% τον χρόνο για 8 μήνες: 40, δηλαδή 1.240 συνολικά. Απλός τόκος, πριν από τον φόρο.", said("loan", "Τι τόκο θα πάρω για 1.200 ευρώ με 5% σε 8 μήνες;"))
+        assertSays("loan", "Δάνειο 10.000 ευρώ με 5%", "Για να το υπολογίσω χρειάζομαι για πόσα χρόνια ή μήνες.")
+    }
+
+    @Test
+    fun `chance is drawn and not thought up`() {
+        val luck = Luck(Random(7))
+        fun drawn(task: String): String = runBlocking { luck.use(task) }.also { assertTrue(luck.suits(task), task) }
+        val faces = (1..600).map { drawn("Ρίξε ένα ζάρι").removePrefix("Το ζάρι έφερε: ").toInt() }
+        assertEquals((1..6).toSet(), faces.toSet())
+        assertTrue((1..6).all { face -> faces.count { it == face } in 60..140 }, faces.groupingBy { it }.eachCount().toString())
+        assertTrue(Regex("The dice show: [1-6] and [1-6], which makes ([2-9]|1[0-2])").matches(drawn("Roll two dice.")))
+        assertTrue(Regex("Τα ζάρια έφεραν: [1-6] και [1-6] και [1-6], σύνολο [0-9]+").matches(drawn("Ρίξε τρία ζάρια")))
+        assertEquals(setOf("Το κέρμα έδειξε: κορώνα", "Το κέρμα έδειξε: γράμματα"), (1..40).map { drawn("Κορώνα ή γράμματα;") }.toSet())
+        assertTrue((1..200).map { drawn("Διάλεξε έναν αριθμό από 1 έως 50").removePrefix("Αριθμός από 1 έως 50: ").toInt() }.let { it.min() == 1 && it.max() == 50 })
+        assertTrue(Regex("A number from 10 to 20: (1[0-9]|20)").matches(drawn("Pick a random number between 10 and 20")))
+        assertEquals(
+            setOf("Άννα", "Βασίλης", "Γιώργος"),
+            (1..60).map { drawn("Διάλεξε στην τύχη: Άννα, Βασίλης ή Γιώργος").removePrefix("Η κλήρωση ανάμεσα σε 3 έβγαλε: ") }.toSet(),
+        )
+        // A password of the length that was asked for, with every kind of sign in it.
+        val password = drawn("Φτιάξε μου έναν δυνατό κωδικό με 20 χαρακτήρες").removePrefix("Κωδικός με 20 χαρακτήρες: ")
+        assertEquals(20, password.length)
+        assertTrue(password.any { it.isLowerCase() } && password.any { it.isUpperCase() } && password.any { it.isDigit() } && password.any { !it.isLetterOrDigit() }, password)
+        val joker = Regex("Αριθμοί για Τζόκερ: ([0-9, ]+) και τζόκερ ([0-9]+)").matchEntire(drawn("Δώσε μου αριθμούς για το Τζόκερ"))!!
+        val five = joker.groupValues[1].split(", ").map { it.toInt() }
+        assertTrue(five.size == 5 && five.toSet().size == 5 && five == five.sorted() && five.all { it in 1..45 } && joker.groupValues[2].toInt() in 1..20, joker.value)
+    }
+
+    @Test
+    fun `letters are counted, and texts sorted and turned`() {
+        assertEquals("In \"strawberry\", the letter \"r\" is there 3 times.", said("words", "How many times is the letter r in strawberry?"))
+        assertEquals("Στο «θάλασσα» το γράμμα «α» υπάρχει 3 φορές.", said("words", "Πόσες φορές υπάρχει το γράμμα α στη λέξη θάλασσα;"))
+        assertEquals("Η λέξη «ηλεκτροεγκεφαλογράφημα» έχει 22 γράμματα.", said("words", "Πόσα γράμματα έχει η λέξη ηλεκτροεγκεφαλογράφημα;"))
+        assertEquals("Το κείμενο έχει 8 λέξεις, 36 γράμματα και 45 χαρακτήρες (38 χωρίς τα κενά), σε 2 προτάσεις.", said("words", "Πόσες λέξεις έχει αυτό το κείμενο: Η γάτα κοιμάται στον καναπέ. Ο σκύλος παίζει."))
+        assertEquals("Με τη σειρά: Άννα, αχλάδι, ζάχαρη, κεράσι, μήλο", said("words", "Βάλε σε αλφαβητική σειρά: μήλο, αχλάδι, κεράσι, Άννα, ζάχαρη"))
+        assertEquals("In order: 3, 7, 12, 45", said("words", "Sort these numbers: 12, 3, 45, 7"))
+        assertEquals("Ανάποδα: αρέμηλακ", said("words", "Γράψε ανάποδα τη λέξη «καλημέρα»"))
+        // Capitals as Greek writes them: without the accent, with the two dots, and the "or" that keeps its own.
+        assertEquals("Με κεφαλαία: ΚΑΛΗ ΧΡΟΝΙΑ ΣΕ ΟΛΟΥΣ, Ή ΜΗΠΩΣ ΟΧΙ; ΤΟ ΡΟΛΟΙ ΤΗΣ ΜΑΪΟΥ", said("words", "Γράψε με κεφαλαία: καλή χρονιά σε όλους, ή μήπως όχι; Το ρολόι της Μαΐου"))
+        assertEquals("In capitals: HAPPY NEW YEAR", said("words", "Write in capitals: happy new year"))
+    }
+
+    @Test
+    fun `a copy of the app that was made without a tool says so`() = runBlocking {
+        // The copy for phones that refuse an app from outside their store which reads text messages or notifications.
+        val plain = Hands.all(
+            CannedWeb(), zone = { pocket.zone }, clock = { pocket.now },
+            phone = Phone(open = { false }, people = pocket.phone.people, leftOut = setOf("sms", "notifications")),
+        )
+        val sms = plain.first { it.name == "sms" }
+        val notifications = plain.first { it.name == "notifications" }
+        // Nothing is closed about them, so nobody is sent to a switch that is not there.
+        assertTrue(sms.ready() && notifications.ready())
+        assertTrue(sms.personal && notifications.personal)
+        listOf("Έχω αδιάβαστα SMS;", "Τι μου έγραψε η Μαρία στο SMS;", "Do I have any unread text messages?").forEach { task ->
+            assertTrue(sms.sure(task), task)
+            assertEquals(
+                if (isGreek(task)) "Αυτή η έκδοση του AirMesh δεν διαβάζει SMS. Τα διαβάζει η πλήρης έκδοση της εφαρμογής."
+                else "This copy of AirMesh does not read text messages. The full copy of the app does.",
+                sms.use(sms.asked("", task)), task,
+            )
+        }
+        listOf("Τι ειδοποιήσεις έχω;", "Έχω κάτι καινούργιο στο Viber;", "What notifications do I have?").forEach { task ->
+            assertTrue(notifications.sure(task), task)
+            assertEquals(
+                if (isGreek(task)) "Αυτή η έκδοση του AirMesh δεν διαβάζει ειδοποιήσεις. Τις διαβάζει η πλήρης έκδοση της εφαρμογής."
+                else "This copy of AirMesh does not read notifications. The full copy of the app does.",
+                notifications.use(notifications.asked("", task)), task,
+            )
+        }
+        // A phone that has nothing of the kind, like a tablet without a telephone, has no such tool at all.
+        assertEquals(emptyList(), Hands.all(CannedWeb(), phone = Phone()).filter { it.name in setOf("sms", "notifications") })
+        // And a copy that has them is the one that everything else here is about.
+        assertTrue(pocket.hands().first { it.name == "sms" }.use("unread").startsWith("SMS, "))
+    }
+
+    @Test
+    fun `a tool that its owner keeps closed says so and reads nothing`() {
+        val shut = Pocket(shut = hashSetOf("calendar", "sms", "notes"))
+        val hands = shut.hands()
+        assertEquals(listOf("calendar", "sms", "notes"), hands.filter { !it.ready() }.map { it.name })
+        // It is still for the tasks that it is for: whoever asks is told that it is closed, and not something made up.
+        val calendar = hands.first { it.name == "calendar" }
+        assertTrue(calendar.suits("Τι έχω αύριο;"))
+        assertEquals("Το εργαλείο «Ημερολόγιο» είναι κλειστό. Άνοιξέ το από τα εργαλεία του πράκτορα και ρώτα με ξανά.", calendar.closed(true))
+        assertEquals("The tool \"Calendar\" is switched off. Switch it on in the tools of the agent and ask me again.", calendar.closed(false))
+        // And it does not look at what is on the phone to find out: a note is found by its words only when notes are open.
+        assertFalse(hands.first { it.name == "notes" }.suits("Πού έχω παρκάρει το αυτοκίνητο;"))
+        assertFalse(calendar.suits("Πότε είναι το ΚΤΕΟ;"))
+        assertTrue(pocket.hands().first { it.name == "notes" }.suits("Πού έχω παρκάρει το αυτοκίνητο;"))
+    }
+}

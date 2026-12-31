@@ -53,6 +53,21 @@ data class HabitsEntity(
     val gift: String = "",
     /** Whether the agent may use the internet for its tools. Nothing else in the app ever does. */
     @ColumnInfo(defaultValue = "0") val online: Boolean = false,
+    /**
+     * The tools that read what belongs to the owner of the phone and that the owner has switched on, by the
+     * names that the agents call them, with a space between them. None of them is on before the owner says so.
+     */
+    @ColumnInfo(defaultValue = "") val tools: String = "",
+)
+
+/** Something the agent was asked to remember: a note, or one thing on a [list]. */
+@Entity(tableName = "agent_jots")
+data class JotEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Empty for a note. */
+    val list: String,
+    val text: String,
+    val at: Long,
 )
 
 @Entity(tableName = "agent_tasks", indices = [Index("stage")])
@@ -151,6 +166,15 @@ interface AgentDao {
     /** Null before the owner of the account has changed anything about their agent. */
     @Query("SELECT online FROM agent_habits WHERE id = 0")
     fun watchOnline(): Flow<Boolean?>
+
+    @Query("SELECT * FROM agent_jots ORDER BY id")
+    suspend fun jots(): List<JotEntity>
+
+    @Insert
+    suspend fun add(jot: JotEntity): Long
+
+    @Query("DELETE FROM agent_jots WHERE id IN (:ids)")
+    suspend fun removeJots(ids: List<Long>)
 
     @Query("SELECT * FROM crew_members ORDER BY since, node")
     suspend fun members(): List<MemberEntity>

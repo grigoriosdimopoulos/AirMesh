@@ -2,10 +2,13 @@ package com.airmesh
 
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.airmesh.agents.Asked
 import com.airmesh.agents.Deed
@@ -19,6 +22,7 @@ import com.airmesh.agents.ToolException
 import com.airmesh.tools.CannedWeb
 import com.airmesh.tools.Page
 import com.airmesh.tools.Web
+import com.airmesh.ui.model.ToolGroup
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -76,10 +80,26 @@ class ToolsInAppTest : AgentsAppTest() {
         until("the app knows") { app.sessions.workshop.connected.value == there }
     }
 
-    private fun standing(tool: String): String? {
-        compose.onNodeWithTag("tool-$tool").performScrollTo()
-        return compose.onNodeWithTag("tool-$tool").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+    /** What the card of the tools says about those of a kind. */
+    private fun counted(group: ToolGroup): String {
+        val line = compose.onNodeWithTag("tools-${group.name.lowercase()}", useUnmergedTree = true).fetchSemanticsNode()
+        fun texts(node: SemanticsNode): List<String> = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + node.children.flatMap(::texts)
+        return texts(line).joinToString(" | ")
     }
+
+    /** How each tool of a kind stands, as the sheet of that kind says it. */
+    private fun standings(group: ToolGroup): Map<String, String?> {
+        scrollTo(string(R.string.tools_title))
+        compose.onNodeWithTag("tools-${group.name.lowercase()}").performScrollTo().performClick()
+        until("the sheet is there") { sheet() != null }
+        pass(700)
+        val rows = compose.onAllNodes(SemanticsMatcher("a tool") { node -> node.config.getOrNull(SemanticsProperties.TestTag)?.matches(Regex("tool-[a-z]+")) == true })
+        val said = rows.fetchSemanticsNodes().associate { it.config[SemanticsProperties.TestTag].removePrefix("tool-") to it.config.getOrNull(SemanticsProperties.StateDescription) }
+        closeSheet()
+        return said
+    }
+
+    private fun ready(count: Int) = string(R.string.tools_ready_count, count, 5)
 
     private fun deeds(task: java.util.UUID) = runBlocking { Deed.read(dao.task(task.toString())!!.deeds) }
 
@@ -91,8 +111,12 @@ class ToolsInAppTest : AgentsAppTest() {
 
         // What needs no internet is there from the start, and nothing else.
         scrollTo(string(R.string.tools_title))
-        assertEquals(string(R.string.tool_ready), standing("calculator"))
-        for (tool in listOf("weather", "news", "search", "wikipedia", "page")) assertEquals(tool, string(R.string.tool_waiting), standing(tool))
+        assertTrue(counted(ToolGroup.ONLINE), ready(0) in counted(ToolGroup.ONLINE))
+        assertEquals(ONLINE.associateWith { string(R.string.tool_waiting) }, standings(ToolGroup.ONLINE))
+        val counts = standings(ToolGroup.COUNTS)
+        assertEquals(listOf("calculator", "dates", "time", "units", "holidays", "sun", "loan", "random", "words", "notes", "lists"), counts.keys.toList())
+        // What only computes is always there. What the agent keeps in mind for its owner waits for them to say so.
+        for ((tool, said) in counts) assertEquals(tool, string(if (tool == "notes" || tool == "lists") R.string.tool_off else R.string.tool_always), said)
         assertFalse(runBlocking { agents.online.first() })
         film("tools-off", 6, 120)
 
@@ -116,8 +140,8 @@ class ToolsInAppTest : AgentsAppTest() {
         until("it is written down") { runBlocking { dao.habits() }?.online == true }
         closeSheet()
         scrollTo(string(R.string.tools_title))
-        until("the tools are lit") { standing("weather") == string(R.string.tool_ready) }
-        for (tool in listOf("calculator", "news", "search", "wikipedia", "page")) assertEquals(tool, string(R.string.tool_ready), standing(tool))
+        until("the tools are lit") { ready(5) in counted(ToolGroup.ONLINE) }
+        assertEquals(ONLINE.associateWith { string(R.string.tool_ready) }, standings(ToolGroup.ONLINE))
         film("tools-on", 6, 120)
 
         minds.brain.thoughts.clear()
@@ -132,7 +156,8 @@ class ToolsInAppTest : AgentsAppTest() {
         until("the answer is there") { stage(second) == Stage.DONE }
 
         assertEquals(listOf(Asked.TOOLS, Asked.ANSWER), minds.brain.thoughts.map { it.asked })
-        // Every tool is there to choose from, so that what the model is told about them is the same for every task.
+        // The tools that every task hears of are there to choose from. Those for one kind of question each are
+        // not: this task asks for none of them.
         assertEquals(setOf("calculator", "weather", "news", "search", "wikipedia", "page"), minds.brain.thoughts.first().choice.toSet())
         // The model answered from what the tool found.
         val answered = minds.brain.thoughts.last().text
@@ -157,12 +182,13 @@ class ToolsInAppTest : AgentsAppTest() {
         bringModel()
         runBlocking { agents.setOnline(true) }
         scrollTo(string(R.string.tools_title))
-        until("the tools are lit") { standing("weather") == string(R.string.tool_ready) }
+        until("the tools are lit") { ready(5) in counted(ToolGroup.ONLINE) }
         assertTrue(compose.onAllNodesWithTag("tools-note").fetchSemanticsNodes().isEmpty())
 
         network(there = false)
-        until("the tools are dark") { standing("weather") == string(R.string.tool_waiting) }
-        assertEquals(string(R.string.tool_ready), standing("calculator"))
+        until("the tools are dark") { ready(0) in counted(ToolGroup.ONLINE) }
+        assertEquals(ONLINE.associateWith { string(R.string.tool_waiting) }, standings(ToolGroup.ONLINE))
+        assertEquals(string(R.string.tool_always), standings(ToolGroup.COUNTS)["calculator"])
         awaitText(string(R.string.tools_no_way))
         film("tools-no-way", 6, 120)
 
@@ -197,8 +223,10 @@ class ToolsInAppTest : AgentsAppTest() {
         until("her agent has said what it lends") { member(ariadne)?.hands == "weather" }
 
         scrollTo(string(R.string.tools_title))
-        until("the tool is lit") { standing("weather") == string(R.string.tool_ready) }
-        assertEquals(string(R.string.tool_waiting), standing("search"))
+        until("the tool is lit") { ready(1) in counted(ToolGroup.ONLINE) }
+        val online = standings(ToolGroup.ONLINE)
+        assertEquals(string(R.string.tool_lent_state), online["weather"])
+        assertEquals(string(R.string.tool_waiting), online["search"])
         awaitText(string(R.string.tools_lent, "Ariadne"))
         assertFalse(runBlocking { agents.online.first() })
         film("tools-lent", 6, 120)
@@ -254,6 +282,8 @@ class ToolsInAppTest : AgentsAppTest() {
     }
 
     private companion object {
+        val ONLINE = listOf("weather", "news", "search", "wikipedia", "page")
+
         const val PLACE = """{"results":[{"id":1,"name":"Elati","latitude":39.5,"longitude":21.5333,"elevation":905.0,"country":"Greece","admin1":"Thessaly"}]}"""
 
         const val FORECAST = """{"latitude":39.5,"longitude":21.5,"timezone":"Europe/Athens","elevation":905.0,

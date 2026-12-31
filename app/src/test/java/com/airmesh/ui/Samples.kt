@@ -34,7 +34,9 @@ import com.airmesh.ui.model.SettingsState
 import com.airmesh.ui.model.StatsState
 import com.airmesh.ui.model.TaskLine
 import com.airmesh.ui.model.TaskState
+import com.airmesh.tools.Pocket
 import com.airmesh.ui.model.ToolLine
+import com.airmesh.ui.model.toolsOf
 import com.airmesh.ui.model.ToolsState
 import com.airmesh.ui.model.toLine
 import java.time.LocalDate
@@ -130,6 +132,9 @@ object Samples {
 
     private val small = ModelFile("gemma-3-1b-it-Q4_K_M.gguf", "Gemma 3 1B", "Q4_K_M", 806_000_000, 1_150_000_000, Fit.EASY, true)
 
+    /** What somebody may well have switched on after a week with the app. */
+    val switchedOn = setOf("calendar", "contacts", "location", "battery", "steps", "alarm", "chats", "notes", "lists")
+
     val agents = AgentsState(
         loaded = true,
         name = card.name,
@@ -172,10 +177,22 @@ object Samples {
         ),
     )
 
-    /** The tools of the app, with or without a way to the internet. */
-    fun tools(online: Boolean, lent: Set<String> = emptySet()) = listOf("calculator", "weather", "news", "search", "wikipedia", "page").map {
-        ToolLine(it, online = it != "calculator", ready = online || it == "calculator", lent = it in lent)
-    }
+    /**
+     * The tools of the app, with or without a way to the internet, as they are on a phone whose owner has
+     * switched [switched] on. Android has said no to [refused], and the phone has nothing for [missing].
+     */
+    fun tools(
+        online: Boolean,
+        lent: Set<String> = emptySet(),
+        switched: Set<String> = switchedOn,
+        refused: Set<String> = emptySet(),
+        missing: Set<String> = emptySet(),
+        leftOut: Set<String> = emptySet(),
+    ): List<ToolLine> = toolsOf(
+        Pocket().hands(), online, connected = true,
+        crew = if (lent.isEmpty()) emptyList() else listOf(CrewLine("a1", "Αριάδνη", Standing.JOINED, introduced = true, open = true, near = true, hands = lent.toList())),
+        switches = switched, granted = { it !in refused }, missing = missing, leftOut = leftOut,
+    ).tools
 
     /** The user keeps the agent off the internet, and somebody whose agent works for them does not. */
     val agentsOffline = agents.copy(

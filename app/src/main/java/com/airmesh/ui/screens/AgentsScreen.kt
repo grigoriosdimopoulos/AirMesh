@@ -8,8 +8,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,8 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,6 +54,7 @@ import com.airmesh.ui.kit.GoldButton
 import com.airmesh.ui.kit.GoldField
 import com.airmesh.ui.kit.Halo
 import com.airmesh.ui.kit.Icons
+import com.airmesh.ui.kit.LocalTouch
 import com.airmesh.ui.kit.Panel
 import com.airmesh.ui.kit.QuietButton
 import com.airmesh.ui.kit.RoundButton
@@ -71,6 +68,7 @@ import com.airmesh.ui.model.CrewLine
 import com.airmesh.ui.model.LeadLine
 import com.airmesh.ui.model.TaskLine
 import com.airmesh.ui.model.TaskWish
+import com.airmesh.ui.model.ToolGroup
 import com.airmesh.ui.model.ToolLine
 import com.airmesh.ui.model.ToolsState
 import com.airmesh.ui.theme.Palette
@@ -88,6 +86,10 @@ class AgentsActions(
     val onSharing: (Boolean) -> Unit = {},
     /** Lets the agent use the internet for its tools, or not any more. */
     val onOnline: (Boolean) -> Unit = {},
+    /** Lets the agent read what the tools of these names are for, or not any more. */
+    val onTools: (names: Set<String>, on: Boolean) -> Unit = { _, _ -> },
+    /** The user may have allowed something where Android keeps its permissions. */
+    val onLooked: () -> Unit = {},
     val onInvite: (chatId: Long) -> Unit = {},
     val onDismiss: (node: String) -> Unit = {},
     val onAnswer: (node: String, joins: Boolean) -> Unit = { _, _ -> },
@@ -105,6 +107,8 @@ private const val TASKS_SHOWN = 4
 @Composable
 fun AgentsScreen(state: AgentsState, gift: String, actions: AgentsActions, padding: PaddingValues) {
     var sheet by rememberSaveable { mutableStateOf<AgentSheet?>(null) }
+    // The kind of tools that the user looks at.
+    var toolGroup by rememberSaveable { mutableStateOf<ToolGroup?>(null) }
     var allTasks by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<CrewLine?>(null) }
     var leaving by remember { mutableStateOf<LeadLine?>(null) }
@@ -134,7 +138,7 @@ fun AgentsScreen(state: AgentsState, gift: String, actions: AgentsActions, paddi
             )
         }
         // Below what is used most: a task is given far more often than a tool is switched.
-        item("tools") { Tools(state.tools, actions.onOnline) }
+        item("tools") { Tools(state.tools, actions.onOnline) { toolGroup = it } }
         item("tasks") {
             Row(
                 Modifier.fillMaxWidth().padding(start = 26.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
@@ -167,6 +171,7 @@ fun AgentsScreen(state: AgentsState, gift: String, actions: AgentsActions, paddi
         AgentSheet.TASK -> NewTaskSheet(state, actions.onStart, actions.onOnline) { sheet = null }
         null -> Unit
     }
+    toolGroup?.let { group -> ToolsSheet(group, state.tools, actions.onTools, actions.onLooked) { toolGroup = null } }
     removing?.let { member ->
         ConfirmDialog(
             title = stringResource(R.string.crew_remove_question, member.name),
@@ -309,19 +314,20 @@ private fun MyAgent(state: AgentsState, gift: String, onGift: (String) -> Unit, 
         )
     }
 
-/** What the agent can do besides thinking, and whether it may go online for it. */
-@OptIn(ExperimentalLayoutApi::class)
+/** What the agent can do besides thinking, kind by kind, and whether it may go online for it. */
 @Composable
-private fun Tools(state: ToolsState, onOnline: (Boolean) -> Unit) =
+private fun Tools(state: ToolsState, onOnline: (Boolean) -> Unit, onGroup: (ToolGroup) -> Unit) =
     Section(stringResource(R.string.tools_title), Modifier.animateContentSize()) {
         Text(
             stringResource(R.string.tools_text),
-            Modifier.padding(top = 8.dp, bottom = 12.dp),
+            Modifier.padding(top = 8.dp, bottom = 6.dp),
             style = MaterialTheme.typography.bodyMedium, color = Palette.Sand,
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            state.tools.forEach { ToolChip(it) }
+        ToolGroup.entries.forEach { group ->
+            val tools = group.of(state.tools)
+            if (tools.isNotEmpty()) ToolGroupRow(group, tools) { onGroup(group) }
         }
+        HorizontalDivider(Modifier.padding(top = 6.dp), color = Palette.Hairline)
         SwitchRow(
             stringResource(R.string.tools_online), stringResource(R.string.tools_online_text), Icons.Globe, state.online, onOnline,
         )
@@ -337,25 +343,35 @@ private fun Tools(state: ToolsState, onOnline: (Boolean) -> Unit) =
         )
     }
 
-/** A tool, lit when the agent can use it right now. */
+/** The tools of one kind in a line: how many of them are at hand, and the way to each of them. */
 @Composable
-private fun ToolChip(tool: ToolLine) {
-    val shape = RoundedCornerShape(50)
-    val ready = stringResource(if (tool.usable) R.string.tool_ready else R.string.tool_waiting)
+private fun ToolGroupRow(group: ToolGroup, tools: List<ToolLine>, onOpen: () -> Unit) {
+    val touch = LocalTouch.current
+    // Lit when the agent can use at least one of them right now.
+    val lit = tools.any { it.usable && !it.missing }
     Row(
         Modifier
-            .clip(shape)
-            .background(if (tool.usable) Palette.Gold.copy(alpha = 0.12f) else Palette.Smoke)
-            .semantics(mergeDescendants = true) { stateDescription = ready }
-            .testTag("tool-${tool.name}")
-            .padding(start = 11.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button) {
+                touch.tick()
+                onOpen()
+            }
+            .testTag("tools-${group.name.lowercase()}")
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(toolIcon(tool.name), null, Modifier.size(16.dp), tint = if (tool.usable) Palette.GoldLight else Palette.Dust)
-        Text(toolName(tool.name), style = MaterialTheme.typography.labelLarge, color = if (tool.usable) Palette.Ivory else Palette.Dust)
-        // Not this phone does it, but one of those whose agents work for the user.
-        if (tool.lent) Icon(Icons.Users, null, Modifier.size(13.dp), tint = Palette.Gold)
+        Icon(
+            groupIcon(group), null,
+            Modifier.size(40.dp).clip(CircleShape).background(if (lit) Palette.Gold.copy(alpha = 0.12f) else Palette.Smoke).padding(10.dp),
+            tint = if (lit) Palette.GoldLight else Palette.Dust,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(groupTitle(group), style = MaterialTheme.typography.titleMedium, color = Palette.Ivory)
+            Text(groupCount(group, tools), style = MaterialTheme.typography.bodySmall, color = Palette.Sand)
+        }
+        Icon(Icons.Forward, null, Modifier.size(18.dp), tint = Palette.Dust)
     }
 }
 

@@ -24,6 +24,12 @@ data class ChatSummary(
     val unread: Int,
 )
 
+/** A message, with the name of the chat that it is in. */
+data class Said(val who: String, val text: String, val at: Long, val outgoing: Boolean, val readAt: Long?)
+
+/** See [com.airmesh.tools.Tally]. */
+data class Counts(val sent: Long, val delivered: Long, val waiting: Long, val received: Long, val relayed: Long, val carrying: Long, val contacts: Int, val known: Int)
+
 data class PhoneStats(
     val node: String,
     val name: String,
@@ -88,6 +94,32 @@ interface ChatDao {
 interface MessageDao {
     @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY at, rowid")
     fun inChat(chatId: Long): Flow<List<MessageEntity>>
+
+    /** The newest messages of all chats, for the agent of whoever they belong to. */
+    @Query(
+        """
+        SELECT c.name AS who, m.text AS text, m.at AS at, m.outgoing AS outgoing, m.readAt AS readAt
+        FROM messages m JOIN chats c ON c.id = m.chatId
+        ORDER BY m.at DESC, m.rowid DESC LIMIT :most
+        """,
+    )
+    suspend fun latest(most: Int): List<Said>
+
+    /** What the mesh has done on this phone, as the statistics count it. */
+    @Query(
+        """
+        SELECT
+            (SELECT COALESCE(SUM(sent), 0) FROM days) AS sent,
+            (SELECT COUNT(*) FROM messages WHERE outgoing = 1 AND state >= 2) AS delivered,
+            (SELECT COUNT(*) FROM messages WHERE outgoing = 1 AND state < 2) AS waiting,
+            (SELECT COALESCE(SUM(received), 0) FROM days) AS received,
+            (SELECT COALESCE(SUM(carried), 0) FROM days) AS relayed,
+            (SELECT COUNT(*) FROM packets WHERE own = 0 AND messageId IS NOT NULL) AS carrying,
+            (SELECT COUNT(*) FROM chats) AS contacts,
+            (SELECT COUNT(*) FROM phones) AS known
+        """,
+    )
+    suspend fun counts(): Counts
 
     /** Returns -1 when the message is there already. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)

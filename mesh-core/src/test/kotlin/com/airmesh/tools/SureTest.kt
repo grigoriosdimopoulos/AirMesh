@@ -1,0 +1,106 @@
+package com.airmesh.tools
+
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Which tasks a tool of the phone answers by itself, without a model being asked: those that are all
+ * about its one thing. And which it does not, however much they sound like it.
+ */
+class SureTest {
+    private val pocket = Pocket()
+    private val tools = pocket.hands().filter { it.narrow }
+
+    private fun suited(task: String): List<String> = tools.filter { it.suits(task) }.map { it.name }
+
+    private fun sure(task: String): List<String> = runBlocking { tools.filter { it.sure(task) }.map { it.name } }
+
+    private fun names(written: String): List<String> = written.split(' ').filter { it.isNotEmpty() }
+
+    @Test
+    fun `a task that is all about one thing of the phone is known to the tool for it`() {
+        Asking.clear.forEach { (task, expected) -> assertEquals(names(expected), sure(task), task) }
+        // Every tool is sure of something, and of the tasks that it is shown to a model with.
+        assertEquals(tools.map { it.name }.toSet(), Asking.clear.flatMap { names(it.second) }.toSet())
+        tools.forEach { tool -> tool.shown.forEach { (task, _) -> assertTrue(runBlocking { tool.sure(task) }, "${tool.name} is not sure of: $task") } }
+    }
+
+    @Test
+    fun `what only sounds like the phone is never answered by a tool alone`() {
+        // How many days a month has is counted, whoever asks.
+        val counted = listOf("Πόσες μέρες έχει ο Φεβρουάριος;")
+        Asking.traps.forEach { task -> assertEquals(if (task in counted) listOf("dates") else emptyList(), sure(task), task) }
+        // The few that a tool is offered for, a model decides.
+        assertEquals(
+            listOf(
+                "Πότε έχει γενέθλια ο Μότσαρτ;" to "contacts", "Πού είναι ο βορράς στον χάρτη;" to "compass", "What is the humidity in a rainforest?" to "sensors",
+                "Έχω ίντερνετ στο σπίτι αλλά είναι αργό, τι φταίει;" to "network", "Έχω εγκατεστημένα Windows 10, να κάνω αναβάθμιση;" to "apps",
+                "Τι πρέπει να έχει μια λίστα για ταξίδι;" to "lists", "Πόσες μέρες έχει ο Φεβρουάριος;" to "dates", "My phone battery drains fast, why?" to "battery",
+                "Why is my wifi slow?" to "network",
+            ),
+            Asking.traps.mapNotNull { task -> suited(task).takeIf { it.isNotEmpty() }?.let { task to it.joinToString(" ") } },
+        )
+        // And whatever a model makes of those, nothing is written down and nothing is forgotten.
+        val kept = pocket.jots.toList()
+        Asking.traps.forEach { task -> tools.filter { it.suits(task) }.forEach { tool -> runBlocking { tool.use(tool.asked("", task)) } } }
+        assertEquals(kept, pocket.jots)
+    }
+
+    @Test
+    fun `a tool is only sure of a task that it is for`() {
+        (Asking.all + Asking.traps + Asking.clear.map { it.first } + Asking.twofold.map { it.first }).forEach { task ->
+            assertTrue(suited(task).containsAll(sure(task)), task)
+        }
+    }
+
+    @Test
+    fun `a tool that is closed is as sure as an open one, and has looked at nothing for it`() {
+        val shut = Pocket(tools.map { it.name }.toHashSet())
+        val closed = shut.hands().filter { it.narrow }
+        // Whoever is somebody on the phone, a closed tool does not know: it is sure of what needs no name.
+        val named = listOf("sms", "chats", "calls", "contacts", "calendar", "notes", "notifications", "apps")
+        Asking.clear.forEach { (task, expected) ->
+            val sure = runBlocking { closed.filter { it.sure(task) }.map { it.name } }
+            assertTrue(names(expected).containsAll(sure), "$task: $sure")
+            assertTrue(sure.containsAll(names(expected).filter { it !in named }), "$task: $sure")
+        }
+        assertTrue(closed.filter { it.personal }.none { it.ready() })
+    }
+
+    @Test
+    fun `what one verb asks of several tools is shared between them, each with its own words`() = runBlocking {
+        Asking.shared.forEach { (task, expected) ->
+            assertEquals(expected, Sure.of(task, tools).map { (tool, share) -> tool.name to share }, task)
+            // Each of them can do something with its share, and nothing is written for it.
+            expected.forEach { (name, share) -> assertTrue(tools.first { it.name == name }.asked(share, share).isNotBlank(), "$task / $name") }
+        }
+        // What somebody knows all of is theirs alone, and what nobody knows all of their share of is nobody's.
+        (Asking.unshared + Asking.traps + Asking.clear.map { it.first } + Asking.all).forEach { task ->
+            val sure = Sure.of(task, tools)
+            assertTrue(sure.all { it.second == task }, "$task: " + sure.map { it.first.name to it.second })
+            assertEquals(tools.filter { it.sure(task) }, sure.map { it.first }, task)
+        }
+        assertEquals(emptyList(), Sure.of("", tools))
+    }
+
+    @Test
+    fun `a task that asks one thing after another is taken apart where a new request begins`() {
+        Asking.twofold.forEach { (task, expected) ->
+            val things = Clauses.of(task) { thing -> tools.any { it.suits(thing) } }
+            assertEquals(expected.map { it.first }, things, task)
+            expected.forEach { (thing, tools) -> assertEquals(names(tools), sure(thing), "$task / $thing") }
+        }
+        // One thing stays one, as most tasks are, and so does a text that only has many sentences.
+        (Asking.all + Asking.traps + Asking.clear.map { it.first }).forEach { task ->
+            val things = Clauses.of(task)
+            assertTrue(things.isNotEmpty() && things.size <= 4 && things.none { it.isBlank() }, task)
+            if (things.size == 1) assertEquals(task.trim(), things.single())
+        }
+        assertEquals(listOf(""), Clauses.of(""))
+        assertEquals(listOf("και"), Clauses.of(" και "))
+        val long = "Πήγα στην αγορά. Τι να πω. Πού να ήξερα. Πώς έγινε αυτό. Τι κρίμα. Ποιος το περίμενε."
+        assertEquals(listOf(long), Clauses.of(long), "More than four is a story and not a list of requests")
+    }
+}
