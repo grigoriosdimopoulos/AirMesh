@@ -68,11 +68,19 @@ internal object Clauses {
         val quoted = quotes.findAll(flat).map { it.range }.toList()
         // Whoever has something remembered says what, and that may be a question.
         val keeping = bidden(flat)
+        // And whoever has something written to somebody, or is to be reminded of something, says what in words of
+        // their own: "tell Maria that I am late and that she should not wait". Only a new sentence is something new there.
+        val carrying = Orders.carries(flat)
         val starts = ArrayList<Pair<Int, Int>>()
         joint.findAll(flat).forEach { match ->
             val next = match.range.last + 1
             if (match.range.first == 0 || next >= end || quoted.any { match.range.first in it }) return@forEach
-            val begins = bidding.matchesAt(flat, next) || !keeping && (asking.matchesAt(flat, next) || accented.containsMatchIn(read.text.substring(read.place(next))))
+            // Something that the phone is told to do is something new wherever it stands. In what is carried only in Greek,
+            // which tells "πάρε" from "να πάρω": "remind me to buy bread and call the bank" is one reminder.
+            val order = Orders.at(flat, next)
+            val told = order != null && (!carrying || flat[order.words.last] in 'α'..'ω')
+            if (carrying && !told && flat[match.range.first] !in ".;!?·") return@forEach
+            val begins = told || bidding.matchesAt(flat, next) || !keeping && (asking.matchesAt(flat, next) || accented.containsMatchIn(read.text.substring(read.place(next))))
             if (begins) starts += match.range.first to next
         }
         if (starts.isEmpty()) return listOf(task.trim())

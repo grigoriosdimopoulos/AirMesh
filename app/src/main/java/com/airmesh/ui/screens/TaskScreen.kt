@@ -46,6 +46,7 @@ import com.airmesh.R
 import com.airmesh.agents.Call
 import com.airmesh.agents.Credit
 import com.airmesh.agents.Deed
+import com.airmesh.agents.Offer
 import com.airmesh.agents.Refusal
 import com.airmesh.agents.Stage
 import com.airmesh.agents.Step
@@ -75,6 +76,8 @@ class TaskActions(
     val onHurry: () -> Unit = {},
     val onCancel: () -> Unit = {},
     val onDelete: () -> Unit = {},
+    /** The user tapped something that the agent had got ready. */
+    val onOffer: (Offer) -> Unit = {},
 )
 
 private enum class Asking { CANCEL, DELETE }
@@ -114,6 +117,8 @@ fun TaskScreen(state: TaskState, actions: TaskActions) {
             else if (state.writing != null) item("writing") { Writing(state.writing) }
             if (state.stage == Stage.FAILED) item("trouble") { Failure(state.trouble) }
             if (state.result != null) item("answer") { Answer(state.result) }
+            // Right under the answer, which speaks of them.
+            if (state.offers.isNotEmpty()) item("offers") { OffersPanel(state.offers, state.stuck, actions.onOffer) }
             if (state.deeds.isNotEmpty()) item("deeds") { Deeds(state.deeds) }
             if (state.parts.isNotEmpty()) {
                 item("parts") {

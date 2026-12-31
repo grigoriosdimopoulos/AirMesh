@@ -82,8 +82,8 @@ class Notes(
     }
     override val terms = listOf(beginnings("ολεσ|ολα|εχω|γραμμεν|κρατησ|all|have|written|kept|saved"))
 
-    /** What is to be remembered is a note, unless it is to go on a list. */
-    override fun keeps(flat: String): Boolean = !listed(flat)
+    /** What is to be remembered is a note, unless it is to go on a list, or into the calendar. */
+    override fun keeps(flat: String): Boolean = !listed(flat) && !Orders.diary(flat)
 
     /** A note that was found is said as it was written, whatever else the answer says. */
     override fun says(answer: String, found: String, task: String): Boolean = !found.contains("\n- ")
@@ -262,8 +262,10 @@ class Lists(
         fixed.forEach { (pattern, list) -> pattern.find(read.flat)?.let { return list to listOf(it.range) } }
         // "The list for the trip", "the trip list".
         other.find(read.flat)?.let { match ->
-            val group = match.groups.drop(1).first { it != null }!!
-            if (group.value !in common) {
+            val group = match.groups[2] ?: match.groups[3]!!
+            // "Βάλε στη λίστα γάλα" names no list that is called milk: a name comes after "για", "με", "του", or is one already.
+            val named = match.groups[2] == null || match.groups[1]?.value?.isNotEmpty() == true || known.any { flat(it) == group.value }
+            if (named && group.value !in common) {
                 // As it was written, and as it was written the first time.
                 val name = read.cut(group.range).lowercase().let { said -> known.firstOrNull { flat(it) == flat(said) } ?: said }
                 return Named(name, name, name) to listOf(match.range)
@@ -365,7 +367,7 @@ class Lists(
             Regex("(?iu)(?<![\\p{L}])$LIST(?:λιστα[σ]? )?(?:για |με |των |του |στα |στο )?(?:τα |το )?(?:ψωνια|ψωνιων|σουπερ ?μαρκετ)(?![\\p{L}])|(?<![\\p{L}])$LIST(?:shopping|grocery|groceries)(?: list)?(?![\\p{L}])") to SHOPPING,
             Regex("(?iu)(?<![\\p{L}])$LIST(?:λιστα[σ]? )?(?:για |με |των |στισ )?(?:τισ |τα )?(?:εκκρεμοτητ(?:εσ|ων)|δουλει(?:εσ|ων))(?![\\p{L}])|(?<![\\p{L}])$LIST(?:to-?do|todo|tasks?)(?: list)?(?![\\p{L}])") to TODO,
         )
-        val other = Regex("(?iu)(?<![\\p{L}])${LIST}λιστα[σ]? (?:για |με |των |του |τησ )?(?:τα |το |τισ |τουσ |την? )?([\\p{L}]{3,30})|(?<![\\p{L}])$LIST([\\p{L}]{3,30}) list(?![\\p{L}])")
+        val other = Regex("(?iu)(?<![\\p{L}])${LIST}λιστα[σ]? ((?:για |με |των |του |τησ )?)(?:τα |το |τισ |τουσ |την? )?([\\p{L}]{3,30})|(?<![\\p{L}])$LIST([\\p{L}]{3,30}) list(?![\\p{L}])")
         val bare = Regex("(?iu)(?<![\\p{L}])${LIST}(?:λιστα[σ]?|list)(?![\\p{L}])")
 
         /** Words that stand after "list" and are no name of one. */

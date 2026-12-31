@@ -138,6 +138,100 @@ interface Tool {
 /** A tool could not do what it was asked for. The message is for the model that asked. */
 class ToolException(val outcome: Deed.Outcome, message: String) : Exception(message)
 
+/**
+ * A tool that gets something ready for the owner of the phone to do, besides saying so: a call, a text
+ * message, an entry for the calendar. What reaches somebody else is never done by an agent. It is put
+ * before its owner, who sets it going with a touch of their own, or leaves it.
+ */
+interface Preparing : Tool {
+    /** Like [use], with what it got ready. */
+    suspend fun prepare(input: String): Prepared
+
+    override suspend fun use(input: String): String = prepare(input).text
+}
+
+/** What a tool said, and what it got ready for the owner of the phone to set going. */
+class Prepared(val text: String, val offers: List<Offer> = emptyList())
+
+/**
+ * Something that is ready and not done. It waits on the phone of its owner for a touch of theirs, and
+ * goes to no other phone: only a tool that works for the owner alone makes one, see [Tool.personal].
+ */
+data class Offer(
+    val kind: Kind,
+    /** Whom or what it is for: a phone number, somebody in AirMesh, an app, a place, a page of the settings. */
+    val to: String = "",
+    /** What that is called where people read it. For a way, where it begins, if not where the phone is. */
+    val name: String = "",
+    /** What is said with it: the message, what the alarm is for, what the entry in the calendar is called, how a way is travelled. */
+    val text: String = "",
+    /** When it begins and ends, in milliseconds. For an alarm, the minute of the day, and for a timer how many seconds it runs. */
+    val from: Long = 0,
+    val until: Long = 0,
+    /** Whether an entry in the calendar takes the whole day. */
+    val whole: Boolean = false,
+) {
+    /** Stored by [code]. */
+    enum class Kind(val code: Int) {
+        ALARM(0), TIMER(1), CALL(2), SMS(3), EVENT(4), MESSAGE(5), APP(6), ROUTE(7),
+
+        /** The alarms of the phone, for its owner to change. */
+        CLOCK(8),
+
+        /** A page of the settings of the phone: what an app may not switch, its owner switches there. */
+        PANEL(9);
+
+        companion object {
+            fun of(code: Int): Kind? = entries.firstOrNull { it.code == code }
+        }
+    }
+
+    companion object {
+        /** How many are kept for one task. */
+        const val MOST = 6
+        const val MAX_TEXT = 2_000
+        const val MAX_NAME = 120
+
+        /** [offers] as one text, to keep them. */
+        fun write(offers: List<Offer>): String = buildString {
+            fun put(value: Any) = value.toString().let { append(it.length).append(':').append(it) }
+            offers.take(MOST).forEach {
+                put(it.kind.code)
+                put(it.to.take(MAX_NAME).trimEnd { char -> char.isHighSurrogate() })
+                put(it.name.take(MAX_NAME).trimEnd { char -> char.isHighSurrogate() })
+                put(it.text.take(MAX_TEXT).trimEnd { char -> char.isHighSurrogate() })
+                put(it.from)
+                put(it.until)
+                put(if (it.whole) 1 else 0)
+            }
+        }
+
+        /** What [write] made, and nothing for a text that it did not make. One of a kind that only a newer app knows is left out. */
+        fun read(text: String): List<Offer> {
+            val offers = ArrayList<Offer>()
+            var at = 0
+            fun next(): String? {
+                val colon = text.indexOf(':', at)
+                if (colon !in at + 1..at + 9) return null
+                val length = text.substring(at, colon).toIntOrNull()?.takeIf { it >= 0 && colon + 1 + it <= text.length } ?: return null
+                at = colon + 1 + length
+                return text.substring(colon + 1, at)
+            }
+            while (at < text.length && offers.size < MOST) {
+                val kind = next()?.toIntOrNull() ?: break
+                val to = next() ?: break
+                val name = next() ?: break
+                val said = next() ?: break
+                val from = next()?.toLongOrNull() ?: break
+                val until = next()?.toLongOrNull() ?: break
+                val whole = next() ?: break
+                Kind.of(kind)?.let { offers += Offer(it, to, name, said, from, until, whole == "1") }
+            }
+            return offers
+        }
+    }
+}
+
 /** What a model wants a tool to do. */
 data class Call(val tool: String, val input: String)
 

@@ -135,6 +135,13 @@ internal object Asking {
         "Τι σημαίνει η λέξη φιλότιμο;", "Πες μου ένα ανέκδοτο για το κινητό μου", "Γιατί ζεσταίνεται το κινητό μου όταν παίζω;",
         "Πώς κάνω το κινητό μου πιο γρήγορο;", "My phone battery drains fast, why?", "Why is my wifi slow?", "Πώς βρίσκω το κινητό μου αν το χάσω;",
         "Η μαμά μου έχει γενέθλια, τι δώρο να πάρω;", "Ο Νίκος μου χρωστάει λεφτά, πώς να του το πω;",
+        // What sounds like something to do on the phone, and is not.
+        "Πάρε το λεωφορείο", "Πάρε την μπάλα από το μπαλκόνι", "Call of Duty is a good game?", "Open the door", "Άνοιξε την πόρτα", "Άνοιξε μου τα μάτια",
+        "Γράψε σε Python ένα πρόγραμμα που μετράει λέξεις", "Τι είναι ο φακός επαφής;", "Χαμήλωσε τη φωτιά", "Παίξε το Bohemian Rhapsody", "Tell me a joke",
+        "Write a message to Anna about the tickets", "Γράψε ένα email στον προϊστάμενό μου για άδεια", "Γράψε ένα SMS στη Μαρία για το ραντεβού",
+        "Γράψε ένα μήνυμα στο αφεντικό μου ότι είμαι άρρωστος", "Πόσο απέχει η Πάτρα από την Αθήνα;", "Πώς πάνε τα πράγματα;", "Πώς στέλνω μήνυμα στο Instagram;",
+        "Θυμάσαι τι έγινε στο Μουντιάλ του 2004;", "Πώς ανάβω το τζάκι;", "Ποιος θα μου θυμίσει τα παιδικά μου χρόνια;", "Remind me who wrote Hamlet",
+        "Τι ώρα να βάλω ξυπνητήρι για να κοιμηθώ 8 ώρες;", "Is it rude to call someone after 10pm?", "Navigate the difficulties of a new job: any advice?",
     )
 
     /**
@@ -176,12 +183,56 @@ internal object Asking {
         "Διάλεξε έναν αριθμό από 1 έως 50" to "random", "Generate a strong password" to "random",
         "Πόσες φορές υπάρχει το γράμμα α στη λέξη θάλασσα;" to "words", "Πόσα γράμματα έχει η λέξη ηλεκτροεγκεφαλογράφημα;" to "words",
         "How many times is the letter r in strawberry?" to "words", "Βάλε σε αλφαβητική σειρά: μήλο, αχλάδι, κεράσι" to "words",
+        // What is to be done is done by whoever is told to, in so many words.
+        "Θύμισέ μου σε 20 λεπτά να κλείσω τον φούρνο" to "remind", "Remind me tomorrow at 9 to call the bank" to "remind", "Τι υπενθυμίσεις έχω;" to "remind",
+        "Θύμισέ μου κάθε μέρα στις 8 το πρωί να πάρω το χάπι" to "remind", "Άναψε τον φακό" to "torch", "Turn off the flashlight" to "torch",
+        "Δυνάμωσε την ένταση" to "sound", "Βάλε την ένταση στο 50%" to "sound", "Pause the music" to "sound", "Βάλε ξυπνητήρι στις 7" to "timer",
+        "Βάλε χρονόμετρο 10 λεπτά" to "timer", "Set a timer for 25 minutes" to "timer", "Wake me at 6:30" to "timer", "Πάρε τηλέφωνο τη Μαρία" to "dial",
+        "Call Anna Schmidt" to "dial", "Πάρε το 166" to "dial", "Στείλε SMS στη Μαρία ότι θα αργήσω" to "text", "Text Maria that I am running late" to "text",
+        "Πες στη μαμά ότι την αγαπώ" to "text", "Στείλε μήνυμα στον Bob ότι έρχομαι" to "message", "Tell Carl to bring the rope" to "message",
+        "Στείλε στον Νίκο στο AirMesh ότι έφτασα" to "message", "Στείλε μήνυμα στον Νίκο ότι έρχομαι" to "text message",
+        "Στείλε μήνυμα στη Μαρία για το ραντεβού" to "text", "Send a message to my boss asking for a day off" to "message",
+        "Βάλε στο ημερολόγιο οδοντίατρο αύριο στις 10" to "event", "Add lunch with Anna to my calendar on Friday at 1pm" to "event",
+        "Κανόνισε συνάντηση με τον Νίκο τη Δευτέρα το απόγευμα" to "event", "Άνοιξε το Spotify" to "open", "Open the camera" to "open", "Κλείσε το wifi" to "open",
+        "Πήγαινέ με στο Σύνταγμα" to "navigate", "Navigate to the airport" to "navigate", "Πώς πάω στην Ακρόπολη με τα πόδια;" to "navigate",
         "Τι καιρό έχει στην Αθήνα;" to "", "Πόσο κάνει 349 επί 12;" to "", "What is 15% of 1,240?" to "", "Τι νέα έχουμε σήμερα;" to "",
         "Ποιος ήταν ο Καποδίστριας;" to "", "Γράψε ένα ποίημα για τη θάλασσα" to "", "Τι είναι η μπαταρία λιθίου;" to "",
         "Πες μου ένα ανέκδοτο" to "", "Μετάφρασε στα αγγλικά: θυμήσου να πάρεις γάλα αύριο." to "", "Ποια είναι η πρωτεύουσα της Γαλλίας;" to "",
         "Εξήγησέ μου πώς δουλεύει το Bluetooth" to "", "Πώς φτιάχνω ψωμί;" to "", "Γιατί ο ουρανός είναι μπλε;" to "",
         "Summarize the plot of Hamlet in two sentences" to "", "Write a haiku about winter" to "", "Τι σημαίνει η λέξη ημερολόγιο;" to "",
         "Δώσε μου μια ιδέα για δώρο γενεθλίων" to "",
+    )
+
+    /** The tools that do something, by the word the agents call them. */
+    val acting: Set<String> = setOf("remind", "torch", "sound", "timer", "dial", "text", "message", "event", "open", "navigate")
+
+    /**
+     * Orders whose hours, days, names and numbers take some reading: what each comes to is written down by
+     * [Rehearsal], here and on phones.
+     */
+    val orders: List<String> = listOf(
+        "Βάλε ξυπνητήρι Δευτέρα έως Παρασκευή στις 7 και μισή για το γυμναστήριο", "Βάλε ξυπνητήρι κάθε Σάββατο και Κυριακή στις 9:15 το πρωί",
+        "Set an alarm every weekday at 6:45 for the gym", "Wake me up at half past six tomorrow", "Βάλε ξυπνητήρι στις 8 το βράδυ", "Ακύρωσε το ξυπνητήρι",
+        "Βάλε χρονόμετρο μιάμιση ώρα", "Βάλε χρονόμετρο 3 λεπτά για τα αυγά", "Set a timer for 1 hour and 20 minutes", "Χρονόμετρο 90 δευτερόλεπτα",
+        "Θύμισέ μου μεθαύριο στις 6 το απόγευμα να πάρω τα εισιτήρια", "Θύμισέ μου σε μισή ώρα να βγάλω τα ρούχα", "Remind me every Monday at 8am to take out the bins",
+        "Θύμισέ μου στις 31 Δεκεμβρίου στις 23:55 να ανοίξω τη σαμπάνια", "Remind me in 2 hours to call the harbour", "Θύμισέ μου την Παρασκευή να πληρώσω το ρεύμα",
+        "Θύμισέ μου χθες να πάρω γάλα", "Ακύρωσε την υπενθύμιση για τον φούρνο", "Cancel the reminder about the bank", "Τι υπενθυμίσεις έχω;",
+        "Πάρε τηλέφωνο τον Γιώργο Παππά", "Κάλεσε το +30 210 555 0142", "Call 6971234567", "Πάρε τηλέφωνο τον Νίκο", "Πάρε τηλέφωνο την Ελένη", "Call Zoe",
+        "Στείλε SMS στο 6971234567: «Έφτασα. Όλα καλά.»", "Γράψε SMS στον Γιώργο Παππά ότι το ραντεβού μεταφέρεται στις 5", "Text Anna: see you at 8, bring the tickets",
+        "Στείλε SMS στην Ελένη ότι έρχομαι", "Στείλε μήνυμα στον Κώστα στο AirMesh: φέρνω το σχοινί", "Send Bob a message on AirMesh that I will be late",
+        "Στείλε μήνυμα στη Ζωή στο AirMesh ότι έρχομαι",
+        "Βάλε στο ημερολόγιο το ταξίδι στη Νάξο από 2 έως 8 Αυγούστου", "Put the trip to Naxos in the calendar from 2 to 8 August", "Add team meeting to my calendar on Monday from 10 to 11:30",
+        "Βάλε στο ημερολόγιο γενέθλια της μαμάς στις 14 Μαρτίου", "Κλείσε ραντεβού με τον λογιστή την Τετάρτη στις 12 το μεσημέρι στο γραφείο του",
+        "Βάλε στο ημερολόγιο γυμναστήριο σήμερα στις 7 το απόγευμα για μία ώρα και ένα τέταρτο",
+        "Άνοιξε τους Χάρτες", "Άνοιξε το bluetooth", "Open the wifi settings", "Άνοιξε την εφαρμογή Ραδιόφωνο", "Open Netflix", "Άνοιξε τις ρυθμίσεις",
+        "Πήγαινέ με στο αεροδρόμιο με το λεωφορείο από το Σύνταγμα", "Take me to Ermou 12, Athens on foot", "Δρομολόγιο για Θεσσαλονίκη με το αυτοκίνητο",
+        "Πώς πάω στο Λιμάνι του Πειραιά με το ποδήλατο;", "Χαμήλωσε τη μουσική στο 20%", "Βάλε το ξυπνητήρι στο τέρμα", "Mute the ringtone", "Επόμενο τραγούδι",
+        "Turn the volume up", "Σβήσε τον φακό", "Άναψε τον φακό σε 5 λεπτά", "Is the flashlight on?",
+        // Why something is written, how soon, and what somebody is to do.
+        "Στείλε ένα μήνυμα στη Μαρία να της πω χρόνια πολλά", "Send Anna a text to tell her that I will be late", "Text Anna to come at 8",
+        "Send Bob a message to let him know that the rope is ready", "Στείλε αμέσως στη Μαρία ότι έρχομαι", "Send Anna a text about the tickets",
+        "Set the alarm to 7", "Set the alarm to 80%", "Βάλε χρονόμετρο δύο ώρες και τρία τέταρτα", "Κλείσε μου ένα ραντεβού στον οδοντίατρο την Παρασκευή στις 5 το απόγευμα",
+        "Άνοιξε τις ρυθμίσεις ήχου", "Open the display settings", "Open the battery saver settings", "Άνοιξε τις ρυθμίσεις της κάμερας", "Άνοιξε τις ρυθμίσεις του bluetooth",
     )
 
     /**
@@ -220,7 +271,13 @@ internal object Asking {
         "Who called me today and what did Maria write?" to listOf("Who called me today" to "calls", "what did Maria write" to "sms chats"),
         "Τι μέρα είναι σήμερα και τι ώρα είναι στη Νέα Υόρκη;" to listOf("Τι μέρα είναι σήμερα" to "dates", "τι ώρα είναι στη Νέα Υόρκη" to "time"),
         "Roll a die and tell me what it shows" to listOf("Roll a die and tell me what it shows" to "random"),
-        "Τι έχω αύριο, και θύμισέ μου να πάρω γάλα" to listOf("Τι έχω αύριο" to "calendar", "θύμισέ μου να πάρω γάλα" to ""),
+        "Τι έχω αύριο, και θύμισέ μου να πάρω γάλα" to listOf("Τι έχω αύριο" to "calendar", "θύμισέ μου να πάρω γάλα" to "remind"),
+        "Άναψε τον φακό και πες μου πόση μπαταρία έχω" to listOf("Άναψε τον φακό" to "torch", "πες μου πόση μπαταρία έχω" to "battery"),
+        // What somebody is to be reminded of, or told, may be two things: it is one reminder, and one message.
+        "Θύμισέ μου στις 6 να πάρω τη μαμά και να αγοράσω ψωμί" to listOf("Θύμισέ μου στις 6 να πάρω τη μαμά και να αγοράσω ψωμί" to "remind"),
+        "Στείλε μήνυμα στον Κώστα ότι θα φέρω ψωμί και γάλα" to listOf("Στείλε μήνυμα στον Κώστα ότι θα φέρω ψωμί και γάλα" to "message"),
+        "Remind me at 5 to buy bread and call the bank" to listOf("Remind me at 5 to buy bread and call the bank" to "remind"),
+        "Βάλε χρονόμετρο 10 λεπτά και άναψε τον φακό" to listOf("Βάλε χρονόμετρο 10 λεπτά" to "timer", "άναψε τον φακό" to "torch"),
         "Πόσα χιλιόμετρα είναι 26,2 μίλια και πόσα κιλά είναι 12 λίβρες;" to listOf("Πόσα χιλιόμετρα είναι 26,2 μίλια" to "units", "πόσα κιλά είναι 12 λίβρες" to "units"),
         "Convert 180 pounds to kg and 6 feet to metres" to listOf("Convert 180 pounds to kg and 6 feet to metres" to "units"),
         "Do I have any missed calls? And what's the weather like in Athens?" to listOf("Do I have any missed calls" to "calls", "what's the weather like in Athens" to ""),

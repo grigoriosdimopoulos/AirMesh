@@ -4,7 +4,9 @@ import com.airmesh.agents.Briefs
 import com.airmesh.agents.Call
 import com.airmesh.agents.Calls
 import com.airmesh.agents.Errand
+import com.airmesh.agents.Offer
 import com.airmesh.agents.Places
+import com.airmesh.agents.Preparing
 import com.airmesh.agents.Thought
 import com.airmesh.agents.Tool
 import com.airmesh.agents.ToolException
@@ -136,6 +138,19 @@ object Rehearsal {
                     val sure = runBlocking { tool.sure(question) }
                     val found = runBlocking { tool.use(tool.asked("", question)) }
                     "[${tool.name}${if (sure) ", sure" else ""}] $found\n[${tool.name}, noted] ${tool.noted(tool.put(question, question), found)}"
+                }.ifEmpty { "(none)" }
+            }
+        }
+        // What comes of an order: something done at once on the phone that is made up, or something made
+        // ready as a button. The hours, the names and the numbers of an order are read by the programs of
+        // the phone, and a button that says another hour there than here would be pressed all the same.
+        (Asking.clear.filter { (_, names) -> names.isNotEmpty() && names.split(" ").all { it in Asking.acting } }.map { it.first } + Asking.orders).forEach { order ->
+            note("ordered: $order") {
+                own.filter { it.name in Asking.acting && it.suits(order) }.joinToString("\n") { tool ->
+                    val asked = tool.asked("", order)
+                    val (said, made) = if (tool is Preparing) runBlocking { tool.prepare(asked) }.let { it.text to it.offers } else runBlocking { tool.use(asked) } to emptyList()
+                    "[${tool.name}] $said" + made.joinToString("") { "\n  > ${it.kind} to=${it.to} name=${it.name} text=${it.text} from=${it.from} until=${it.until} whole=${it.whole}" } +
+                        (if (made.isEmpty()) "" else "\n  written: ${Offer.read(Offer.write(made)) == made}")
                 }.ifEmpty { "(none)" }
             }
         }

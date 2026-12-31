@@ -20,21 +20,26 @@ import com.airmesh.phone.AndroidCallLog
 import com.airmesh.phone.AndroidDevice
 import com.airmesh.phone.AndroidDiary
 import com.airmesh.phone.AndroidInbox
+import com.airmesh.phone.AndroidLamp
 import com.airmesh.phone.AndroidNotices
 import com.airmesh.phone.AndroidPedometer
 import com.airmesh.phone.AndroidPeople
 import com.airmesh.phone.AndroidPrograms
 import com.airmesh.phone.AndroidRadios
 import com.airmesh.phone.AndroidSensors
+import com.airmesh.phone.AndroidSpeaker
 import com.airmesh.phone.AndroidWhereabouts
 import com.airmesh.phone.Gate
+import com.airmesh.phone.Waker
 import com.airmesh.tools.Chats
 import com.airmesh.tools.Hands
 import com.airmesh.tools.HttpWeb
 import com.airmesh.tools.Jotter
 import com.airmesh.tools.Ledger
+import com.airmesh.tools.Mates
 import com.airmesh.tools.Neighbours
 import com.airmesh.tools.Phone
+import com.airmesh.tools.Reminders
 import com.airmesh.tools.Web
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.awaitClose
@@ -97,6 +102,10 @@ class Workshop @Inject constructor(@ApplicationContext private val context: Cont
         radios = AndroidRadios(context),
         alarms = AndroidAlarms(context),
         programs = AndroidPrograms(context),
+        lamp = AndroidLamp(context),
+        speaker = AndroidSpeaker(context),
+        // What a tool gets ready, the screen of the task shows as a button, see [com.airmesh.ui.screens.Offers].
+        buttons = true,
         // A telephone has text messages and every phone has notifications: where the app has no tool for them, it says why.
         leftOut = setOfNotNull("sms".takeIf { telephone && !Gate.built(context, "sms") }, "notifications".takeIf { !Gate.built(context, "notifications") }),
     )
@@ -122,17 +131,52 @@ class Workshop @Inject constructor(@ApplicationContext private val context: Cont
     /** The tools that this copy of the app was made without, which is said where they are shown. */
     val leftOut: Set<String> get() = phone.leftOut
 
+    /** Has the phone wake the app when a reminder is due. */
+    val waker = Waker(context)
+
     /**
      * The tools of one agent, which goes online as long as [mayGoOnline] says so and there is a way, and
-     * reads on the phone what [open] says. The last four are those of the account itself.
+     * reads on the phone what [open] says. What comes after that belongs to the account itself.
      */
-    fun tools(mayGoOnline: () -> Boolean, open: (String) -> Boolean, neighbours: Neighbours, chats: Chats, ledger: Ledger, jotter: Jotter): List<Tool> {
+    fun tools(
+        mayGoOnline: () -> Boolean,
+        open: (String) -> Boolean,
+        neighbours: Neighbours,
+        chats: Chats,
+        ledger: Ledger,
+        jotter: Jotter,
+        reminders: Reminders,
+        mates: Mates,
+    ): List<Tool> {
         val phone = phone
         return Hands.all(
             web { mayGoOnline() && connected.value }, ::locale, { zone() }, { clock() },
             phone = Phone(
-                open, phone.diary, phone.inbox, phone.callLog, phone.people, phone.notices, phone.whereabouts, phone.battery, phone.pedometer,
-                phone.sensors, phone.device, phone.radios, phone.alarms, phone.programs, neighbours, chats, ledger, jotter, phone.leftOut,
+                open = open,
+                diary = phone.diary,
+                inbox = phone.inbox,
+                callLog = phone.callLog,
+                people = phone.people,
+                notices = phone.notices,
+                whereabouts = phone.whereabouts,
+                battery = phone.battery,
+                pedometer = phone.pedometer,
+                sensors = phone.sensors,
+                device = phone.device,
+                radios = phone.radios,
+                alarms = phone.alarms,
+                programs = phone.programs,
+                neighbours = neighbours,
+                chats = chats,
+                ledger = ledger,
+                jotter = jotter,
+                // A test may have reminders of its own.
+                reminders = phone.reminders ?: reminders,
+                lamp = phone.lamp,
+                speaker = phone.speaker,
+                mates = mates,
+                buttons = phone.buttons,
+                leftOut = phone.leftOut,
             ),
         )
     }

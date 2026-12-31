@@ -9,6 +9,7 @@ import com.airmesh.agents.Habits
 import com.airmesh.agents.ImportException
 import com.airmesh.agents.Mind
 import com.airmesh.agents.ModelFile
+import com.airmesh.agents.Offer
 import com.airmesh.agents.Refusal
 import com.airmesh.agents.Stage
 import com.airmesh.agents.Standing
@@ -98,6 +99,9 @@ enum class ToolGroup(private val order: List<String>) {
     /** What AirMesh itself knows. */
     MESH(listOf("nearby", "chats", "mesh")),
 
+    /** It does something: on the phone at once, or made ready for the owner to set going with a tap. */
+    ACTS(listOf("remind", "torch", "sound", "timer", "dial", "text", "message", "event", "open", "navigate")),
+
     /** Computed, or kept in mind, without the internet. */
     COUNTS(listOf("calculator", "dates", "time", "units", "holidays", "sun", "loan", "random", "words", "notes", "lists")),
 
@@ -112,6 +116,7 @@ enum class ToolGroup(private val order: List<String>) {
         fun of(name: String, online: Boolean): ToolGroup = when {
             name in PHONE.order -> PHONE
             name in MESH.order -> MESH
+            name in ACTS.order -> ACTS
             online -> ONLINE
             else -> COUNTS
         }
@@ -231,6 +236,10 @@ data class TaskState(
     val model: String? = null,
     /** Who gave the task, when it was not the user. */
     val from: String? = null,
+    /** What the agent got ready for the user to set going with a tap. */
+    val offers: List<Offer> = emptyList(),
+    /** Those of them that the phone would not take when they were tapped. */
+    val stuck: Set<Offer> = emptySet(),
 )
 
 fun ModelFile.toLine(chosen: String?) = ModelLine(file, title, precision, bytes, fit, converses, chosen = file == chosen)

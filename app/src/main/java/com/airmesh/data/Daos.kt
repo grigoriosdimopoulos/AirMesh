@@ -27,6 +27,9 @@ data class ChatSummary(
 /** A message, with the name of the chat that it is in. */
 data class Said(val who: String, val text: String, val at: Long, val outgoing: Boolean, val readAt: Long?)
 
+/** Somebody the owner of the account can write to. */
+data class Reachable(val id: Long, val name: String)
+
 /** See [com.airmesh.tools.Tally]. */
 data class Counts(val sent: Long, val delivered: Long, val waiting: Long, val received: Long, val relayed: Long, val carrying: Long, val contacts: Int, val known: Int)
 
@@ -76,6 +79,13 @@ interface ChatDao {
     /** The latest chat with somebody of that name from the time before public keys. */
     @Query("SELECT * FROM chats WHERE code IS NULL AND nameKey = :nameKey ORDER BY id DESC LIMIT 1")
     suspend fun withoutKey(nameKey: String): ChatEntity?
+
+    /** Those whose key is known, which is everybody that a message can be written to. */
+    @Query("SELECT id, name FROM chats WHERE code IS NOT NULL ORDER BY id")
+    suspend fun reachable(): List<Reachable>
+
+    @Query("SELECT id, name FROM chats WHERE code IS NOT NULL ORDER BY id")
+    fun watchReachable(): Flow<List<Reachable>>
 
     @Insert
     suspend fun insert(chat: ChatEntity): Long

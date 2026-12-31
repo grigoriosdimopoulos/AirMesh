@@ -100,6 +100,7 @@ fun TaskEntity.toTask() = Task(
     finishedAt = finishedAt,
     workMs = workMs,
     deeds = Deed.read(deeds),
+    offers = Offer.read(offers),
 )
 
 fun Task.toCore() = TaskCore(
@@ -119,6 +120,7 @@ fun Task.toCore() = TaskCore(
     finishedAt = finishedAt,
     workMs = workMs,
     deeds = Deed.write(deeds),
+    offers = Offer.write(offers),
 )
 
 fun PartEntity.toPart(): Part? {

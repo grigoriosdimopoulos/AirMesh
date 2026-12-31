@@ -332,6 +332,16 @@
     <string name="tool_words">Κείμενον</string>
     <string name="tool_notes">Ὑπομνήματα</string>
     <string name="tool_lists">Κατάλογοι</string>
+    <string name="tool_remind">Ὑπόμνησις</string>
+    <string name="tool_torch">Λύχνος</string>
+    <string name="tool_sound">Ἦχος καὶ μουσική</string>
+    <string name="tool_timer">Ἐγερτήριον καὶ χρονόμετρον</string>
+    <string name="tool_dial">Κλῆσις</string>
+    <string name="tool_text">Νέον SMS</string>
+    <string name="tool_message">Ἐπιστολὴ ἐν τῷ AirMesh</string>
+    <string name="tool_event">Νέον ἐν τῷ ἡμερολογίῳ</string>
+    <string name="tool_open">Ἐφαρμογῆς ἄνοιξις</string>
+    <string name="tool_navigate">Ὁδηγία</string>
     <string name="tool_always">Ἀεὶ ἕτοιμον</string>
     <string name="tool_off">Κεκλεισμένον</string>
     <string name="tool_on">Ἀνεῳγμένον</string>
@@ -342,10 +352,12 @@
     <string name="tool_refused_access">Τὸ Android οὔπω τὴν πρόσβασιν ἔδωκεν.</string>
     <string name="tools_group_phone">Ἐκ τῆς σῆς δέλτου</string>
     <string name="tools_group_mesh">Ἐντὸς τοῦ AirMesh</string>
+    <string name="tools_group_acts">Πράξεις</string>
     <string name="tools_group_counts">Λογισμοὶ καὶ μνήμη</string>
     <string name="tools_group_online">Διὰ τοῦ διαδικτύου</string>
     <string name="tools_phone_text">Ἕκαστον τούτων ἀναγιγνώσκει τι τῶν σῶν ἐν τῇ δέλτῳ. Κέκλεισται ἕως ἂν σὺ ἀνοίξῃς, καὶ τότε μόνον αἰτεῖ τὸ Android τὴν ἄδειαν. Ταῖς σαῖς μόνον ἐρωτήσεσιν ὑπηρετεῖ, οὐδέποτε τοῖς ἄλλων ἔργοις, καὶ ὅσα ἀναγιγνώσκει τῆς δέλτου οὐκ ἐξέρχεται.</string>
     <string name="tools_mesh_text">Ὅσα αὐτὸ τὸ AirMesh ἐν ταύτῃ τῇ δέλτῳ οἶδεν. Τὰς σὰς ἐπιστολὰς ὁ πράκτωρ ἀναγιγνώσκει μόνον ἐὰν ἀνοίξῃς, ταῖς σαῖς μόνον ἐρωτήσεσι, καὶ τῆς δέλτου οὐκ ἐξέρχονται.</string>
+    <string name="tools_acts_text">Ταῦτα πράττει τι. Ἡ μὲν ὑπόμνησις καὶ ὁ λύχνος καὶ ὁ ἦχος εὐθὺς γίγνεται· κλῆσις δὲ καὶ ἐπιστολὴ καὶ ἐγερτήριον καὶ ἡμερολόγιον καὶ ἐφαρμογὴ καὶ ὁδὸς παρασκευάζεται μόνον. Σημεῖον γὰρ ὑπὸ τῇ ἀποκρίσει ὁρᾷς, καὶ οὐδὲν γίγνεται πρὶν ἂν σὺ ἅψῃ. Ἕκαστον κέκλεισται ἕως ἂν σὺ ἀνοίξῃς, καὶ σοὶ μόνῳ ὑπηρετεῖ, ἄλλοις δὲ οὐδέποτε.</string>
     <string name="tools_counts_text">Ταῦτα ἄνευ διαδικτύου καὶ ἄνευ ἀδείας ἐργάζεται. Τὰ δὲ ὑπομνήματα καὶ οἱ κατάλογοι ἐν τῇ δέλτῳ μένουσι, καὶ σὺ αὐτὰ ἀνοίγεις.</string>
     <string name="tools_online_group_text">Ταῦτα τοῦ διαδικτύου δεῖται, ὃ σὺ τῷ πράκτορι ἐπιτρέπεις. Ἃ ζητοῦσι, τῆς δέλτου ἐξέρχεται· αἱ δὲ σαὶ ἐπιστολαὶ καὶ ὅσα τὰ ἄλλα ὄργανα ἀναγιγνώσκει, οὐδέποτε.</string>
     <string name="tools_always">Ἀεὶ ἕτοιμα· %1$d</string>
@@ -366,6 +378,46 @@
     <string name="deed_failed">Οὐκ ἐδυνήθη</string>
     <string name="deed_closed">Κεκλεισμένον</string>
     <string name="deed_by">ἐν τῇ δέλτῳ· %1$s</string>
+    <string name="task_offers">Ἕτοιμά σοι</string>
+    <string name="task_offers_text">Παρεσκεύασται, οὔπω πέπρακται. Ἅψαι, καὶ τὸ λοιπὸν σὺ πράξεις.</string>
+    <string name="offer_alarm">Ἐγερτήριον· %1$s</string>
+    <string name="offer_timer">Χρονόμετρον· %1$s</string>
+    <string name="offer_clock">Τὰ τῆς δέλτου ἐγερτήρια</string>
+    <string name="offer_call">Κλῆσις· %1$s</string>
+    <string name="offer_sms">SMS πρός· %1$s</string>
+    <string name="offer_event">Εἰς τὸ ἡμερολόγιον· %1$s</string>
+    <string name="offer_message">Ἐπιστολὴ πρός· %1$s</string>
+    <string name="offer_app">Ἄνοιξον· %1$s</string>
+    <string name="offer_route">Ὁδὸς εἰς· %1$s</string>
+    <string name="offer_panel">Διάταξις· %1$s</string>
+    <string name="offer_every_day">Ἑκάστης ἡμέρας</string>
+    <string name="offer_on_foot">πεζῇ</string>
+    <string name="offer_by_bicycle">ποδηλάτῳ</string>
+    <string name="offer_by_transit">δημοσίοις ὀχήμασιν</string>
+    <string name="offer_by_car">ὀχήματι</string>
+    <string name="offer_from">ἀπό· %1$s</string>
+    <string name="offer_no_app">Οὐδεμία τῆς δέλτου ἐφαρμογὴ τοῦτο δέχεται.</string>
+    <string name="offer_no_chat">Οὗτος ὁ διάλογος οὐκέτι ἔστιν.</string>
+    <plurals name="offer_hours">
+        <item quantity="other">Ὧραι: %1$d</item>
+    </plurals>
+    <plurals name="offer_minutes">
+        <item quantity="other">Λεπτά: %1$d</item>
+    </plurals>
+    <plurals name="offer_seconds">
+        <item quantity="other">Δευτερόλεπτα: %1$d</item>
+    </plurals>
+    <string name="panel_location">Τόπος</string>
+    <string name="panel_airplane">Πτῆσις</string>
+    <string name="panel_saver">Φειδὼ τῆς ἰσχύος</string>
+    <string name="panel_dnd">Μὴ ἐνοχλεῖν</string>
+    <string name="panel_data">Δεδομένα</string>
+    <string name="panel_internet">Διαδίκτυον</string>
+    <string name="panel_sound">Ἦχος</string>
+    <string name="panel_display">Ὄψις</string>
+    <string name="panel_storage">Ταμιεῖον</string>
+    <string name="panel_date">Ἡμέρα καὶ ὥρα</string>
+    <string name="panel_phone">Δέλτος</string>
     <string name="agent_fallen">Ὁ %1$s βαρύτερος ἦν τῇδε τῇ δέλτῳ καὶ ἀπετέθη. Ἑλοῦ ἐλάττονα νοῦν.</string>
     <string name="agent_gift">Τί εὖ ποιεῖ</string>
     <string name="agent_gift_hint">ὀψοποιία, ἱστορία, λογισμοί…</string>
@@ -483,6 +535,9 @@
     <string name="agent_alert_failed">Τὸ σὸν ἔργον οὐκ ἐτελέσθη</string>
     <string name="channel_agents">Πράκτορες</string>
     <string name="channel_agents_description">Κλήσεις εἰς πλέγμα καὶ ἔργα τετελεσμένα</string>
+    <string name="channel_reminders">Ὑπομνήσεις</string>
+    <string name="channel_reminders_description">Ὅσων μεμνῆσθαι ἐκέλευσας</string>
+    <string name="reminder_alert">Ὑπόμνησις</string>
     <plurals name="crew_sub">
         <item quantity="other">Ὑφηγεμὼν πρακτόρων: %1$d</item>
     </plurals>

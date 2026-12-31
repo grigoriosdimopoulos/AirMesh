@@ -122,6 +122,32 @@ class Pocket(
     )
     private var lastJot = 100L
 
+    /** What the agent is to tell its owner again, and when. */
+    val reminding = mutableListOf(Reminder(1, "Να πάρω τα φάρμακα", at("2026-12-29", "21:00")))
+    private var lastReminder = 100L
+
+    /** Whether the phone shows what the app has to show. */
+    var showing = true
+
+    /** The light on its back: null for a phone that has none. */
+    var light: Boolean? = false
+
+    /** Whether the camera has the light, so that nobody else can switch it. */
+    var lightTaken = false
+
+    /** How loud it is, in hundredths. */
+    val loud = mutableMapOf(Speaker.Stream.MEDIA to 40, Speaker.Stream.RING to 80, Speaker.Stream.ALARM to 70)
+
+    /** Whether it lets itself be made louder and quieter. */
+    var quiet = false
+    var music = false
+
+    /** The keys of the music that were pressed. */
+    val pressed = mutableListOf<Speaker.Key>()
+
+    /** Those that its owner writes to over AirMesh. */
+    val friends = mutableListOf(Mate("Bob", "bob-key"), Mate("Κώστας", "kostas-key"), Mate("Carl", "carl-key"), Mate("Νίκος Γεωργίου", "nikos-key"))
+
     val phone: Phone = Phone(
         open = { it !in shut },
         diary = object : Diary {
@@ -186,6 +212,58 @@ class Pocket(
                 jots.removeAll { it.id in ids }
             }
         },
+        reminders = object : Reminders {
+            /** One that comes again is told with the next time that it does. */
+            override fun all() = reminding.map { reminder ->
+                var next = reminder.at.atZone(zone)
+                while (reminder.every > 0 && !next.toInstant().isAfter(now)) next = next.plusDays(reminder.every.toLong())
+                reminder.copy(at = next.toInstant())
+            }
+
+            override suspend fun add(text: String, at: Instant, every: Int) {
+                reminding += Reminder(++lastReminder, text, at, every)
+            }
+
+            override suspend fun remove(ids: List<Long>) {
+                reminding.removeAll { it.id in ids }
+            }
+
+            override fun shows() = showing
+        },
+        lamp = object : Lamp {
+            override fun lit() = light
+
+            override fun light(on: Boolean): Boolean {
+                if (lightTaken || light == null) return false
+                light = on
+                return true
+            }
+        },
+        speaker = object : Speaker {
+            override fun level(stream: Speaker.Stream) = loud[stream]
+
+            /** In fifteen steps, as phones have them. */
+            override fun set(stream: Speaker.Stream, percent: Int): Int? {
+                if (quiet) return null
+                val step = Math.round(percent.coerceIn(0, 100) * 15 / 100.0).toInt()
+                return Math.round(step * 100 / 15.0).toInt().also { loud[stream] = it }
+            }
+
+            override fun playing() = music
+
+            override fun press(key: Speaker.Key) {
+                pressed += key
+                when (key) {
+                    Speaker.Key.PLAY -> music = true
+                    Speaker.Key.PAUSE -> music = false
+                    else -> Unit
+                }
+            }
+        },
+        mates = object : Mates {
+            override fun all() = friends.toList()
+        },
+        buttons = true,
     )
 
     /** Every tool that an agent has on this phone, with [web] for an internet. */

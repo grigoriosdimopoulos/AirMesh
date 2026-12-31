@@ -41,6 +41,7 @@ class SensesTest {
             listOf(
                 "calendar", "sms", "calls", "contacts", "notifications", "chats", "nearby", "mesh", "location", "battery", "steps", "compass", "sensors", "device",
                 "network", "alarm", "apps", "notes", "lists", "holidays", "sun", "time", "dates", "units", "loan", "random", "words",
+                "remind", "torch", "sound", "timer", "dial", "text", "message", "event", "open", "navigate",
             ),
             tools.map { it.name },
         )
@@ -68,8 +69,8 @@ class SensesTest {
             "Τι είναι ο αισθητήρας εγγύτητας;", "Ποιο κινητό να αγοράσω;", "Πώς ρυθμίζω το ξυπνητήρι στο iPhone;", "Ποιες εφαρμογές προτείνεις για γυμναστική;",
             "Τι είναι το πλέγμα Bluetooth;", "Πώς γράφω μια καλή σημείωση;", "Φτιάξε μου μια λίστα με 5 ταινίες", "Πόσο απέχει ο ήλιος από τη γη;", "Πόσο κάνει ένα μίλι;",
             "Τι είναι το στεγαστικό δάνειο;", "Πες μου έναν τυχαίο μύθο του Αισώπου", "Ποια είναι η μεγαλύτερη λέξη στα ελληνικά;", "Τι είναι το Τζόκερ;", "Τι νόμισμα έχει η Ιαπωνία;",
-            "Πόσες πλευρές έχει ένα ζάρι;", "Ποιο είναι το μήνυμα της ταινίας Matrix;", "Στείλε SMS στη Μαρία ότι θα αργήσω", "Με πήρε ο ύπνος στον καναπέ, τι να κάνω;",
-            "Πάρε τηλέφωνο τη Μαρία", "Ποια φαρμακεία είναι κοντά μου;", "Είναι η Θεσσαλονίκη κοντά στην Αθήνα;", "Με περιμένουν στο σπίτι, τι ώρα φεύγει το λεωφορείο;",
+            "Πόσες πλευρές έχει ένα ζάρι;", "Ποιο είναι το μήνυμα της ταινίας Matrix;", "Με πήρε ο ύπνος στον καναπέ, τι να κάνω;",
+            "Ποια φαρμακεία είναι κοντά μου;", "Είναι η Θεσσαλονίκη κοντά στην Αθήνα;", "Με περιμένουν στο σπίτι, τι ώρα φεύγει το λεωφορείο;",
             "Έχω πονοκέφαλο από χθες, τι να κάνω;", "Θέλω 2 κούπες αλεύρι και 100 ml γάλα για τη συνταγή", "Πόσο κάνουν 3 κιλά μήλα προς 2 ευρώ το κιλό;", "Τι ώρα είναι;",
             "Τι είναι το επιτόκιο;", "Πώς αλλάζω τον κωδικό του wifi στο ρούτερ;",
             "Summarize the plot of Hamlet", "What is a calendar year?", "How do text messages work?", "Who invented the telephone?", "What is a contact lens?",
@@ -77,7 +78,7 @@ class SensesTest {
             "What is a compass rose?", "What sensors does a self-driving car have?", "Which device is better, iPhone or Pixel?", "What is a neural network?", "What is an alarm system?",
             "What are the best apps for learning Greek?", "What is a mesh network?", "Write a note to my landlord about the heating", "Make a list of 5 books to read",
             "What is a public holiday?", "How hot is the sun?", "What is a time zone?", "What date did World War II end?", "How long is a mile?", "What is compound interest?",
-            "Write a random story about a dragon", "How many words should an essay have?", "Pick a good movie for tonight", "Call mom", "I missed the bus, what do I do?",
+            "Write a random story about a dragon", "How many words should an essay have?", "Pick a good movie for tonight", "I missed the bus, what do I do?",
         ).forEach { task -> assertEquals(emptyList(), suited(task), task) }
     }
 
@@ -252,7 +253,11 @@ class SensesTest {
 
         assertEquals("Το επόμενο ξυπνητήρι χτυπά αύριο, Τετάρτη 30 Δεκεμβρίου, στις 07:00: σε 21 ώρες και 45 λεπτά.", said("alarm", "Τι ώρα χτυπάει το ξυπνητήρι;"))
         assertEquals("The next alarm rings tomorrow, Wednesday 30 December, at 07:00: in 21 hours and 45 minutes.", said("alarm", "When is my next alarm?"))
-        assertTrue(said("alarm", "Βάλε ξυπνητήρι στις 7").startsWith("Δεν μπορώ να βάλω ή να αλλάξω ξυπνητήρι, μόνο να το διαβάσω. "))
+        // Where the owner is shown a button for it, an alarm is got ready by another tool. Where nobody is, this one says that it only reads.
+        assertEquals(listOf("timer"), suited("Βάλε ξυπνητήρι στις 7"))
+        val reading = Hands.all(CannedWeb(), zone = { pocket.zone }, clock = { pocket.now }, phone = Phone(alarms = pocket.phone.alarms)).first { it.name == "alarm" }
+        assertTrue(reading.suits("Βάλε ξυπνητήρι στις 7"))
+        assertTrue(runBlocking { reading.use(reading.asked("", "Βάλε ξυπνητήρι στις 7")) }.startsWith("Δεν μπορώ να βάλω ή να αλλάξω ξυπνητήρι, μόνο να το διαβάσω. "))
         pocket.alarm = null
         assertEquals("Δεν υπάρχει ρυθμισμένο ξυπνητήρι.", said("alarm", "Τι ώρα χτυπάει το ξυπνητήρι;"))
 

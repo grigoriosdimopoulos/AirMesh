@@ -31,6 +31,8 @@ class GateTest {
             listOf(
                 "calendar", "sms", "calls", "contacts", "notifications", "location", "battery", "steps", "compass", "sensors", "device", "network", "alarm", "apps",
                 "chats", "notes", "lists",
+                // And every tool that does something: what the agent may do is as much up to its owner as what it may read.
+                "remind", "torch", "sound", "timer", "dial", "text", "message", "event", "open", "navigate",
             ),
             Gate.switched,
         )
@@ -50,6 +52,17 @@ class GateTest {
         for (tool in listOf("notifications", "battery", "compass", "sensors", "device", "network", "alarm", "apps", "chats", "notes", "lists", "nearby", "mesh", "calculator")) {
             assertEquals(tool, emptyList<String>(), Gate.permissions(tool))
         }
+        // A reminder is a notification, which takes a yes since Android 13.
+        assertEquals(listOf(Manifest.permission.POST_NOTIFICATIONS), Gate.permissions("remind", Build.VERSION_CODES.TIRAMISU))
+        assertEquals(emptyList<String>(), Gate.permissions("remind", Build.VERSION_CODES.S_V2))
+        // Whom to call or to write to is looked up among the contacts. The call and the message themselves are
+        // left to the phone, so the app asks for neither.
+        assertEquals(listOf(Manifest.permission.READ_CONTACTS), Gate.permissions("dial"))
+        assertEquals(listOf(Manifest.permission.READ_CONTACTS), Gate.permissions("text"))
+        for (tool in listOf("torch", "sound", "timer", "message", "event", "open", "navigate")) assertEquals(tool, emptyList<String>(), Gate.permissions(tool))
+        for (unasked in listOf(Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS, Manifest.permission.WRITE_CALENDAR, Manifest.permission.CAMERA)) {
+            assertFalse(unasked, unasked in app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions!!)
+        }
         assertEquals(listOf("notifications"), Gate.switched.filter(Gate::special))
         // Everything that is asked for is also written in the manifest, or Android would never give it.
         val declared = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions!!.toSet()
@@ -61,6 +74,8 @@ class GateTest {
         for (tool in listOf("calendar", "sms", "calls", "contacts", "location", "steps", "notifications")) assertFalse(tool, Gate.granted(app, tool))
         // What Android has no question for is up to the switch alone.
         for (tool in listOf("battery", "compass", "sensors", "device", "network", "alarm", "apps", "chats", "notes", "lists")) assertTrue(tool, Gate.granted(app, tool))
+        for (tool in listOf("torch", "sound", "timer", "message", "event", "open", "navigate")) assertTrue(tool, Gate.granted(app, tool))
+        for (tool in listOf("remind", "dial", "text")) assertFalse(tool, Gate.granted(app, tool))
 
         allow(Manifest.permission.READ_CALENDAR, Manifest.permission.READ_CALL_LOG)
         assertTrue(Gate.granted(app, "calendar"))
@@ -74,6 +89,9 @@ class GateTest {
         assertTrue(Gate.granted(app, "location"))
         allow(Manifest.permission.ACTIVITY_RECOGNITION)
         assertTrue(Gate.granted(app, "steps"))
+
+        allow(Manifest.permission.READ_CONTACTS, Manifest.permission.POST_NOTIFICATIONS)
+        for (tool in listOf("remind", "dial", "text", "contacts")) assertTrue(tool, Gate.granted(app, tool))
     }
 
     @Test
@@ -113,6 +131,7 @@ class GateTest {
     fun `the switches are kept as words`() {
         assertEquals("", Gate.write(emptySet()))
         assertEquals("calendar battery notes", Gate.write(setOf("notes", "battery", "calendar")))
+        assertEquals(setOf("notes", "remind", "navigate"), Gate.read(Gate.write(setOf("navigate", "remind", "notes"))))
         assertEquals(setOf("calendar", "battery", "notes"), Gate.read("calendar battery notes"))
         // What is no switch is none, wherever it comes from.
         assertEquals("battery", Gate.write(setOf("battery", "weather", "nearby")))

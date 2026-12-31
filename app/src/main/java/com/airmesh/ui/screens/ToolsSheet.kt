@@ -58,6 +58,7 @@ fun groupTitle(group: ToolGroup): String = stringResource(
     when (group) {
         ToolGroup.PHONE -> R.string.tools_group_phone
         ToolGroup.MESH -> R.string.tools_group_mesh
+        ToolGroup.ACTS -> R.string.tools_group_acts
         ToolGroup.COUNTS -> R.string.tools_group_counts
         ToolGroup.ONLINE -> R.string.tools_group_online
     },
@@ -66,6 +67,7 @@ fun groupTitle(group: ToolGroup): String = stringResource(
 fun groupIcon(group: ToolGroup): ImageVector = when (group) {
     ToolGroup.PHONE -> Icons.Smartphone
     ToolGroup.MESH -> Icons.Radar
+    ToolGroup.ACTS -> Icons.Zap
     ToolGroup.COUNTS -> Icons.Calculator
     ToolGroup.ONLINE -> Icons.Globe
 }
@@ -104,10 +106,15 @@ fun ToolsSheet(
     // The one that the user went to the settings for, and that is switched on when they come back with it allowed.
     var awaited by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // Those that Android is being asked about: two tools may need the same permission, and only the one whose
+    // switch was turned is switched on by the answer.
+    var asking by rememberSaveable { mutableStateOf(emptyList<String>()) }
+
     val permissions = rememberLauncherForActivityResult(RequestMultiplePermissions()) { answers ->
-        // Which questions Android has answered tells which tools were meant. It answers none of them while
-        // another question of the app is still open, and that is no refusal.
-        val meant = tools.map { it.name }.filter { tool -> Gate.permissions(tool).let { it.isNotEmpty() && answers.keys.containsAll(it) } }
+        // Android answers none of its questions while another question of the app is still open, and that
+        // is no refusal.
+        val meant = asking.filter { tool -> Gate.permissions(tool).let { it.isNotEmpty() && answers.keys.containsAll(it) } }
+        asking = emptyList()
         val (given, kept) = meant.partition { Gate.granted(context, it) }
         if (given.isNotEmpty()) onTools(given.toSet(), true)
         denied = denied - given.toSet() + kept.filter { it !in denied }
@@ -134,7 +141,10 @@ fun ToolsSheet(
         if (free.isNotEmpty()) onTools(free.toSet(), true)
         val asked = closed.filterNot(Gate::special)
         when {
-            asked.isNotEmpty() -> permissions.launch(asked.flatMap { Gate.permissions(it) }.distinct().toTypedArray())
+            asked.isNotEmpty() -> {
+                asking = asked
+                permissions.launch(asked.flatMap { Gate.permissions(it) }.distinct().toTypedArray())
+            }
             closed.isNotEmpty() -> explained = closed.first()
         }
     }
@@ -156,6 +166,7 @@ fun ToolsSheet(
                 when (group) {
                     ToolGroup.PHONE -> R.string.tools_phone_text
                     ToolGroup.MESH -> R.string.tools_mesh_text
+                    ToolGroup.ACTS -> R.string.tools_acts_text
                     ToolGroup.COUNTS -> R.string.tools_counts_text
                     ToolGroup.ONLINE -> R.string.tools_online_group_text
                 },

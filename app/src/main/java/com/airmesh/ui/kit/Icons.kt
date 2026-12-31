@@ -254,6 +254,42 @@ object Icons {
     val ListChecks = icon(
         "M3 17l2 2 4-4 M3 7l2 2 4-4 M13 6h8 M13 12h8 M13 18h8",
     )
+    val Zap = icon(
+        "M13 2L3 14h9l-1 8 10-12h-9l1-8z",
+    )
+    val BellRing = icon(
+        "M10.268 21a2 2 0 0 0 3.464 0 M22 8c0-2.3-.8-4.3-2-6 M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 " +
+        ".74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326 M4 2C2.8 3.7 2 5.7 2 8",
+    )
+    val Flashlight = icon(
+        "M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12z M6 6h12 M12 12h.01",
+    )
+    val Volume = icon(
+        "M11 5L6 9H2v6h4l5 4V5z M15.54 8.46a5 5 0 0 1 0 7.07 M19.07 4.93a10 10 0 0 1 0 14.14",
+    )
+    val Timer = icon(
+        "M10 2h4 M12 14l3-3 M4 14a8 8 0 1 0 16 0a8 8 0 1 0 -16 0",
+    )
+    val PhoneCall = icon(
+        "M23 7V1h-6 M16 8l7-7 M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 " +
+        "19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 " +
+        "1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z",
+    )
+    val SmsPlus = icon(
+        "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z M12 7v6 M9 10h6",
+    )
+    val Send = icon(
+        "M22 2L11 13 M22 2l-7 20-4-9-9-4 20-7z",
+    )
+    val CalendarPlus = icon(
+        "M8 2v4 M16 2v4 M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M3 10h18 M10 16h4 M12 14v4",
+    )
+    val Launch = icon(
+        "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6 M15 3h6v6 M10 14L21 3",
+    )
+    val Navigation = icon(
+        "M3 11l19-9-9 19-2-8-8-2z",
+    )
 
     private fun icon(shape: String): ImageVector = ImageVector.Builder(
         defaultWidth = 24.dp,

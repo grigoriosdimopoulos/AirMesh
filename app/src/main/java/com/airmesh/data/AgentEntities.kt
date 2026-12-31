@@ -70,6 +70,18 @@ data class JotEntity(
     val at: Long,
 )
 
+/**
+ * Something the owner asked to be reminded of. With [every] it comes again after that many days, and [at]
+ * is the next time.
+ */
+@Entity(tableName = "agent_reminders")
+data class ReminderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val text: String,
+    val at: Long,
+    val every: Int,
+)
+
 @Entity(tableName = "agent_tasks", indices = [Index("stage")])
 data class TaskEntity(
     @PrimaryKey val id: String,
@@ -94,6 +106,8 @@ data class TaskEntity(
     @ColumnInfo(defaultValue = "0") val unseen: Boolean = false,
     /** What the agent did with its tools for it, see [com.airmesh.agents.Deed.write]. */
     @ColumnInfo(defaultValue = "") val deeds: String = "",
+    /** What it got ready for the owner to set going with a tap, see [com.airmesh.agents.Offer.write]. */
+    @ColumnInfo(defaultValue = "") val offers: String = "",
 )
 
 /** A task without what only the screens know about it. */
@@ -114,6 +128,7 @@ data class TaskCore(
     val finishedAt: Long?,
     val workMs: Long,
     val deeds: String,
+    val offers: String,
 )
 
 @Entity(
@@ -175,6 +190,21 @@ interface AgentDao {
 
     @Query("DELETE FROM agent_jots WHERE id IN (:ids)")
     suspend fun removeJots(ids: List<Long>)
+
+    @Query("SELECT * FROM agent_reminders ORDER BY at, id")
+    suspend fun reminders(): List<ReminderEntity>
+
+    @Query("SELECT * FROM agent_reminders WHERE id = :id")
+    suspend fun reminder(id: Long): ReminderEntity?
+
+    @Insert
+    suspend fun add(reminder: ReminderEntity): Long
+
+    @Query("UPDATE agent_reminders SET at = :at WHERE id = :id")
+    suspend fun moveReminder(id: Long, at: Long)
+
+    @Query("DELETE FROM agent_reminders WHERE id IN (:ids)")
+    suspend fun removeReminders(ids: List<Long>)
 
     @Query("SELECT * FROM crew_members ORDER BY since, node")
     suspend fun members(): List<MemberEntity>

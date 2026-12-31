@@ -27,6 +27,16 @@
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
+    <!--
+        For the tools of the agent that do something, each of them closed until the user switches it on.
+        A reminder is shown at the minute that the user said: the first of the two is how Android 12 lets an
+        app ask for that, the second how Android 13 and later do. An alarm or a timer is handed to the clock
+        of the phone, and only when the user taps the button that the agent got ready.
+    -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+
     <!-- From Android 12 on. -->
     <uses-permission
         android:name="android.permission.BLUETOOTH_SCAN"
@@ -105,6 +115,10 @@
 
         <receiver
             android:name=".service.AlertActionReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".service.ReminderReceiver"
             android:exported="false" />
     </application>
 </manifest>

@@ -15,6 +15,7 @@ import com.airmesh.agents.Habits
 import com.airmesh.agents.ImportException
 import com.airmesh.agents.ModelHost
 import com.airmesh.agents.ModelShelf
+import com.airmesh.agents.Offer
 import com.airmesh.agents.Refusal
 import com.airmesh.agents.Stage
 import com.airmesh.agents.Standing
@@ -22,6 +23,7 @@ import com.airmesh.agents.Step
 import com.airmesh.agents.Trouble
 import com.airmesh.agents.Workshop
 import com.airmesh.mesh.Login
+import com.airmesh.mesh.Messenger
 import com.airmesh.mesh.NodeId
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -264,8 +266,10 @@ class TaskViewModel @AssistedInject constructor(
     private val leads = dao.watchLeads().map { leads -> leads.associate { it.node to it.name } }.distinctUntilChanged()
     private val writing = agents.writing.map { it?.takeIf { writing -> writing.taskId == uuid } }.distinctUntilChanged()
 
-    /** Null once the task has been deleted. */
-    val state: StateFlow<TaskState?> = combine(dao.watchTask(id), dao.watchParts(id), writing, host.mind, leads) { task, parts, writing, mind, leads ->
+    /** What the agent got ready and the phone would not take when it was tapped. */
+    private val stuck = MutableStateFlow<Set<Offer>>(emptySet())
+
+    private val task = combine(dao.watchTask(id), dao.watchParts(id), writing, host.mind, leads) { task, parts, writing, mind, leads ->
         if (task == null) return@combine null
         val stage = Stage.of(task.stage)
         TaskState(
@@ -300,12 +304,45 @@ class TaskViewModel @AssistedInject constructor(
             name = session.account.name,
             model = mind.model?.label,
             from = task.fromNode?.let { leads[it] ?: "…" },
+            offers = Offer.read(task.offers),
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TaskState())
+    }
+
+    /** Null once the task has been deleted. */
+    val state: StateFlow<TaskState?> = combine(task, stuck) { task, stuck -> task?.copy(stuck = stuck) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TaskState())
 
     /** Whoever looks at a task does not have to be told that it is over. */
     fun setVisible(visible: Boolean) {
         viewModelScope.launch { agents.look(uuid.takeIf { visible }) }
+    }
+
+    /**
+     * Puts the message that the agent got ready where the user writes to that chat, and then calls [opened]
+     * for it to be shown. They read it there, change it if they like, and send it themselves. What they had
+     * begun to write there stays, with the new text after it.
+     */
+    fun write(offer: Offer, opened: (Long) -> Unit) {
+        viewModelScope.launch {
+            val chats = session.database.chats()
+            val chat = offer.to.toLongOrNull()?.let { chats.get(it) }
+            // Deleted since the agent looked.
+            if (chat == null || chat.code == null) return@launch took(offer, false)
+            val text = offer.text.trim()
+            val draft = when {
+                text.isEmpty() || chat.draft.trimEnd().endsWith(text) -> chat.draft
+                chat.draft.isBlank() -> text
+                else -> chat.draft.trimEnd() + "\n" + text
+            }
+            if (draft != chat.draft) session.messenger.saveDraft(chat.id, draft.take(Messenger.MAX_TEXT))
+            took(offer, true)
+            opened(chat.id)
+        }
+    }
+
+    /** Whether the phone took what was tapped. What it did not take says so until it does. */
+    fun took(offer: Offer, taken: Boolean) {
+        stuck.value = if (taken) stuck.value - offer else stuck.value + offer
     }
 
     fun hurry() = act { agents.agency.hurry(uuid) }

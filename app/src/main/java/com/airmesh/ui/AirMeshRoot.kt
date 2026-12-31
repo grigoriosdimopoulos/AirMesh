@@ -42,6 +42,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.airmesh.agents.Offer
 import com.airmesh.bluetooth.RadioEnvironment
 import com.airmesh.data.UserSettings
 import com.airmesh.language.Language
@@ -74,6 +75,7 @@ import com.airmesh.ui.screens.LocalScreenScope
 import com.airmesh.ui.screens.LocalSharedScope
 import com.airmesh.ui.screens.LocalStageScope
 import com.airmesh.ui.screens.MainScreen
+import com.airmesh.ui.screens.Offers
 import com.airmesh.ui.screens.Tab
 import com.airmesh.ui.screens.TaskActions
 import com.airmesh.ui.screens.TaskScreen
@@ -277,7 +279,11 @@ private fun Screens(session: Login.Session, app: AppViewModel, landing: Landing,
             popExitTransition = { SlideOut },
         ) {
             CompositionLocalProvider(LocalScreenScope provides this) {
-                TaskPage(session, onBack = { navigation.popBackStack(MAIN, inclusive = false) })
+                TaskPage(
+                    session,
+                    onBack = { navigation.popBackStack(MAIN, inclusive = false) },
+                    onOpenChat = { id, name -> navigation.openChat(id, name) },
+                )
             }
         }
         composable(
@@ -304,9 +310,10 @@ private val SlideIn = slideInHorizontally(tween(MOVE_MS, easing = Glide)) { it }
 private val SlideOut = slideOutHorizontally(tween(MOVE_MS, easing = Glide)) { it } + fadeOut(tween(MOVE_MS))
 
 @Composable
-private fun TaskPage(session: Login.Session, onBack: () -> Unit) {
+private fun TaskPage(session: Login.Session, onBack: () -> Unit, onOpenChat: (Long, String) -> Unit) {
     val model = hiltViewModel<TaskViewModel, TaskViewModel.Factory> { it.create(session) }
     val state by model.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     LifecycleResumeEffect(model) {
         model.setVisible(true)
         onPauseOrDispose { model.setVisible(false) }
@@ -316,7 +323,16 @@ private fun TaskPage(session: Login.Session, onBack: () -> Unit) {
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    val actions = remember(model, onBack) { TaskActions(onBack, onHurry = model::hurry, onCancel = model::cancel, onDelete = model::delete) }
+    val actions = remember(model, onBack, onOpenChat, context) {
+        TaskActions(
+            onBack, onHurry = model::hurry, onCancel = model::cancel, onDelete = model::delete,
+            onOffer = { offer ->
+                // A message in AirMesh is written where the user writes to that chat. Everything else the phone takes over.
+                if (offer.kind == Offer.Kind.MESSAGE) model.write(offer) { chat -> onOpenChat(chat, offer.name) }
+                else model.took(offer, Offers.start(context, offer))
+            },
+        )
+    }
     TaskScreen(current, actions)
 }
 

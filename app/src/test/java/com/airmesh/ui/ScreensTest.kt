@@ -476,6 +476,24 @@ abstract class ScreensTest(private val kind: String, private val language: Langu
         shoot("task-tools-done")
     }
 
+    @Test
+    fun taskThatGotSomethingReady() {
+        compose.show(language) { TaskScreen(Samples.taskReady, TaskActions()) }
+        settle()
+        shoot("task-offer")
+    }
+
+    /** Everything that can be got ready, and one that the phone would not take. */
+    @Test
+    fun taskWithEveryKindOfButton() {
+        compose.show(language) {
+            TaskScreen(Samples.taskReady.copy(offers = Samples.offers, stuck = setOf(Samples.offers[5])), TaskActions())
+        }
+        settle()
+        scrollTo(3)
+        shoot("task-offers")
+    }
+
     // Keys ----------------------------------------------------------------------------------------
 
     private fun keySheet(target: KeyTarget, typed: String, found: KeyCheck) {

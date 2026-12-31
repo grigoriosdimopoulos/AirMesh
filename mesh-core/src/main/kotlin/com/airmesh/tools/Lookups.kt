@@ -268,7 +268,29 @@ object Hands {
         chance: Random = SecureRandom(),
     ): List<Tool> = listOf(Weather(web), News(web, locale, zone), Search(web), Encyclopedia(web), Reader(web), Calculator()) + senses(zone, clock, phone, chance)
 
-    private fun senses(zone: () -> ZoneId, clock: () -> Instant, phone: Phone, chance: Random): List<Tool> = listOfNotNull(
+    private fun senses(zone: () -> ZoneId, clock: () -> Instant, phone: Phone, chance: Random): List<Tool> = reading(zone, clock, phone, chance) + doing(zone, clock, phone)
+
+    /**
+     * The tools that do something: at once what stays on the phone, like a reminder or its light. What reaches
+     * somebody else, or opens another app, they get ready for the owner to set going, see [Phone.buttons].
+     */
+    private fun doing(zone: () -> ZoneId, clock: () -> Instant, phone: Phone): List<Tool> {
+        val texting = Compose(phone.people, { phone.open("text") }).takeIf { phone.buttons }
+        return listOfNotNull(
+            phone.reminders?.let { Remind(it, { phone.open("remind") }, clock, zone) },
+            phone.lamp?.let { Torch(it) { phone.open("torch") } },
+            phone.speaker?.let { Volume(it) { phone.open("sound") } },
+            Timer({ phone.open("timer") }, clock, zone).takeIf { phone.buttons },
+            Dial(phone.people, { phone.open("dial") }).takeIf { phone.buttons },
+            texting,
+            phone.mates?.takeIf { phone.buttons }?.let { mates -> MeshMessage(mates, { phone.open("message") }) { task -> texting?.takes(task) == true } },
+            Appointment({ phone.open("event") }, clock, zone).takeIf { phone.buttons },
+            Launch(phone.programs, { phone.open("open") }).takeIf { phone.buttons },
+            Navigate { phone.open("navigate") }.takeIf { phone.buttons },
+        )
+    }
+
+    private fun reading(zone: () -> ZoneId, clock: () -> Instant, phone: Phone, chance: Random): List<Tool> = listOfNotNull(
         phone.diary?.let { Agenda(it, { phone.open("calendar") }, clock, zone) },
         phone.inbox?.let { Texts(it, { phone.open("sms") }, clock, zone) } ?: Texts(null, { false }, clock, zone).takeIf { "sms" in phone.leftOut },
         phone.callLog?.let { CallList(it, { phone.open("calls") }, clock, zone) },
@@ -284,7 +306,7 @@ object Hands {
         phone.sensors?.let { Surroundings(it) { phone.open("sensors") } },
         phone.device?.let { Gadget(it, { phone.open("device") }, clock) },
         phone.radios?.let { Connections(it) { phone.open("network") } },
-        phone.alarms?.let { AlarmClock(it, { phone.open("alarm") }, clock, zone) },
+        phone.alarms?.let { AlarmClock(it, { phone.open("alarm") }, clock, zone, alone = !phone.buttons) },
         phone.programs?.let { Apps(it) { phone.open("apps") } },
         phone.jotter?.let { Notes(it, { phone.open("notes") }, clock, zone) },
         phone.jotter?.let { Lists(it, { phone.open("lists") }, clock) },

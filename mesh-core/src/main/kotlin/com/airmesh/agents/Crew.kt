@@ -107,6 +107,8 @@ data class Task(
     val workMs: Long = 0,
     /** What the agent of this phone did with its tools for it, apart from what is noted with the parts. */
     val deeds: List<Deed> = emptyList(),
+    /** What its tools got ready for the owner of this phone to set going. It never leaves the phone. */
+    val offers: List<Offer> = emptyList(),
 )
 
 /** How far a part of a task has got with the helper it was given to. Stored by [code]. */

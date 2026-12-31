@@ -32,12 +32,80 @@ class Phone(
     val chats: Chats? = null,
     val ledger: Ledger? = null,
     val jotter: Jotter? = null,
+    val reminders: Reminders? = null,
+    val lamp: Lamp? = null,
+    val speaker: Speaker? = null,
+    val mates: Mates? = null,
+    /**
+     * Whether whoever runs the agent shows the owner of the phone what a tool got ready, for them to set going
+     * with a tap: a call, a message, an alarm. Where nobody does, no tool gets such things ready.
+     */
+    val buttons: Boolean = false,
     /**
      * The tools, by their names, that this copy of the app was made without although the phone has what they
      * read: see [Texts] and [Notifications]. They say so to whoever asks, instead of a model making something up.
      */
     val leftOut: Set<String> = emptySet(),
 )
+
+/**
+ * Something that the owner of the phone wants to be told at a time. One that comes again does so [every] so
+ * many days, at the same hour of the day: 1 for every day, 7 for every week, and 0 for once. Then [at] is the
+ * next time.
+ */
+data class Reminder(val id: Long, val text: String, val at: Instant, val every: Int = 0)
+
+/** What the phone shows its owner when the time has come. */
+interface Reminders {
+    /** Those that are still to come. */
+    fun all(): List<Reminder>
+
+    suspend fun add(text: String, at: Instant, every: Int = 0)
+
+    suspend fun remove(ids: List<Long>)
+
+    /** Whether the phone lets the app show anything at all: its owner may have switched its notifications off. */
+    fun shows(): Boolean = true
+
+    /** Whether the phone wakes the app at the minute, or when it suits the phone. */
+    fun punctual(): Boolean = true
+}
+
+/** The light on the back of the phone. */
+interface Lamp {
+    /** Whether it is on, as far as the app knows. Nothing where the phone has none. */
+    fun lit(): Boolean?
+
+    /** Switches it, and says whether that worked: the camera may be using it. */
+    fun light(on: Boolean): Boolean
+}
+
+/** How loud the phone is, and what it plays. */
+interface Speaker {
+    enum class Stream { MEDIA, RING, ALARM }
+
+    enum class Key { PLAY, PAUSE, NEXT, PREVIOUS }
+
+    /** How loud a stream is, in hundredths of all that it can be. */
+    fun level(stream: Stream): Int?
+
+    /** Makes a stream as loud as that, as nearly as the phone has steps for it, and says how loud it is then. Nothing where the phone refuses. */
+    fun set(stream: Stream, percent: Int): Int?
+
+    /** Whether something is playing. */
+    fun playing(): Boolean
+
+    /** Presses a key of whatever plays music on the phone. Whether anything listens, the phone does not say. */
+    fun press(key: Key)
+}
+
+/** Somebody that the owner of the phone writes to over AirMesh. */
+data class Mate(val name: String, val id: String)
+
+interface Mates {
+    /** Kept at hand: it is asked for every task that might name one of them. */
+    fun all(): List<Mate>
+}
 
 /** Something in the calendar. What takes [allDay] begins and ends at midnight where the phone is. */
 data class Event(val title: String, val from: Instant, val to: Instant, val allDay: Boolean = false, val place: String = "")

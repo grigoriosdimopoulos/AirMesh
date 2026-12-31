@@ -16,6 +16,8 @@ import com.airmesh.phone.MeshNeighbours
 import com.airmesh.phone.RoomChats
 import com.airmesh.phone.RoomJotter
 import com.airmesh.phone.RoomLedger
+import com.airmesh.phone.RoomMates
+import com.airmesh.phone.RoomReminders
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -61,6 +63,12 @@ class Agents(
     /** What the agent has written down for its owner. */
     private val jotter = RoomJotter(dao)
 
+    /** What it reminds them of, also when the app is asleep at that time. */
+    private val reminders = RoomReminders(dao, self.toString(), workshop.waker, alerts, { workshop.clock() }, { workshop.zone() })
+
+    /** Whom they can write to over AirMesh. */
+    private val mates = RoomMates(database.chats())
+
     /** What the agent can do besides thinking. */
     val tools: List<Tool> = workshop.tools(
         mayGoOnline = { mayGoOnline },
@@ -69,6 +77,8 @@ class Agents(
         chats = RoomChats(database.messages()),
         ledger = RoomLedger(database.messages()),
         jotter = jotter,
+        reminders = reminders,
+        mates = mates,
     )
 
     /**
@@ -137,9 +147,20 @@ class Agents(
             switched = Gate.read(habits?.tools.orEmpty())
         }
         jotter.load()
-        bell.trySend(Unit)
-        agency.run()
+        mates.load()
+        launch { mates.follow() }
+        try {
+            // From here on the phone wakes the app for every reminder of this account, and for no other.
+            reminders.load()
+            bell.trySend(Unit)
+            agency.run()
+        } finally {
+            reminders.rest()
+        }
     }
+
+    /** The phone says that the time of a reminder has come. */
+    suspend fun remind(id: Long) = reminders.due(id)
 
     suspend fun setHabits(habits: Habits) {
         change { it.copy(open = habits.open, sharing = habits.sharing, gift = habits.gift) }

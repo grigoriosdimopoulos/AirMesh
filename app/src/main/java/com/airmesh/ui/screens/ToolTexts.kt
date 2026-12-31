@@ -66,6 +66,16 @@ fun toolName(name: String): String = when (name) {
     "words" -> stringResource(R.string.tool_words)
     "notes" -> stringResource(R.string.tool_notes)
     "lists" -> stringResource(R.string.tool_lists)
+    "remind" -> stringResource(R.string.tool_remind)
+    "torch" -> stringResource(R.string.tool_torch)
+    "sound" -> stringResource(R.string.tool_sound)
+    "timer" -> stringResource(R.string.tool_timer)
+    "dial" -> stringResource(R.string.tool_dial)
+    "text" -> stringResource(R.string.tool_text)
+    "message" -> stringResource(R.string.tool_message)
+    "event" -> stringResource(R.string.tool_event)
+    "open" -> stringResource(R.string.tool_open)
+    "navigate" -> stringResource(R.string.tool_navigate)
     else -> name
 }
 
@@ -103,6 +113,16 @@ fun toolIcon(name: String): ImageVector = when (name) {
     "words" -> Icons.Letters
     "notes" -> Icons.Note
     "lists" -> Icons.ListChecks
+    "remind" -> Icons.BellRing
+    "torch" -> Icons.Flashlight
+    "sound" -> Icons.Volume
+    "timer" -> Icons.Timer
+    "dial" -> Icons.PhoneCall
+    "text" -> Icons.SmsPlus
+    "message" -> Icons.Send
+    "event" -> Icons.CalendarPlus
+    "open" -> Icons.Launch
+    "navigate" -> Icons.Navigation
     else -> Icons.Wrench
 }
 

@@ -578,7 +578,7 @@ class OwnToolsTest {
         val battery = anna.agency.start("Πόση μπαταρία έχω;")
         delay(3_000)
         assertEquals("Η μπαταρία είναι στο 67% και δεν φορτίζει. Έχει θερμοκρασία 28,5 °C.", anna.task(battery).result)
-        assertEquals(listOf(Deed("battery", "Η μπαταρία είναι στο 67% και δεν φορτίζει. Έχει θερμοκρασία 28,5 °C", Deed.Outcome.DONE)), anna.task(battery).deeds)
+        assertEquals(listOf(Deed("battery", "Η μπαταρία είναι στο 67% και δεν φορτίζει", Deed.Outcome.DONE)), anna.task(battery).deeds)
 
         val tomorrow = anna.agency.start("Τι έχω αύριο;")
         delay(3_000)

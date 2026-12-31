@@ -362,6 +362,8 @@ jobs:
           - { title: An update from 2.0, script: an_update, version: 14, api: "34", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { title: The agent reads the phone, script: senses, version: 14, api: "34", phones: 1, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { title: The agent reads the phone, script: senses, version: 16, api: "36", phones: 1, animations: 0, gpu: lavapipe, renderer: skiavk }
+          - { title: The agent acts on the phone, script: acts, version: 14, api: "34", phones: 1, animations: 0, gpu: lavapipe, renderer: skiavk }
+          - { title: The agent acts on the phone, script: acts, version: 16, api: "36", phones: 1, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 17, api: "37.0", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 16, api: "36", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
           - { version: 15, api: "35", phones: 2, animations: 0, gpu: lavapipe, renderer: skiavk }
@@ -389,7 +391,7 @@ jobs:
           name: AirMesh 2.0
           path: before
       - uses: actions/download-artifact@v4
-        if: matrix.script == 'agents' || matrix.script == 'senses'
+        if: matrix.script == 'agents' || matrix.script == 'senses' || matrix.script == 'acts'
         with:
           name: model
       - name: Allow hardware acceleration

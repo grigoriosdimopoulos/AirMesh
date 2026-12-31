@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.airmesh.UpdateTest
 import com.airmesh.agents.Deed
 import com.airmesh.agents.Habits
+import com.airmesh.agents.Offer
 import com.airmesh.agents.Profile
 import com.airmesh.agents.RoomAgentStore
 import com.airmesh.agents.Stage
@@ -134,6 +135,51 @@ class MigrationTest {
         assertEquals("Each has a number of its own", 3, kept.map { it.id }.toSet().size)
         dao.removeJots(listOf(kept[1].id))
         assertEquals(listOf("Το αυτοκίνητο είναι στο 3ο υπόγειο", "ψωμί"), dao.jots().map { it.text })
+        database.close()
+    }
+
+    /** Version 3.3 had tools that read the phone, and none that do anything on it. */
+    @Test
+    fun `what the agent knew before it could act is still there, and its new tools start closed`() = runBlocking {
+        val task = UUID.fromString("00000000-0000-0000-0000-0000000000c1")
+        UpdateTest.writeDatabase(app, "senses.db", version = 6) { db ->
+            db.execSQL("INSERT INTO agent_habits VALUES (0, 1, 1, '', 0, 'calendar battery notes')")
+            db.execSQL(
+                "INSERT INTO agent_tasks VALUES ('$task', NULL, 'Τι έχω αύριο;', '', 0, '', 900000, 2, ${Stage.DONE.code}, 5, NULL, " +
+                    "'Τίποτα', NULL, 9, 0, 0, '')",
+            )
+            db.execSQL("INSERT INTO agent_jots VALUES (1, 'ψώνια', 'γάλα', 5)")
+        }
+        val database = AirMeshDatabase.open(app, "senses.db")
+        val dao = database.agents()
+        val store = RoomAgentStore(database)
+
+        // What was switched on stays on, and nothing that acts is on before the owner says so.
+        assertEquals(setOf("calendar", "battery", "notes"), Gate.read(dao.habits()!!.tools))
+        assertEquals(listOf("γάλα"), dao.jots().map { it.text })
+        val kept = store.task(task)!!
+        assertEquals("Τίποτα", kept.result)
+        assertTrue(kept.offers.isEmpty())
+
+        // There is room for what the agent gets ready for its owner to set going,
+        val offers = listOf(
+            Offer(Offer.Kind.CALL, to = "+302105550199", name = "Μαμά"),
+            Offer(Offer.Kind.EVENT, text = "Οδοντίατρος", from = 1_800_000_000_000, until = 1_800_003_600_000),
+        )
+        store.save(kept.copy(offers = offers))
+        assertEquals(offers, store.task(task)!!.offers)
+
+        // and for what it is to remind them of.
+        assertTrue(dao.reminders().isEmpty())
+        val once = dao.add(ReminderEntity(text = "να βγάλω το φαγητό", at = 2_000, every = 0))
+        val daily = dao.add(ReminderEntity(text = "το χάπι", at = 1_000, every = 1))
+        assertEquals(listOf("το χάπι" to 1, "να βγάλω το φαγητό" to 0), dao.reminders().map { it.text to it.every })
+        dao.moveReminder(daily, 86_401_000)
+        assertEquals(listOf(once, daily), dao.reminders().map { it.id })
+        assertEquals(86_401_000L, dao.reminder(daily)!!.at)
+        dao.removeReminders(listOf(once))
+        assertNull(dao.reminder(once))
+        assertEquals(listOf("το χάπι"), dao.reminders().map { it.text })
         database.close()
     }
 

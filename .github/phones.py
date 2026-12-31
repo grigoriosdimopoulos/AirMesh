@@ -686,6 +686,181 @@ def gives_task(phone, text, before=lambda: None):
     phone.await_("Task")
 
 
+# The owner of a phone and its agent ----------------------------------------------------------------
+
+# How a task can end, in the words of its page.
+OVER = re.compile("Done|Came to nothing|Cancelled")
+REFUSE = re.compile("Don.t allow|Deny", re.IGNORECASE)
+
+
+def row(tool):
+    """The line of a tool on a sheet: its name, alone or with what it is asked for example."""
+    return re.compile(f"{re.escape(tool)}(?![\\w ]).*", re.DOTALL)
+
+
+class Owner:
+    """What the owner of a phone does with the agent on it, and what happens to that phone from outside."""
+
+    def __init__(self, phone):
+        self.phone = phone
+
+    def rows(self, uri, projection=""):
+        """What a part of Android keeps, as the lines that it prints."""
+        said = self.phone.sh(f"content query --uri {uri}" + (f" --projection {projection}" if projection else ""))
+        return [line for line in said.splitlines() if line.startswith("Row:")]
+
+    def console(self, *command):
+        """Something that happens to the phone from outside, which only the emulator can play."""
+        done = self.phone.adb("emu", *command)
+        said = (done.stdout.decode(errors="replace") + done.stderr.decode(errors="replace")).strip()
+        print(f"    emu {' '.join(command)}: {said or 'nothing said'}", flush=True)
+        return "KO" not in said and done.returncode == 0
+
+    def granted(self, permission):
+        """Whether Android lets the app do this, as Android says it."""
+        said = self.phone.sh(f"dumpsys package {PACKAGE}")
+        found = re.findall(rf"android\.permission\.{permission}: granted=(\w+)", said)
+        return bool(found) and found[-1] == "true"
+
+    def knows(self, name, number, birthday=""):
+        """Somebody in the contacts of the phone, with a number and perhaps a birthday. Returns what the contacts say then."""
+        self.phone.sh("content insert --uri content://com.android.contacts/raw_contacts --bind account_type:n: --bind account_name:n:")
+        people = self.rows("content://com.android.contacts/raw_contacts", "_id")
+        if people:
+            person = max(int(found[1]) for found in (re.search(r"_id=(\d+)", line) for line in people) if found)
+            data = "content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:%d --bind mimetype:s:vnd.android.cursor.item/%s --bind data1:s:%s"
+            self.phone.sh(data % (person, "name", name))
+            self.phone.sh(data % (person, "phone_v2", number) + " --bind data2:i:2")
+            if birthday:
+                self.phone.sh(data % (person, "contact_event", birthday) + " --bind data2:i:3")
+        return self.rows("content://com.android.contacts/data", "mimetype:data1")
+
+    def calendar(self):
+        """A calendar that belongs to no account. Returns its number, or None where Android keeps none."""
+        self.phone.sh(
+            "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=daphne&account_type=LOCAL'"
+            " --bind account_name:s:daphne --bind account_type:s:LOCAL --bind name:s:Mine --bind calendar_displayName:s:Mine"
+            " --bind calendar_color:i:-14575885 --bind calendar_access_level:i:700 --bind ownerAccount:s:daphne --bind visible:i:1 --bind sync_events:i:1"
+        )
+        calendars = self.rows("content://com.android.calendar/calendars", "_id")
+        return re.search(r"_id=(\d+)", calendars[-1])[1] if calendars else None
+
+    def to_the_agents(self):
+        self.phone.leave_chat()
+        self.phone.tap("Agents")
+        time.sleep(1)
+
+    def to_the_tools(self, kind):
+        """Opens the sheet of one kind of tools, from wherever the page of the agents is."""
+        self.to_the_agents()
+        try:
+            self.phone.scroll_to(saying(kind), swipes=5)
+        except NotThere:
+            self.phone.scroll_to(saying(kind), back=True)
+        time.sleep(1)
+        self.phone.tap(saying(kind))
+
+    def switch_on(self, tool, seconds=30):
+        """Waits for the switch of a tool to be on. The sheet is longer than the screen, so its row may have to be looked for."""
+        phone = self.phone
+        if phone.switched(row(tool)) is None:
+            try:
+                phone.scroll_to(row(tool), swipes=4, low=PAGE)
+            except NotThere:
+                phone.scroll_to(row(tool), back=True, swipes=6, low=PAGE)
+        phone.wait(lambda: phone.switched(row(tool)), seconds, f"does not have {tool} switched on: {phone.switches}")
+
+    def answered(self):
+        """What the page of a task says that came of it, while its beginning is on the screen."""
+        labels = self.phone.labels()
+        if "Answer" not in labels:
+            return ""
+        end = labels.index("What it did") if "What it did" in labels else len(labels)
+        return " ".join(" ".join(label.split()) for label in labels[labels.index("Answer") + 1:end] if label != "Copy")
+
+    def ask(self, question, seconds=300):
+        """Gives the agent a task, and returns what it answered and what its model was asked for it."""
+        phone = self.phone
+        self.to_the_agents()
+        before = len(thoughts(phone))
+        gives_task(phone, question)
+        took = seconds_until(lambda: phone.await_(OVER, seconds=seconds))
+        time.sleep(1)
+        if not phone.find("Done"):
+            raise NotThere(f"The task came to nothing: {phone.labels()}")
+        phone.await_("Answer")
+        answer = self.answered()
+        asked = thoughts(phone)[before:]
+        print(f"    {question!r} took {took}{', with the model asked for ' + str(asked) if asked else ', and no model was asked'}: {answer!r}", flush=True)
+        return answer, asked
+
+    def sure(self, question, *parts, either=()):
+        """
+        Asks something that a tool of the phone is sure about. The answer has to say all of [parts] and one of
+        [either], and it has to be the tool's own: no model is asked for it, so it is the same on every phone.
+        """
+        answer, asked = self.ask(question)
+        low = answer.lower()
+        missing = [part for part in parts if part.lower() not in low]
+        if missing or (either and not any(part.lower() in low for part in either)):
+            raise NotThere(f"{question!r} was not answered with {missing or either}, but with {answer!r}")
+        if asked:
+            raise NotThere(f"The model was asked for {asked} about {question!r}, which a tool of the phone knows by itself")
+        return answer
+
+    def front(self):
+        """The app whose page is in front, as Android says it."""
+        said = self.phone.sh("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'")
+        found = re.search(r"mCurrentFocus=Window\{\S+ \S+ ([\w.]+)/", said) or re.search(r"mFocusedApp=.*? ([\w.]+)/", said)
+        return found[1] if found else " ".join(said.split())[:200]
+
+    def offered(self, title):
+        """Where the button is that the agent has made ready and that says this, or None. It lies under what the answer says."""
+        found = self.phone.screen()
+        panel = among(found, "Ready for you")
+        if not panel:
+            return None
+        wanted = saying(title)
+        below = [bounds for label, bounds in found if bounds[1] >= panel[3] and wanted.fullmatch(label)]
+        return below[0] if below else None
+
+    def takes(self, title, seconds=40):
+        """
+        Taps a button that the agent has made ready, and returns the app that came to the front and what it shows.
+        The page of the task is higher than the screen, so the button may have to be looked for.
+        """
+        phone = self.phone
+        width, height = (int(side) for side in re.findall(r"(\d+)x(\d+)", phone.sh("wm size"))[-1])
+        for _ in range(8):
+            place = self.offered(title)
+            if place and place[3] < height * PAGE:
+                break
+            phone.sh(f"input swipe {width // 2} {height * 3 // 5} {width // 2} {height // 4} 400")
+            time.sleep(2)
+        else:
+            raise NotThere(f"{phone.name} has no button for {title!r} under the answer: {phone.labels()}")
+        if self.front() != PACKAGE:
+            raise NotThere(f"{self.front()} is in front before anybody has tapped the button for {title!r}")
+        phone.picture("ready")
+        phone.tap_at(place)
+        phone.wait(lambda: self.front() != PACKAGE, seconds, f"tapped the button for {title!r}, and nothing came to the front: {phone.labels()}")
+        time.sleep(4)
+        return self.front(), phone.labels()
+
+    def comes_back(self):
+        """Back to AirMesh from whatever a button has opened, the way its owner would go."""
+        for _ in range(4):
+            if self.front() == PACKAGE:
+                break
+            self.phone.back()
+            time.sleep(1)
+        else:
+            # Some apps open as something of their own, and going back from there ends on the home screen.
+            self.phone.sh(f"am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {PACKAGE}/.MainActivity")
+            self.phone.wait(lambda: self.front() == PACKAGE, 30, f"does not come back to AirMesh, but stays with {self.front()}")
+        time.sleep(2)
+
+
 # How every test begins ---------------------------------------------------------------------------
 
 

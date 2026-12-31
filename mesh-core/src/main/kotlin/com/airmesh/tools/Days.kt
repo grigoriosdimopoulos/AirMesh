@@ -245,7 +245,19 @@ internal object Days {
      * What it does not say the year of is the next one from [today] on, or the last one before it
      * for whoever asks about what is [past]: what was on Friday is not what will be.
      */
-    fun all(text: String, today: LocalDate, past: Boolean = false): List<Span> {
+    fun all(text: String, today: LocalDate, past: Boolean = false): List<Span> = found(text, today, past).let { (kept, wanted) ->
+        // A year alone is the stretch that a text is about when it names nothing shorter.
+        if (kept.isEmpty() && wanted != null) listOf(Span(LocalDate.of(wanted, 1, 1), LocalDate.of(wanted, 12, 31))) else kept.map { it.span }
+    }
+
+    /** A day or a stretch of days, and where the text, read flat, names it. */
+    class Placed(val span: Span, val range: IntRange)
+
+    /** The same as [all], each with its place in the text: for whoever wants to know what else the text says. */
+    fun placed(text: String, today: LocalDate, past: Boolean = false): List<Placed> = found(text, today, past).first.map { Placed(it.span, it.at until it.end) }
+
+    /** What [text] names, and the year that it says somewhere. */
+    private fun found(text: String, today: LocalDate, past: Boolean): Pair<List<Found>, Int?> {
         val flat = flat(text)
         val found = ArrayList<Found>()
         fun add(match: MatchResult, from: LocalDate?, to: LocalDate? = from, weekday: Boolean = false) {
@@ -379,9 +391,7 @@ internal object Days {
         }
         // "On Friday the 9th of January" is one day, and the number says which.
         kept.removeAll { one -> one.weekday && kept.any { !it.weekday && it.span.single && it.at - one.end in 0..2 } }
-        // A year alone is the stretch that a text is about when it names nothing shorter.
-        if (kept.isEmpty() && wanted != null) return listOf(Span(LocalDate.of(wanted, 1, 1), LocalDate.of(wanted, 12, 31)))
-        return kept.map { it.span }
+        return kept to wanted
     }
 
     /**

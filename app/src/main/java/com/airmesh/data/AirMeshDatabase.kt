@@ -26,8 +26,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PartEntity::class,
         LetterEntity::class,
         JotEntity::class,
+        ReminderEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(KeyConverters::class)
@@ -44,7 +45,7 @@ abstract class AirMeshDatabase : RoomDatabase() {
             Room.databaseBuilder(context, AirMeshDatabase::class.java, file)
                 // Version 1 could not deliver messages, so there is nothing in it worth keeping.
                 .fallbackToDestructiveMigrationFrom(1)
-                .addMigrations(ToAccounts, ToAgents, ToTools, ToSenses)
+                .addMigrations(ToAccounts, ToAgents, ToTools, ToSenses, ToActs)
                 .build()
     }
 }
@@ -133,5 +134,16 @@ internal object ToSenses : Migration(5, 6) {
     override fun migrate(db: SupportSQLiteDatabase) = listOf(
         "ALTER TABLE agent_habits ADD COLUMN tools TEXT NOT NULL DEFAULT ''",
         "CREATE TABLE agent_jots (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, list TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)",
+    ).forEach(db::execSQL)
+}
+
+/**
+ * With version 3.4 the agent does things on the phone as well: what it reminds its owner of, and what it
+ * got ready for them to set going with a tap.
+ */
+internal object ToActs : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) = listOf(
+        "ALTER TABLE agent_tasks ADD COLUMN offers TEXT NOT NULL DEFAULT ''",
+        "CREATE TABLE agent_reminders (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, every INTEGER NOT NULL)",
     ).forEach(db::execSQL)
 }

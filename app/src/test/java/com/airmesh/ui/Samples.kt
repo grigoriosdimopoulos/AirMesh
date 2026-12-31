@@ -3,6 +3,7 @@ package com.airmesh.ui
 import com.airmesh.agents.Call
 import com.airmesh.agents.Credit
 import com.airmesh.agents.Deed
+import com.airmesh.agents.Offer
 import com.airmesh.agents.Fit
 import com.airmesh.agents.Habits
 import com.airmesh.agents.Mind
@@ -246,6 +247,26 @@ object Samples {
         ),
         finishedAt = now - 20_000,
         workMs = 96_000,
+    )
+
+    /** What the agent got ready, and leaves to its owner to set going. */
+    val taskReady = TaskState(
+        loaded = true, text = "Στείλε SMS στη Μαρία ότι θα αργήσω 10 λεπτά", stage = Stage.DONE,
+        result = "Ετοίμασα SMS προς Μαρία Παπαδοπούλου (+30 697 123 4567): «θα αργήσω 10 λεπτά». Πάτησε το κουμπί από κάτω: " +
+            "ανοίγουν τα μηνύματα με το κείμενο γραμμένο, και το στέλνεις εσύ.",
+        deeds = listOf(Deed("text", "Μαρία", Deed.Outcome.DONE)),
+        offers = listOf(Offer(Offer.Kind.SMS, to = "+30 697 123 4567", name = "Μαρία Παπαδοπούλου", text = "θα αργήσω 10 λεπτά")),
+        createdAt = now - 9_000, finishedAt = now - 8_000, workMs = 40, name = card.name, model = small.label,
+    )
+
+    /** One of every kind, which no task brings at once. */
+    val offers = listOf(
+        Offer(Offer.Kind.ALARM, to = "12345", text = "γυμναστήριο", from = 7 * 60 + 30),
+        Offer(Offer.Kind.TIMER, text = "μακαρόνια", from = 9 * 60 + 30),
+        Offer(Offer.Kind.CALL, to = "+30 210 555 0199", name = "Μαμά"),
+        Offer(Offer.Kind.SMS, to = "+30 697 123 4567", name = "Μαρία Παπαδοπούλου", text = "θα αργήσω 10 λεπτά"),
+        Offer(Offer.Kind.MESSAGE, to = "3", name = "Bob", text = "ξεκινάμε στις 7"),
+        Offer(Offer.Kind.ROUTE, to = "Λευκός Πύργος, Θεσσαλονίκη", name = "Καλαμαριά", text = "w"),
     )
 
     private const val WEATHER = "Τι καιρό έχει σήμερα στην Ελάτη;"

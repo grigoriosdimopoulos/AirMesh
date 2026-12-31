@@ -54,6 +54,11 @@ class RoomAgentStoreTest {
             Deed("page", "https://example.org/ferries?from=Piraeus&to=Naxos", Deed.Outcome.REFUSED),
             Deed("search", "ferry: Piraeus 7:30 😀", Deed.Outcome.OFFLINE, by = "Αριάδνη"),
         ),
+        offers = listOf(
+            Offer(Offer.Kind.SMS, to = "+306971234567", name = "Μαρία", text = "Θα αργήσω 10 λεπτά 😀: μην περιμένεις"),
+            Offer(Offer.Kind.ALARM, to = "12345", text = "γυμναστήριο", from = 450),
+            Offer(Offer.Kind.EVENT, text = "Διακοπές", from = 1_800_000_000_000, until = 1_800_172_800_000, whole = true),
+        ),
     )
 
     private fun part(task: Task, index: Int = 0, step: Step = Step.DONE) = Part(

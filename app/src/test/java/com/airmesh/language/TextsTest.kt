@@ -1,5 +1,7 @@
 package com.airmesh.language
 
+import com.airmesh.tools.Pocket
+import com.airmesh.tools.Sense
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,6 +45,21 @@ class TextsTest {
         for ((name, english) in texts.getValue(Language.ENGLISH)) for ((language, own) in texts) {
             for (text in own.getValue(name)) assertEquals("$language $name", placesIn(english.last()), placesIn(text))
             assertTrue("$language $name", own.getValue(name).none { Regex("%(?!\\d\\$[sd])").containsMatchIn(it) })
+        }
+    }
+
+    /**
+     * An agent that may not use a tool says which one is switched off, and its owner looks for that name on
+     * the sheet with the switches. So the two are the same name, in the language of whoever asked.
+     */
+    @Test
+    fun `a tool that is switched off is called what its switch is called`() {
+        val tools = Pocket().hands().filterIsInstance<Sense>()
+        assertTrue("${tools.size} tools", tools.size >= 37)
+        for (tool in tools) {
+            assertEquals(tool.name, texts.getValue(Language.ENGLISH).getValue("string tool_${tool.name}").single(), tool.title.first)
+            assertEquals(tool.name, texts.getValue(Language.GREEK).getValue("string tool_${tool.name}").single(), tool.title.second)
+            assertTrue(tool.name, "\"${tool.title.first}\"" in tool.closed(false) && "«${tool.title.second}»" in tool.closed(true))
         }
     }
 

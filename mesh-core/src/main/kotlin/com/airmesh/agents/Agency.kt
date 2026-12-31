@@ -666,9 +666,10 @@ class Agency(
         val brain = brain()
         val started = clock()
         val deeds = ArrayList<Deed>()
+        val offers = ArrayList<Offer>()
         val answer: String? = try {
             // What a tool is sure of takes no model: how full the battery is, a phone can say that has none.
-            val whole = if (chore.errand != null) act(brain, chore, chore.errand, deeds) else brain?.let { think(it, chore, chore.thought) }
+            val whole = if (chore.errand != null) act(brain, chore, chore.errand, deeds, offers) else brain?.let { think(it, chore, chore.thought) }
             whole?.let { (if (chore.thought.asked == Asked.PLAN) it.trim() else Briefs.tidy(it)).ifEmpty { null } }
         } catch (e: CancellationException) {
             throw e
@@ -679,7 +680,9 @@ class Agency(
         change {
             // What has happened to the task in the meantime decides whether the answer still counts.
             val task = store.task(chore.task.id)?.takeIf { it.stage == chore.task.stage } ?: return@change
-            val worked = task.copy(workMs = task.workMs + ms)
+            // What was got ready waits with the task, whichever part of it that was for. Without an answer nobody is
+            // shown anything to set going: what the tools made of the task, a model was still to say.
+            val worked = task.copy(workMs = task.workMs + ms, offers = if (answer == null) task.offers else (task.offers + offers).distinct().take(Offer.MOST))
             when {
                 chore.part != null -> {
                     val part = store.part(chore.part.id)?.takeIf { it.step == Step.OWN && it.result == null } ?: return@change
@@ -693,7 +696,8 @@ class Agency(
                 task.stage == Stage.PLANNING -> planned(worked, answer)
                 task.stage == Stage.WORKING -> when {
                     answer != null -> finish(worked.copy(deeds = deeds.take(Deed.MOST)), Stage.DONE, answer)
-                    else -> finish(worked, Stage.FAILED, trouble = if (brain == null) Trouble.NO_MODEL else Trouble.BRAIN)
+                    // What was done is done, also where nothing came of the rest: a light that was switched on is on.
+                    else -> finish(worked.copy(deeds = deeds.take(Deed.MOST)), Stage.FAILED, trouble = if (brain == null) Trouble.NO_MODEL else Trouble.BRAIN)
                 }
                 // When the model has nothing to say, the answers stand for themselves.
                 task.stage == Stage.MERGING -> finish(worked, Stage.DONE, together(worked, answer))
@@ -727,9 +731,10 @@ class Agency(
     /**
      * Uses the tools that the task takes, and answers from what they found. Which tools those are, the tools
      * say themselves where they are sure, and the model says for the rest. Without a [brain], only what the
-     * tools are sure of is done, and nothing where that is not all. What was done is added to [deeds] as it happens.
+     * tools are sure of is done, and nothing where that is not all. What was done is added to [deeds] as it happens,
+     * and what was got ready for the owner of the phone to [offers].
      */
-    private suspend fun act(brain: Brain?, chore: Chore, errand: Errand, deeds: MutableList<Deed>): String? {
+    private suspend fun act(brain: Brain?, chore: Chore, errand: Errand, deeds: MutableList<Deed>, offers: MutableList<Offer>): String? {
         val done = ArrayList<Errand.Done>()
         // What the model may fetch: from the places that the task names, and what its tools find. What the task is a
         // part of comes first, because that is what a person wrote.
@@ -748,7 +753,7 @@ class Agency(
                     // Whoever reads what is asked of a tool reads it as the task is written.
                     val asked = call.copy(input = tool.put(call.input, task))
                     _writing.value = Writing(chore.task.id, chore.part?.id, chore.task.stage, "", asked)
-                    val (text, deed) = use(tool, call, task, found.toString())
+                    val (text, deed) = use(tool, call, task, found.toString(), offers)
                     deeds += deed
                     if (tool.leads && deed.outcome == Deed.Outcome.DONE) found.append(' ').append(text)
                     Errand.Found(asked, text, deed.outcome == Deed.Outcome.DONE, deed.outcome == Deed.Outcome.CLOSED)
@@ -862,8 +867,11 @@ class Agency(
         return worded(errand.answering(done), all)
     }
 
-    /** What [tool] finds for [call], in words for the model, and what to note about it. Never fails. */
-    private suspend fun use(tool: Tool, call: Call, task: String, found: String): Pair<String, Deed> {
+    /**
+     * What [tool] finds for [call], in words for the model, and what to note about it. What it gets ready for the
+     * owner of the phone is added to [offers]. Never fails.
+     */
+    private suspend fun use(tool: Tool, call: Call, task: String, found: String, offers: MutableList<Offer>): Pair<String, Deed> {
         if (tool.fetches && !Places.named(call.input, task) && !Places.found(call.input, found)) {
             return "This address was neither in the task nor in what a tool found, so it is not read." to
                 Deed(call.tool, call.input, Deed.Outcome.REFUSED)
@@ -876,7 +884,10 @@ class Agency(
                 if (!tool.ready()) {
                     throw if (tool.personal) ToolException(Deed.Outcome.CLOSED, CLOSED) else ToolException(Deed.Outcome.OFFLINE, NO_WAY)
                 }
-                withTimeoutOrNull(TOOL_MS) { tool.use(call.input) } ?: throw ToolException(Deed.Outcome.FAILED, "It took too long.")
+                withTimeoutOrNull(TOOL_MS) {
+                    // Only on the phone of whoever it is for, and only for a tool that works for nobody else.
+                    if (tool is Preparing && tool.personal) tool.prepare(call.input).also { offers += it.offers }.text else tool.use(call.input)
+                } ?: throw ToolException(Deed.Outcome.FAILED, "It took too long.")
             } catch (e: ToolException) {
                 // No way to the internet from here. Somebody who works for the owner of this phone may have one. Not
                 // for what is about the owner: the phone of somebody else knows nothing of that, and is told nothing of it.

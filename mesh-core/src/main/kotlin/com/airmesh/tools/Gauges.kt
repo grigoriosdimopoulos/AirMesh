@@ -332,6 +332,8 @@ class AlarmClock(
     private val open: () -> Boolean = { true },
     private val clock: () -> Instant = Instant::now,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** Whether no other tool sets alarms on this phone. Then whoever asks for one is told so here, see [setting]. */
+    private val alone: Boolean = true,
 ) : Sense() {
     override val name = "alarm"
     override val title = "Alarm clock" to "Ξυπνητήρι"
@@ -342,6 +344,8 @@ class AlarmClock(
     override fun ready(): Boolean = open()
 
     override val hints = beginnings("ξυπνητηρι|alarm")
+
+    override fun does(task: String): Boolean = alone && Orders.given(flat(task), Orders.Kind.CLOCK) != null
 
     /** Whoever asks for an alarm to be set gets told that this only reads. */
     private val setting = beginnings("βαλε|ρυθμισε|ξυπνα με|φτιαξε|ακυρωσε|σβησε|κλεισε|set |wake me|create|cancel|delete|turn off")

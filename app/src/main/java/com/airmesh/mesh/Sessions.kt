@@ -12,6 +12,7 @@ import com.airmesh.notification.AgentAlerts
 import com.airmesh.notification.AgentsLink
 import com.airmesh.notification.ChatLink
 import com.airmesh.notification.MessageAlerts
+import com.airmesh.phone.ReminderLink
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,9 @@ sealed interface Login {
 
         /** Whether the agents that are to be opened are those of this account. */
         fun owns(link: AgentsLink): Boolean = link.account == identity.node.toString()
+
+        /** Whether a reminder that is due was asked for by this account. */
+        fun owns(link: ReminderLink): Boolean = link.account == identity.node.toString()
     }
 }
 

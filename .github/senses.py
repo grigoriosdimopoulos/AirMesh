@@ -15,13 +15,8 @@ MODEL is the file of the model, in the GGUF format.
 import re
 import time
 
-from phones import (
-    ALLOW, PACKAGE, PAGE, NotThere, Phone, brings_model, finish, first_minute, gives_task, install, no_crash, saying, seconds_until, start,
-    step, thoughts,
-)
+from phones import ALLOW, PACKAGE, PAGE, REFUSE, NotThere, Owner, Phone, brings_model, finish, first_minute, install, no_crash, row, saying, start, step
 
-OVER = re.compile("Done|Came to nothing|Cancelled")
-REFUSE = re.compile("Don.t allow|Deny", re.IGNORECASE)
 LISTENER = f"{PACKAGE}/{PACKAGE}.phone.NoticeListener"
 # Who writes and who calls. The second one is in the contacts, with the code of a country in front.
 STRANGER = "6955551234"
@@ -38,101 +33,10 @@ PERMISSIONS = {
 FREE = ("Battery", "Compass", "Surroundings", "Device", "Connections", "Alarm clock", "Apps")
 
 daphne = Phone("emulator-5554", "Daphne")
+owner = Owner(daphne)
+rows, console, granted, to_the_tools, switch_on, ask, sure = owner.rows, owner.console, owner.granted, owner.to_the_tools, owner.switch_on, owner.ask, owner.sure
 # What was put on the phone, and how: said with the result, for whoever reads why an answer was what it was.
 seeded = {}
-
-
-def row(tool):
-    """The line of a tool on a sheet: its name, alone or with what it is asked for example."""
-    return re.compile(f"{re.escape(tool)}(?![\\w ]).*", re.DOTALL)
-
-
-def rows(uri, projection=""):
-    """What a part of Android keeps, as the lines that it prints."""
-    said = daphne.sh(f"content query --uri {uri}" + (f" --projection {projection}" if projection else ""))
-    return [line for line in said.splitlines() if line.startswith("Row:")]
-
-
-def console(*command):
-    """Something that happens to the phone from outside, which only the emulator can play."""
-    done = daphne.adb("emu", *command)
-    said = (done.stdout.decode(errors="replace") + done.stderr.decode(errors="replace")).strip()
-    print(f"    emu {' '.join(command)}: {said or 'nothing said'}", flush=True)
-    return "KO" not in said and done.returncode == 0
-
-
-def granted(permission):
-    """Whether Android lets the app do this, as Android says it."""
-    said = daphne.sh(f"dumpsys package {PACKAGE}")
-    found = re.findall(rf"android\.permission\.{permission}: granted=(\w+)", said)
-    return bool(found) and found[-1] == "true"
-
-
-def to_the_agents():
-    daphne.leave_chat()
-    daphne.tap("Agents")
-    time.sleep(1)
-
-
-def to_the_tools(kind):
-    """Opens the sheet of one kind of tools, from wherever the page of the agents is."""
-    to_the_agents()
-    try:
-        daphne.scroll_to(saying(kind), swipes=5)
-    except NotThere:
-        daphne.scroll_to(saying(kind), back=True)
-    time.sleep(1)
-    daphne.tap(saying(kind))
-
-
-def switch_on(tool, seconds=30):
-    """Waits for the switch of a tool to be on. The sheet is longer than the screen, so its row may have to be looked for."""
-    if daphne.switched(row(tool)) is None:
-        try:
-            daphne.scroll_to(row(tool), swipes=4, low=PAGE)
-        except NotThere:
-            daphne.scroll_to(row(tool), back=True, swipes=6, low=PAGE)
-    daphne.wait(lambda: daphne.switched(row(tool)), seconds, f"does not have {tool} switched on: {daphne.switches}")
-
-
-def answered():
-    """What the page of a task says that came of it, while its beginning is on the screen."""
-    labels = daphne.labels()
-    if "Answer" not in labels:
-        return ""
-    end = labels.index("What it did") if "What it did" in labels else len(labels)
-    return " ".join(" ".join(label.split()) for label in labels[labels.index("Answer") + 1:end] if label != "Copy")
-
-
-def ask(question, seconds=300):
-    """Gives the agent a task, and returns what it answered and what its model was asked for it."""
-    to_the_agents()
-    before = len(thoughts(daphne))
-    gives_task(daphne, question)
-    took = seconds_until(lambda: daphne.await_(OVER, seconds=seconds))
-    time.sleep(1)
-    if not daphne.find("Done"):
-        raise NotThere(f"The task came to nothing: {daphne.labels()}")
-    daphne.await_("Answer")
-    answer = answered()
-    asked = thoughts(daphne)[before:]
-    print(f"    {question!r} took {took}{', with the model asked for ' + str(asked) if asked else ', and no model was asked'}: {answer!r}", flush=True)
-    return answer, asked
-
-
-def sure(question, *parts, either=()):
-    """
-    Asks something that a tool of the phone is sure about. The answer has to say all of [parts] and one of
-    [either], and it has to be the tool's own: no model is asked for it, so it is the same on every phone.
-    """
-    answer, asked = ask(question)
-    low = answer.lower()
-    missing = [part for part in parts if part.lower() not in low]
-    if missing or (either and not any(part.lower() in low for part in either)):
-        raise NotThere(f"{question!r} was not answered with {missing or either}, but with {answer!r}")
-    if asked:
-        raise NotThere(f"The model was asked for {asked} about {question!r}, which a tool of the phone knows by itself")
-    return answer
 
 
 step("The phone starts", vital=True)(start)
@@ -152,14 +56,8 @@ def _():
     zone = daphne.sh("date +%z")
     ahead = (int(zone[1:3]) * 3600 + int(zone[3:5]) * 60) * (-1 if zone.startswith("-") else 1)
     midnight = ((now + ahead) // 86400 + 1) * 86400 - ahead
-    daphne.sh(
-        "content insert --uri 'content://com.android.calendar/calendars?caller_is_syncadapter=true&account_name=daphne&account_type=LOCAL'"
-        " --bind account_name:s:daphne --bind account_type:s:LOCAL --bind name:s:Mine --bind calendar_displayName:s:Mine"
-        " --bind calendar_color:i:-14575885 --bind calendar_access_level:i:700 --bind ownerAccount:s:daphne --bind visible:i:1 --bind sync_events:i:1"
-    )
-    calendars = rows("content://com.android.calendar/calendars", "_id")
-    if calendars:
-        calendar = re.search(r"_id=(\d+)", calendars[-1])[1]
+    calendar = owner.calendar()
+    if calendar:
         daphne.sh(
             f"content insert --uri content://com.android.calendar/events --bind calendar_id:i:{calendar} --bind title:s:Dentist"
             f" --bind eventLocation:s:Marousi --bind dtstart:l:{(midnight + 10 * 3600) * 1000} --bind dtend:l:{(midnight + 11 * 3600) * 1000}"
@@ -168,15 +66,7 @@ def _():
     seeded["calendar"] = rows("content://com.android.calendar/events", "title:dtstart")
 
     # Somebody in the contacts, with a number and a birthday.
-    daphne.sh("content insert --uri content://com.android.contacts/raw_contacts --bind account_type:n: --bind account_name:n:")
-    people = rows("content://com.android.contacts/raw_contacts", "_id")
-    if people:
-        person = max(int(found[1]) for found in (re.search(r"_id=(\d+)", line) for line in people) if found)
-        data = "content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:%d --bind mimetype:s:vnd.android.cursor.item/%s --bind data1:s:%s"
-        daphne.sh(data % (person, "name", "Maria"))
-        daphne.sh(data % (person, "phone_v2", f"+30{MARIA}") + " --bind data2:i:2")
-        daphne.sh(data % (person, "contact_event", "1990-03-14") + " --bind data2:i:3")
-    seeded["contacts"] = rows("content://com.android.contacts/data", "mimetype:data1")
+    seeded["contacts"] = owner.knows("Maria", f"+30{MARIA}", "1990-03-14")
 
     # A text message comes in the way they do. Where the emulator cannot play that, it is written into the list.
     console("sms", "send", STRANGER, TEXT)

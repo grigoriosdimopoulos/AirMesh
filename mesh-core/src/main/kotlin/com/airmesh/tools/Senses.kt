@@ -25,10 +25,20 @@ abstract class Sense : Tool {
 
     /**
      * What begins with "remember" or "note" is to be kept, whatever it goes on to say: an appointment at
-     * five is then nothing to look up in the calendar. So such a task is for the tool that [keeps] it, and
-     * every other task for the tools that it [fits].
+     * five is then nothing to look up in the calendar. So such a task is for the tool that [keeps] it. What
+     * begins by telling the agent to do something is for the tool that [does] it, see [Orders]: whoever wants
+     * somebody rung does not want to hear who rang. And every other task is for the tools that it [fits].
      */
-    final override fun suits(task: String): Boolean = flat(task).let { if (bidden(it)) keeps(it) else fits(task) }
+    final override fun suits(task: String): Boolean = flat(task).let {
+        when {
+            bidden(it) -> keeps(it)
+            Orders.given(it) -> does(task)
+            else -> fits(task)
+        }
+    }
+
+    /** Whether it is this tool that does what [task] begins by ordering. */
+    protected open fun does(task: String): Boolean = false
 
     /**
      * Whether [task], which does not ask for something to be kept, could be for this tool: it names what the
@@ -45,8 +55,11 @@ abstract class Sense : Tool {
     protected fun loose(task: String, vararg more: Regex, places: Boolean = false): Boolean =
         left(task, *more, places = places).let { left -> left.size <= STRAY && Flat(task).let { read -> left.none { Names.capital(it, read, person = false) } } }
 
-    /** What begins by asking for something to be kept is for the tool that keeps it, and that is beyond doubt. */
-    final override suspend fun sure(words: String): Boolean = suits(words) && (bidden(flat(words)) || certain(words))
+    /**
+     * What begins by asking for something to be kept is for the tool that keeps it, and that is beyond doubt. So is
+     * what begins with an order, for the tool that does it: no model is asked whether to do what its owner said.
+     */
+    final override suspend fun sure(words: String): Boolean = suits(words) && flat(words).let { bidden(it) || Orders.given(it) || certain(words) }
 
     /**
      * Whether a task that this tool [fits] is about nothing else: whether the tool knows what every word of it
@@ -98,9 +111,35 @@ abstract class Sense : Tool {
 
     override fun says(answer: String, found: String, task: String): Boolean = Facts.said(answer, found)
 
-    /** The first line of what it found says what was looked at. */
+    /** The first sentence of what it found says what was looked at, or done. The rest is in the answer. */
     override fun noted(input: String, found: String): String =
-        found.lineSequence().firstOrNull().orEmpty().trim().trimEnd(':', '.').ifEmpty { input }
+        firstSentence(found.lineSequence().firstOrNull().orEmpty().trim()).trimEnd(':', '.').ifEmpty { input }
+
+    /**
+     * Up to the first full stop that ends a sentence: one outside of what is quoted, with a new sentence after
+     * it. Where what is quoted ends with one, the sentence ends with the quotation.
+     */
+    private fun firstSentence(line: String): String {
+        var quoted = 0
+        var straight = false
+        fun begins(at: Int) = at + 1 < line.length && line[at] == ' ' && line[at + 1].isUpperCase()
+        fun ended(at: Int) = quoted == 0 && !straight && at > 0 && line[at - 1] in ".!;?…" && begins(at + 1)
+        for (at in line.indices) {
+            when (line[at]) {
+                '«', '“' -> quoted++
+                '»', '”' -> {
+                    if (quoted > 0) quoted--
+                    if (ended(at)) return line.substring(0, at + 1)
+                }
+                '"' -> {
+                    straight = !straight
+                    if (ended(at)) return line.substring(0, at + 1)
+                }
+                '.' -> if (quoted == 0 && !straight && begins(at + 1)) return line.substring(0, at)
+            }
+        }
+        return line
+    }
 
     override fun closed(greek: Boolean): String = say(
         greek,

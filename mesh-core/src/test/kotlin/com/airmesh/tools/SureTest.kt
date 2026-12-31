@@ -60,10 +60,12 @@ class SureTest {
         val shut = Pocket(tools.map { it.name }.toHashSet())
         val closed = shut.hands().filter { it.narrow }
         // Whoever is somebody on the phone, a closed tool does not know: it is sure of what needs no name.
-        val named = listOf("sms", "chats", "calls", "contacts", "calendar", "notes", "notifications", "apps")
+        val named = listOf("sms", "chats", "calls", "contacts", "calendar", "notes", "notifications", "apps", "dial", "text", "message", "open")
         Asking.clear.forEach { (task, expected) ->
             val sure = runBlocking { closed.filter { it.sure(task) }.map { it.name } }
-            assertTrue(names(expected).containsAll(sure), "$task: $sure")
+            // Which of the two that write to somebody a message is for, only an open one knows: it has looked whom the phone knows.
+            val writing = listOf("text", "message")
+            assertTrue((names(expected) + if (names(expected).any { it in writing }) writing else emptyList()).containsAll(sure), "$task: $sure")
             assertTrue(sure.containsAll(names(expected).filter { it !in named }), "$task: $sure")
         }
         assertTrue(closed.filter { it.personal }.none { it.ready() })

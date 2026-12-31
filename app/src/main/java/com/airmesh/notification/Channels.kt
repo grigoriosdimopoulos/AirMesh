@@ -9,6 +9,7 @@ internal object Channels {
     const val MESSAGES = "messages"
     const val STATUS = "status"
     const val AGENTS = "agents"
+    const val REMINDERS = "reminders"
 
     /** Also gives them new names when they exist already in another language. */
     fun create(context: Context) {
@@ -29,6 +30,13 @@ internal object Channels {
             .setLightsEnabled(true)
             .setLightColor(context.getColor(R.color.gold))
             .build()
-        NotificationManagerCompat.from(context).createNotificationChannelsCompat(listOf(messages, status, agents))
+        val reminders = NotificationChannelCompat.Builder(REMINDERS, NotificationManagerCompat.IMPORTANCE_HIGH)
+            .setName(context.getString(R.string.channel_reminders))
+            .setDescription(context.getString(R.string.channel_reminders_description))
+            .setVibrationEnabled(true)
+            .setLightsEnabled(true)
+            .setLightColor(context.getColor(R.color.gold))
+            .build()
+        NotificationManagerCompat.from(context).createNotificationChannelsCompat(listOf(messages, status, agents, reminders))
     }
 }
