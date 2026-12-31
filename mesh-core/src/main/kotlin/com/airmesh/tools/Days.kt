@@ -439,8 +439,8 @@ internal object Days {
             "today|tomorrow|yesterday|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|" +
             "january|february|march|april|june|july|august|september|october|november|december|weekend|" +
             "[0-9]+(?:[:./-][0-9]+)*(?:ων|ου|ησ|η|οσ|ο|st|nd|rd|th)?(?![\\p{L}])",
-        words = "μαιοσ|μαιο|μαιου|μαη|μαησ|μηνα|μηνεσ|μηνων|μηνασ|χρονο|χρονου|χρονια|χρονων|ετοσ|ετη|αλλη|αλλο|αλλησ|αυτη|αυτο|αυτην|πρωι|μεσημερι|απογευμα|βραδυ|νυχτα|" +
-            "μερα|μερεσ|ημερα|ημερεσ|ωρα|ωρεσ|πμ|μμ|π\\.μ\\.?|μ\\.μ\\.?|may|week|weeks|month|months|year|years|next|last|this|coming|morning|noon|afternoon|evening|night|day|days|hour|hours|am|pm|a\\.m\\.?|p\\.m\\.?",
+        words = "μαιοσ|μαιο|μαιου|μαη|μαησ|μηνα|μηνεσ|μηνων|μηνασ|χρονο|χρονου|χρονια|χρονων|ετοσ|ετη|αλλη|αλλο|αλλησ|αυτη|αυτο|αυτην|πρωι|μεσημερι|απογευμα|βραδυ|νυχτα|πρωινα|μεσημερια|απογευματα|βραδια|νυχτεσ|" +
+            "μερα|μερεσ|ημερα|ημερεσ|ωρα|ωρεσ|πμ|μμ|π\\.μ\\.?|μ\\.μ\\.?|may|week|weeks|month|months|year|years|next|last|this|coming|morning|noon|afternoon|evening|night|mornings|afternoons|evenings|nights|day|days|hour|hours|am|pm|a\\.m\\.?|p\\.m\\.?",
     )
 
     /** The first of [all], or nothing. */

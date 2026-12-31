@@ -380,7 +380,7 @@ internal object Pondering {
         "συνοψ|περιληψ|αναλυσ|συμπερασμ|μοτιβ|συνηθει|συνηθωσ|συγκρι|αξιολογ|σχολια|παρατηρησ|ερμηνευ|βελτιω|" +
             "τι λεσ|τι πιστευεισ|τι νομιζεισ|τι βλεπεισ|τι παρατηρεισ|τι καταλαβαινεισ|πωσ σου φαινεται|πωσ τα βλεπεισ|τη γνωμη σου|" +
             "summar|analy[sz]|conclu|pattern|habit|trend|insight|usually|typical|compar|evaluat|interpret|improv|optimi[sz]|" +
-            "what do you (?:think|make|see|notice)|your (?:opinion|view|take)|infer|deduce|derive|" +
+            "what (?:do )?you (?:think|make|see|notice)|your (?:opinion|view|take)|infer|deduce|derive|" +
             // And what to look out for in it, which is said of what was read and of nothing new.
             "να προσεξ|πεφτουν μαζι|πεφτει πανω|συμπιπτ|επικαλυπτ|watch out|look out for|overlap|clash",
         words = "κανονεσ|κανονα|κανονασ|κανονων|ταση|τασεισ|rule|rules",

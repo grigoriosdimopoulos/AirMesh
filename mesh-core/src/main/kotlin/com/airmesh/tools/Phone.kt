@@ -327,9 +327,42 @@ class Agenda(
      */
     override fun says(answer: String, found: String, task: String): Boolean {
         val listed = found.lineSequence().filter { it.startsWith("- ") }.toList()
-        return Facts.said(answer, if (listed.size < 2) found else listed.joinToString("\n") { it.replace(bracketed, "") })
+        return Facts.said(answer, if (listed.size < 2) found else listed.joinToString("\n") { it.replace(bracketed, "") }) && !confused(answer, listed)
     }
     private val bracketed = Regex("\\s*\\([^()]*\\)")
+
+    /**
+     * Whether an [answer] puts something that is [listed] with its days of the week on others: the gym of Mondays,
+     * Wednesdays and Fridays on Tuesdays. Then the list is put below it, whatever else it says right.
+     */
+    private fun confused(answer: String, listed: List<String>): Boolean {
+        val known = listed.map { line -> flat(line.substring(2).substringBefore(": ").trim()) to weekdaysOf(flat(line.substringAfter(": ").replace(bracketed, ""))) }.filter { it.first.length >= 3 }
+        return answer.lines().map(::flat).any { said ->
+            // A line that names two of them does not show which days are whose.
+            val (title, days) = known.filter { it.first in said }.singleOrNull() ?: return@any false
+            days.isNotEmpty() && weekdaysOf(said.replace(title, " ")).let { it.isNotEmpty() && it != days }
+        }
+    }
+
+    /** The days of the week that a line, read [flat], names: one by one, from one to another, or all of them. */
+    private fun weekdaysOf(flat: String): Set<Int> {
+        if (allDays.containsMatchIn(flat)) return (1..7).toSet()
+        val named = HashSet<Int>()
+        if (workingDays.containsMatchIn(flat)) named += 1..5
+        if (weekends.containsMatchIn(flat)) named += setOf(6, 7)
+        val found = weekday.findAll(flat).map { match -> match.range to 1 + match.groupValues.drop(1).indexOfFirst { it.isNotEmpty() } }.toList()
+        found.forEach { named += it.second }
+        // "From Monday to Friday" is all that lie between as well.
+        found.zipWithNext { (first, from), (second, to) -> if (from < to && through.matches(flat.substring(first.last + 1, second.first))) named += from..to }
+        return named
+    }
+    private val allDays = beginnings("καθε μερα|καθημεριν|ολεσ τισ μερεσ|ολεσ οι μερεσ|every day|each day|daily|all days")
+    private val workingDays = beginnings("εργασιμ|weekdays?(?![\\p{L}])|working days")
+    private val weekends = beginnings("σαββατοκυριακ|weekend")
+    private val weekday = Regex(
+        "(?<![\\p{L}])(?:(δευτερ(?:α|εσ)|monday)|(τριτ(?:η|εσ)|tuesday)|(τεταρτ(?:η|εσ)|wednesday)|(πεμπτ(?:η|εσ)|thursday)|(παρασκευ(?:η|εσ)|friday)|(σαββατ(?:ο|α)|saturday)|(κυριακ(?:η|εσ)|sunday))s?(?![\\p{L}])",
+    )
+    private val through = Regex("[\\s*]*(?:εωσ|μεχρι|ωσ|to|through|until|till|–|-)(?: (?:και|την|τη|το))*[\\s*]*")
 
     override val hints = beginnings(
         "ημερολογι|ραντεβου|συναντησ|εκδηλωσ|υποχρεωσ|προγραμμα μου|προγραμμα εχω|τι προγραμμα|προγραμματισμεν|η μερα μου|τη μερα μου|τησ μερασ μου|την ημερα μου|η ημερα μου|" +
@@ -394,6 +427,26 @@ class Agenda(
     /** Whether a task, read [flat], asks that and nothing else to be made of the calendar. */
     private fun watched(flat: String): Boolean = watching.containsMatchIn(flat) && !pondering(watching.replace(flat, " "))
 
+    /**
+     * Who asks for the rules of their days, for a habit or a pattern, asks for what comes again in the calendar: on which
+     * days of the week, and at what time. That is counted, and said as it was counted. A small model that was told of a gym
+     * on Mondays, Wednesdays and Fridays put it on Tuesdays in one answer out of two.
+     */
+    private val ruling = Regex("(?<![\\p{L}])(?:κανον(?:εσ|α|ασ|ων)(?![\\p{L}])|rules?(?![\\p{L}])|(?:μοτιβ|συνηθει|επαναλαμβαν|pattern|habit|recurr)\\p{L}*)")
+
+    /** And a summary of a stretch of days is what there is in it, counted as well. */
+    private val summing = Regex("(?<![\\p{L}])(?:συνοψ|περιληψ|summar|overview|recap)\\p{L}*")
+    private val finding = beginnings(
+        "βλεπεισ|παρατηρεισ|εντοπισ|ακολουθ|προκυπτ|βγαινουν|ισχυ|do you see|do you notice|can you see|spot|extract|infer|deduce|derive|follow|go by|goes by",
+    )
+
+    /** Whether a task, read [flat], asks for that and for nothing else to be made of the calendar: no advice, and no opinion. */
+    private fun counts(flat: String): Boolean {
+        if (!ruling.containsMatchIn(flat) && !summing.containsMatchIn(flat)) return false
+        val rest = listOf(ruling, summing, finding).fold(flat) { text, words -> words.replace(text, " . ") }
+        return !pondering(rest) && left(flat, *Pondering.words, finding, ruling).isEmpty()
+    }
+
     /** What is named only to say when, or what not: "after the gym", "besides the dentist". */
     private val beside = beginnings("μετα|πριν|αναμεσα|μεταξυ|εκτοσ|αλλο(?![\\p{L}])|αλλη(?![\\p{L}])|αλλα(?![\\p{L}])|after|before|between|besides|except|apart from|other than|else")
 
@@ -418,7 +471,7 @@ class Agenda(
      * What is compared, or summed up, is made of a stretch of days as much as rules are. But which day is the fullest
      * needs nobody to make anything of it: the days against each other say that.
      */
-    override fun weighs(flat: String): Boolean = pondering(flat) && !watched(flat) || against.containsMatchIn(flat) && !whenever.containsMatchIn(flat)
+    override fun weighs(flat: String): Boolean = pondering(flat) && !watched(flat) && !counts(flat) || against.containsMatchIn(flat) && !whenever.containsMatchIn(flat)
 
     override val daily get() = true
 
@@ -453,6 +506,7 @@ class Agenda(
         // What is the most of something is read off the calendar by a model, and not said by a list. Unless it is a day:
         // which one is the fullest is said by the days against each other, see [digest].
         if (against.containsMatchIn(flat) && !whenever.containsMatchIn(flat)) return false
+        if (counts(flat)) return true
         val made = pondering(flat) && !watched(flat)
         // A question about the owner's time that names something of the calendar: what the calendar has of that name.
         if (!made && anchored(task, flat)) return true
@@ -487,7 +541,7 @@ class Agenda(
             myWeek.containsMatchIn(flat) -> today.minusDays(today.dayOfWeek.value - 1L).let { Days.Span(it, it.plusDays(6)) }
             myMonth.containsMatchIn(flat) -> Days.Span(today.withDayOfMonth(1), today.withDayOfMonth(today.lengthOfMonth()))
             // "In the evening" is that of today. Asked when it is over, the one that comes, unless it is asked what was.
-            part != null && !counted && !weighs(flat) && !whenever.containsMatchIn(flat) ->
+            part != null && !counted && !weighs(flat) && !counts(flat) && !whenever.containsMatchIn(flat) ->
                 today.plusDays(if (now.hour >= part.to && !was.containsMatchIn(flat)) 1 else 0).let { Days.Span(it, it) }
             else -> null
         }
@@ -504,9 +558,14 @@ class Agenda(
 
         // What is to be made of the calendar, like the rules of a week, is made of a stretch of it: the one that the task
         // names, or the weeks around today. Told by what comes again and again, which a list of a hundred lines does not show.
-        if ((weighs(flat) || counted || against.containsMatchIn(flat)) && span?.single != true) {
+        if ((weighs(flat) || counts(flat) || counted || against.containsMatchIn(flat)) && span?.single != true) {
             val stretch = span ?: Days.Span(today.minusDays(LOOKS_BACK), today.plusDays(LOOKS_ON))
             val events = diary.events(start(stretch.from), start(stretch.to.plusDays(1)))
+            if (counts(flat) && ruling.containsMatchIn(flat)) {
+                // The habits of the mornings are those of the mornings.
+                val meant = if (part == null) events else events.filter { !it.allDay && local(it, zone).second.hour in part.from until part.to }
+                return rules(meant, stretch, zone, today, greek)
+            }
             // Of what the task names, where it names something that is in there: how often the gym was.
             val asked = left(input, *Pondering.words)
             val meant = events.filter { event -> asked.any { Names.about(it, event.title) } }
@@ -702,33 +761,24 @@ class Agenda(
 
     /** What a [stretch] of the calendar is made of: what comes again, on which days of the week and at what time, and what came once. */
     private fun digest(events: List<Event>, stretch: Days.Span, zone: ZoneId, today: LocalDate, greek: Boolean, whole: Boolean = true, compared: Boolean = false): String {
-        val named = say(
-            greek, "${Days.day(stretch.from, false, today)} to ${Days.day(stretch.to, false, today)}", "${Days.day(stretch.from, true, today)} έως ${Days.day(stretch.to, true, today)}",
-        )
-        // What began before the stretch is counted on its first day.
-        val kept = events.map { it to maxOf(local(it, zone).first, stretch.from) }.filter { !it.second.isAfter(stretch.to) }
-        if (kept.isEmpty()) return aside(greek, "Nothing is in the calendar for $named.", "Δεν υπάρχει τίποτα στο ημερολόγιο για $named.")
+        val named = named(stretch, today, greek)
+        val kept = within(events, stretch, zone)
+        if (kept.isEmpty()) return nothing(named, greek)
         val days = kept.map { it.second }.distinct().size
         val head = say(
             greek,
             "Calendar, $named (${Days.count(stretch.days, false)}): ${kept.size} ${if (kept.size == 1) "entry" else "entries"} on ${Days.count(days.toLong(), false)}.",
             "Ημερολόγιο, $named (${Days.count(stretch.days, true)}): ${kept.size} ${if (kept.size == 1) "καταχώριση" else "καταχωρίσεις"} σε ${Days.count(days.toLong(), true)}.",
         )
-        fun hours(event: Event): String = if (event.allDay) say(greek, "all day", "όλη μέρα") else {
-            val from = event.from.atZone(zone)
-            val to = event.to.atZone(zone)
-            Days.hour(from.toLocalTime()) + if (to.isAfter(from) && to.toLocalDate() == from.toLocalDate()) "–" + Days.hour(to.toLocalTime()) else ""
-        }
         if (compared) return head + "\n" + against(kept.map { it.second }, stretch, today, greek)
-        val groups = kept.groupBy { flat(it.first.title.trim()) }.values.sortedWith(compareByDescending<List<Pair<Event, LocalDate>>> { it.size }.thenBy { it.first().first.from })
-        val (again, once) = groups.partition { it.size >= 2 }
+        val (again, once) = alike(kept).partition { it.size >= 2 }
         val lines = ArrayList<String>()
         if (again.isNotEmpty()) {
             lines += say(greek, "What comes again:", "Τι επαναλαμβάνεται:")
             again.take(MOST_AGAIN).forEach { group ->
-                val title = clipped(group.first().first.title.trim().ifEmpty { say(greek, "(no title)", "(χωρίς τίτλο)") }, 60)
+                val title = title(group.first().first, greek)
                 val on = group.map { it.second.dayOfWeek.value }.toSortedSet()
-                val usual = group.groupingBy { hours(it.first) }.eachCount().maxByOrNull { it.value }!!
+                val usual = group.groupingBy { hours(it.first, zone, greek) }.eachCount().maxByOrNull { it.value }!!
                 val time = when {
                     usual.value == group.size -> say(greek, "always ${usual.key}", "πάντα ${usual.key}")
                     usual.value * 2 >= group.size -> say(greek, "mostly ${usual.key}", "συνήθως ${usual.key}")
@@ -745,32 +795,136 @@ class Agenda(
         if (once.isNotEmpty()) {
             lines += say(greek, "Once:", "Μία φορά:")
             once.take(MOST_ONCE).forEach { (single) ->
-                val title = clipped(single.first.title.trim().ifEmpty { say(greek, "(no title)", "(χωρίς τίτλο)") }, 60)
-                lines += "- $title: ${Days.day(single.second, greek, today)}, ${hours(single.first)}"
+                lines += "- ${title(single.first, greek)}: ${Days.day(single.second, greek, today)}, ${hours(single.first, zone, greek)}"
             }
             (once.size - MOST_ONCE).takeIf { it > 0 }?.let { lines += say(greek, "And $it more that came once.", "Και $it ακόμη που ήταν μία φορά.") }
         }
-        // How full each day of the week is, for whoever wants to see when there is room. Only where the stretch has every one of them twice.
-        if (whole && stretch.days >= 14) {
-            val each = (1..7).map { weekday ->
-                val count = kept.count { it.second.dayOfWeek.value == weekday }
-                val times = (0 until stretch.days).count { stretch.from.plusDays(it).dayOfWeek.value == weekday }
-                weekday to count.toDouble() / times
+        if (whole) fullest(kept, stretch, greek)?.let { lines += it }
+        return head + "\n" + lines.joinToString("\n")
+    }
+
+    private fun named(stretch: Days.Span, today: LocalDate, greek: Boolean): String = say(
+        greek, "${Days.day(stretch.from, false, today)} to ${Days.day(stretch.to, false, today)}", "${Days.day(stretch.from, true, today)} έως ${Days.day(stretch.to, true, today)}",
+    )
+
+    private fun nothing(named: String, greek: Boolean): String = aside(greek, "Nothing is in the calendar for $named.", "Δεν υπάρχει τίποτα στο ημερολόγιο για $named.")
+
+    /** The [events] of a [stretch], each with its day. What began before the stretch is counted on its first day. */
+    private fun within(events: List<Event>, stretch: Days.Span, zone: ZoneId): List<Pair<Event, LocalDate>> =
+        events.map { it to maxOf(local(it, zone).first, stretch.from) }.filter { !it.second.isAfter(stretch.to) }
+
+    /** What has the same name, together: what there is most of first. */
+    private fun alike(kept: List<Pair<Event, LocalDate>>): List<List<Pair<Event, LocalDate>>> =
+        kept.groupBy { flat(it.first.title.trim()) }.values.sortedWith(compareByDescending<List<Pair<Event, LocalDate>>> { it.size }.thenBy { it.first().first.from })
+
+    private fun title(event: Event, greek: Boolean): String = clipped(event.title.trim().ifEmpty { say(greek, "(no title)", "(χωρίς τίτλο)") }, 60)
+
+    private fun hours(event: Event, zone: ZoneId, greek: Boolean): String = if (event.allDay) say(greek, "all day", "όλη μέρα") else {
+        val from = event.from.atZone(zone)
+        val to = event.to.atZone(zone)
+        Days.hour(from.toLocalTime()) + if (to.isAfter(from) && to.toLocalDate() == from.toLocalDate()) "–" + Days.hour(to.toLocalTime()) else ""
+    }
+
+    /** How often a day of the week is in a [stretch]. */
+    private fun times(weekday: Int, stretch: Days.Span): Int = (0 until stretch.days).count { stretch.from.plusDays(it).dayOfWeek.value == weekday }
+
+    /** How full the days of the week are, for whoever wants to see when there is room. Only where the [stretch] has every one of them twice. */
+    private fun fullest(kept: List<Pair<Event, LocalDate>>, stretch: Days.Span, greek: Boolean): String? {
+        if (stretch.days < 14) return null
+        val each = (1..7).map { weekday -> weekday to kept.count { it.second.dayOfWeek.value == weekday }.toDouble() / times(weekday, stretch) }
+        val full = each.maxByOrNull { it.second }!!
+        val empty = each.minByOrNull { it.second }!!
+        if (full.second - empty.second < 1) return null
+        fun day(weekday: Int) = (if (greek) WEEK_GREEK else WEEK)[weekday - 1]
+        fun mean(value: Double) = Facts.written(value, greek, 1)
+        val one = mean(full.second) == "1"
+        return say(
+            greek,
+            "Fullest day of the week: ${day(full.first)}, with ${mean(full.second)} ${if (one) "entry" else "entries"} on average. Emptiest: ${day(empty.first)}, with ${mean(empty.second)}.",
+            "Πιο γεμάτη μέρα της εβδομάδας: ${day(full.first)}, με ${mean(full.second)} ${if (one) "καταχώριση" else "καταχωρίσεις"} κατά μέσο όρο. Πιο άδεια: ${day(empty.first)}, με ${mean(empty.second)}.",
+        )
+    }
+
+    /**
+     * The rules that a [stretch] of the calendar goes by: what is on the same days of the week, and at what time. It is
+     * counted, so that "every Monday" is every Monday that there was, and of what was on most of them the number is said.
+     */
+    private fun rules(events: List<Event>, stretch: Days.Span, zone: ZoneId, today: LocalDate, greek: Boolean): String {
+        val named = named(stretch, today, greek)
+        val kept = within(events, stretch, zone)
+        if (kept.isEmpty()) return nothing(named, greek)
+        val long = stretch.days >= 14
+        val (again, once) = alike(kept).partition { it.size >= 2 }
+        val steady = ArrayList<String>()
+        val loose = ArrayList<String>()
+        fun often(count: Int) = say(greek, "$count ${if (count == 1) "time" else "times"}", "$count ${if (count == 1) "φορά" else "φορές"}")
+        for (group in again) {
+            val title = title(group.first().first, greek)
+            val dates = group.map { it.second }.distinct()
+            // The days of the week that it is on more often than not.
+            val on = dates.groupingBy { it.dayOfWeek.value }.eachCount().filter { (weekday, count) -> count * 2 > times(weekday, stretch) }.toSortedMap()
+            if (on.isEmpty()) {
+                loose += "$title (${often(group.size)})"
+                continue
             }
-            val full = each.maxByOrNull { it.second }!!
-            val empty = each.minByOrNull { it.second }!!
-            if (full.second - empty.second >= 1) {
-                fun day(weekday: Int) = Days.weekday(stretch.from.plusDays(((weekday - stretch.from.dayOfWeek.value + 7) % 7).toLong()), greek)
-                fun mean(value: Double) = Facts.written(value, greek, 1)
-                val one = mean(full.second) == "1"
-                lines += say(
-                    greek,
-                    "Fullest day of the week: ${day(full.first)}, with ${mean(full.second)} ${if (one) "entry" else "entries"} on average. Emptiest: ${day(empty.first)}, with ${mean(empty.second)}.",
-                    "Πιο γεμάτη μέρα της εβδομάδας: ${day(full.first)}, με ${mean(full.second)} ${if (one) "καταχώριση" else "καταχωρίσεις"} κατά μέσο όρο. Πιο άδεια: ${day(empty.first)}, με ${mean(empty.second)}.",
-                )
+            val hit = on.values.sum()
+            val chances = on.keys.sumOf { times(it, stretch) }
+            val usual = group.groupingBy { hours(it.first, zone, greek) }.eachCount().maxByOrNull { it.value }!!
+            val time = when {
+                usual.value == group.size -> usual.key
+                usual.value * 2 >= group.size -> say(greek, "mostly ", "συνήθως ") + usual.key
+                else -> say(greek, "at changing hours", "σε ώρες που αλλάζουν")
+            }
+            val days = regular(on.keys, every = long && hit == chances, mostly = hit < chances, greek) +
+                (if (hit < chances) say(greek, " ($hit of $chances)", " ($hit από τις $chances)") else "")
+            val besides = (dates.size - hit).takeIf { it > 0 }?.let { say(greek, ", and ${often(it)} on another day", ", και ${often(it)} άλλη μέρα") }.orEmpty()
+            steady += "${days.replaceFirstChar { it.uppercase() }}, $time: $title$besides"
+        }
+        val lines = ArrayList<String>()
+        lines += if (steady.isEmpty()) {
+            say(greek, "No rule shows in the calendar, $named: nothing is on the same day every week.", "Στο ημερολόγιο δεν φαίνεται κανένας κανόνας, $named: τίποτα δεν είναι σταθερά την ίδια μέρα.")
+        } else {
+            say(greek, "The rules of your schedule, as the calendar has them, $named:", "Οι κανόνες του προγράμματός σου, όπως βγαίνουν από το ημερολόγιο, $named:")
+        }
+        steady.take(MOST_AGAIN).forEachIndexed { index, rule -> lines += "${index + 1}. $rule" }
+        (steady.size - MOST_AGAIN).takeIf { it > 0 }?.let { lines += say(greek, "And $it more.", "Και $it ακόμη.") }
+        fun told(all: List<String>, most: Int) = all.take(most).joinToString(", ") + (if (all.size > most) say(greek, " and ${all.size - most} more", " και ${all.size - most} ακόμη") else "") + "."
+        if (loose.isNotEmpty()) lines += say(greek, "Again, but on no steady day: ", "Επαναλαμβάνονται χωρίς σταθερή μέρα: ") + told(loose, MOST_ONCE)
+        if (once.isNotEmpty()) lines += say(greek, "Only once: ", "Μόνο μία φορά: ") + told(once.map { (single) -> "${title(single.first, greek)} (${Days.day(single.second, greek, today)})" }, MOST_ONCE)
+        fullest(kept, stretch, greek)?.let { lines += it }
+        if (!long) {
+            lines += say(
+                greek,
+                "That is from ${Days.count(stretch.days, false)} only. For rules that hold, ask me about the last 4 weeks.",
+                "Είναι μόνο από ${Days.count(stretch.days, true)}. Για πιο σίγουρους κανόνες, ζήτησέ μου τις τελευταίες 4 εβδομάδες.",
+            )
+        }
+        return lines.joinToString("\n")
+    }
+
+    /** Days of the week as a rule names them: every one of them, most of them, or, of a stretch too short to say, the days alone. */
+    private fun regular(on: Set<Int>, every: Boolean, mostly: Boolean, greek: Boolean): String {
+        fun joined(names: List<String>) = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + say(greek, " and ", " και ") + names.last()
+        return when {
+            on.size == 7 -> if (mostly) say(greek, "almost every day", "σχεδόν κάθε μέρα") else say(greek, "every day", "κάθε μέρα")
+            on == setOf(1, 2, 3, 4, 5) -> when {
+                every -> say(greek, "every day from Monday to Friday", "κάθε μέρα από Δευτέρα έως Παρασκευή")
+                mostly -> say(greek, "mostly from Monday to Friday", "συνήθως από Δευτέρα έως Παρασκευή")
+                else -> say(greek, "Monday to Friday", "Δευτέρα έως Παρασκευή")
+            }
+            on == setOf(6, 7) -> when {
+                every -> say(greek, "every weekend", "κάθε Σαββατοκύριακο")
+                mostly -> say(greek, "mostly at weekends", "συνήθως τα Σαββατοκύριακα")
+                else -> say(greek, "Saturday and Sunday", "Σάββατο και Κυριακή")
+            }
+            else -> joined(on.map { (if (greek) WEEK_GREEK else WEEK)[it - 1] }).let { names ->
+                when {
+                    every -> say(greek, "every ", "κάθε ") + names
+                    mostly -> say(greek, "mostly on ", "συνήθως ") + names
+                    else -> names
+                }
             }
         }
-        return head + "\n" + lines.joinToString("\n")
     }
 
     /**

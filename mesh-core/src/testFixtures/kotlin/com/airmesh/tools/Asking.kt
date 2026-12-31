@@ -156,6 +156,13 @@ internal object Asking {
      * model: one, or the two boxes that hold messages. With none, a model decides as ever.
      */
     val clear: List<Pair<String, String>> = listOf(
+        // Rules, habits and a summary of the calendar are counted. The first as it was asked on a phone, which answered with a list of one day.
+        "Για δες τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες για το πρόγραμμα μου" to "calendar",
+        "Βγάλε κανόνες για το πρόγραμμά μου" to "calendar", "Τι συνήθειες έχω στο πρόγραμμά μου τον τελευταίο μήνα;" to "calendar",
+        "Τι κανόνες βλέπεις στο πρόγραμμά μου;" to "calendar", "Τι επαναλαμβάνεται στο ημερολόγιό μου;" to "calendar",
+        "Κάνε μια περίληψη του ημερολογίου μου για αυτή την εβδομάδα" to "calendar", "Κάνε μου μια περίληψη της εβδομάδας μου" to "calendar",
+        "Look at my calendar for the last 3 weeks and work out the rules of my schedule" to "calendar", "Summarize my week" to "calendar",
+        "What patterns do you see in my schedule over the past month?" to "calendar",
         // Which day is the fullest is said by the days against each other, and whether there is time for the gym by the day.
         "Ποια μέρα είμαι πιο φορτωμένος;" to "calendar", "Which day am I busiest?" to "calendar", "Ποια μέρα έχω τα περισσότερα ραντεβού;" to "calendar",
         "Θα προλάβω να πάω γυμναστήριο σήμερα;" to "calendar", "Τι ώρα να φύγω για να προλάβω τον οδοντίατρο;" to "calendar", "Πότε να διαβάσω για τον οδοντίατρο;" to "calendar",
@@ -272,17 +279,13 @@ internal object Asking {
      * The tool is read without a model being asked whether, and a model answers from it. Each with that tool.
      */
     val fed: List<Pair<String, String>> = listOf(
-        // As it was asked on a phone, which answered with a list of one day.
-        "Για δες τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες για το πρόγραμμα μου" to "calendar",
+        "Δες το πρόγραμμα των τελευταίων 3 εβδομάδων και πες μου τι να βελτιώσω" to "calendar", "Ανάλυσε το πρόγραμμά μου των τελευταίων 2 εβδομάδων" to "calendar",
+        "Look at my calendar for the last 3 weeks and tell me what you think" to "calendar",
         "Να πάρω ομπρέλα για το γήπεδο;" to "outside", "Τι να φορέσω στο γραφείο αύριο;" to "outside",
-        "Βγάλε κανόνες για το πρόγραμμά μου" to "calendar", "Τι συνήθειες έχω στο πρόγραμμά μου τον τελευταίο μήνα;" to "calendar",
-        "Κάνε μια περίληψη του ημερολογίου μου για αυτή την εβδομάδα" to "calendar", "Τι λες για το πρόγραμμά μου αύριο;" to "calendar",
-        "Look at my calendar for the last 3 weeks and work out the rules of my schedule" to "calendar", "Summarize my week" to "calendar",
-        "What patterns do you see in my schedule over the past month?" to "calendar",
+        "Τι λες για το πρόγραμμά μου αύριο;" to "calendar",
         "Πρέπει να φορτίσω το κινητό;" to "battery", "Πόση μπαταρία έχω και βγάλε συμπέρασμα" to "battery",
         "Φτάνει η μπαταρία μέχρι το βράδυ;" to "battery", "Will my battery last until tonight?" to "battery",
         "Τι να φορέσω στο ραντεβού απόψε;" to "outside", "Τι να φορέσω στον γάμο της ξαδέρφης μου το Σάββατο;" to "outside", "What should I wear to the wedding tonight?" to "outside", "Τι να φορέσω αύριο στον γάμο;" to "outside",
-        "Κάνε μου μια περίληψη της εβδομάδας μου" to "calendar",
         // What a task says outright that it is to be answered from is read for it, whatever else it asks.
         "Τι να μαγειρέψω με ό,τι έχω στη λίστα για ψώνια;" to "lists", "What can I cook with what is on my shopping list?" to "lists",
     )
@@ -396,9 +399,10 @@ internal object Asking {
         "Do I have missed calls and are there any new messages?" to listOf("Do I have missed calls" to "calls", "are there any new messages" to "sms chats"),
         // What only says what to make of the thing before it is no thing of its own.
         "Για δες τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες για το πρόγραμμα μου" to
-            listOf("Για δες τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες για το πρόγραμμα μου" to ""),
+            listOf("Για δες τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες για το πρόγραμμα μου" to "calendar"),
         "Πόση μπαταρία έχω και βγάλε συμπέρασμα" to listOf("Πόση μπαταρία έχω και βγάλε συμπέρασμα" to ""),
-        "Look at my calendar for the last 3 weeks and work out the rules of my schedule" to listOf("Look at my calendar for the last 3 weeks and work out the rules of my schedule" to ""),
+        "Look at my calendar for the last 3 weeks and work out the rules of my schedule" to listOf("Look at my calendar for the last 3 weeks and work out the rules of my schedule" to "calendar"),
+        "Δες το πρόγραμμα των τελευταίων 3 εβδομάδων και πες μου τι να βελτιώσω" to listOf("Δες το πρόγραμμα των τελευταίων 3 εβδομάδων και πες μου τι να βελτιώσω" to ""),
         // What is to be made of something else is: the news are not in the calendar.
         "Δείξε μου το ημερολόγιο αύριο και συνόψισε τα νέα" to listOf("Δείξε μου το ημερολόγιο αύριο" to "calendar", "συνόψισε τα νέα" to ""),
         "Πού είμαι και τι να φορέσω;" to listOf("Πού είμαι" to "location", "τι να φορέσω" to "outside"),

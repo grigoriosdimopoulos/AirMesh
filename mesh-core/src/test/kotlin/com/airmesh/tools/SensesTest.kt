@@ -126,6 +126,21 @@ class SensesTest {
         // The question from a phone that was shown six lines of one day for an answer.
         val rules = "Για δες τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες για το πρόγραμμα μου"
         assertEquals(listOf("calendar"), suited(rules))
+        assertEquals(listOf("calendar"), sure(rules), "What can be counted is not left to a model, which put the gym on Tuesdays")
+        assertEquals(
+            "Οι κανόνες του προγράμματός σου, όπως βγαίνουν από το ημερολόγιο, Τρίτη 8 Δεκεμβρίου έως Τρίτη 29 Δεκεμβρίου:\n" +
+                "1. Κάθε μέρα, 08:00–09:00: Τρέξιμο\n" +
+                "2. Κάθε μέρα από Δευτέρα έως Παρασκευή, 09:00–10:00: Διάβασμα\n" +
+                "3. Κάθε Δευτέρα, Τετάρτη και Παρασκευή, 10:00–12:00: Γυμναστική\n" +
+                "4. Κάθε Τρίτη και Πέμπτη, συνήθως 17:00–18:30: Αγγλικά\n" +
+                "5. Κάθε Κυριακή, 14:00–16:00: Φαγητό με γονείς\n" +
+                "Μόνο μία φορά: Κομμωτήριο (Τετάρτη 23 Δεκεμβρίου), Οδοντίατρος (Τρίτη 29 Δεκεμβρίου), Γυμναστήριο (Τρίτη 29 Δεκεμβρίου).\n" +
+                "Πιο γεμάτη μέρα της εβδομάδας: Τρίτη, με 3,5 καταχωρίσεις κατά μέσο όρο. Πιο άδεια: Σάββατο, με 1.",
+            said("calendar", rules),
+        )
+        // Asked what to make of it, a model answers, from everything that was counted.
+        val advice = "Δες το πρόγραμμα των τελευταίων 3 εβδομάδων και πες μου τι να βελτιώσω"
+        assertEquals(emptyList(), sure(advice))
         assertEquals(
             "Ημερολόγιο, Τρίτη 8 Δεκεμβρίου έως Τρίτη 29 Δεκεμβρίου (22 μέρες): 60 καταχωρίσεις σε 22 μέρες.\n" +
                 "Τι επαναλαμβάνεται:\n" +
@@ -139,8 +154,15 @@ class SensesTest {
                 "- Οδοντίατρος: Τρίτη 29 Δεκεμβρίου, 10:30–11:15\n" +
                 "- Γυμναστήριο: Τρίτη 29 Δεκεμβρίου, 18:00–19:30\n" +
                 "Πιο γεμάτη μέρα της εβδομάδας: Τρίτη, με 3,5 καταχωρίσεις κατά μέσο όρο. Πιο άδεια: Σάββατο, με 1.",
-            said("calendar", rules),
+            said("calendar", advice),
         )
+        // An answer that puts something on other days has not said what was found, and the list is put below it.
+        said("calendar", advice).let { found ->
+            val told = "Τρέξιμο κάθε μέρα 08:00–09:00, διάβασμα από Δευτέρα μέχρι Παρασκευή 09:00–10:00.\nΓυμναστική κάθε Δευτέρα, Τετάρτη και Παρασκευή 10:00–12:00.\nΑγγλικά Τρίτη και Πέμπτη 17:00–18:30.\n" +
+                "Φαγητό με γονείς τις Κυριακές 14:00–16:00.\nΚομμωτήριο 23 Δεκεμβρίου 17:00–18:00, οδοντίατρος 29 Δεκεμβρίου 10:30–11:15, γυμναστήριο 18:00–19:30."
+            assertTrue(tool("calendar").says(told, found, advice), found)
+            assertFalse(tool("calendar").says(told.replace("κάθε Δευτέρα, Τετάρτη", "κάθε Τρίτη, Τετάρτη"), found, advice))
+        }
         // Asked only to show them, it lists them: so many that each day has a line, and of a stretch that is over, the days nearest to today.
         assertSays(
             "calendar", "Δες το πρόγραμμα των τελευταίων 3 εβδομάδων", "Τρίτη 8 Δεκεμβρίου έως Τρίτη 29 Δεκεμβρίου (60):\n- Τετάρτη 16 Δεκεμβρίου: 08:00–09:00 Τρέξιμο · 09:00–10:00 Διάβασμα · 10:00–12:00 Γυμναστική\n",
@@ -161,15 +183,32 @@ class SensesTest {
         assertTrue(said("calendar", "Τι έκανα τις τελευταίες 2 εβδομάδες").length < 1_800, "All of it is short enough for a model to read")
         // Without a stretch it is the weeks around today.
         assertSays(
-            "calendar", "Τι συνήθειες έχω στο πρόγραμμά μου;", "Ημερολόγιο, Τρίτη 1 Δεκεμβρίου έως Τρίτη 5 Ιανουαρίου 2027 (36 μέρες): 101 καταχωρίσεις σε 36 μέρες.",
-            "- Τρέξιμο: όλες τις μέρες της εβδομάδας, πάντα 08:00–09:00 (36 φορές, 36 ώρες συνολικά)", "Και 2 ακόμη που ήταν μία φορά.",
+            "calendar", "Τι συνήθειες έχω στο πρόγραμμά μου;", "Τρίτη 1 Δεκεμβρίου έως Τρίτη 5 Ιανουαρίου 2027:\n1. Κάθε μέρα, 08:00–09:00: Τρέξιμο\n",
+            "Μόνο μία φορά: Κομμωτήριο (Τετάρτη 23 Δεκεμβρίου), Οδοντίατρος (Τρίτη 29 Δεκεμβρίου), ", " και 2 ακόμη.",
+        )
+        assertSays("calendar", "Τι λες για το πρόγραμμά μου;", "Ημερολόγιο, Τρίτη 1 Δεκεμβρίου έως Τρίτη 5 Ιανουαρίου 2027 (36 μέρες): 101 καταχωρίσεις σε 36 μέρες.", "Και 2 ακόμη που ήταν μία φορά.")
+        // Of the mornings, those of the mornings. And a week is too short to call anything a rule.
+        said("calendar", "Τι συνήθειες έχω τα πρωινά στο πρόγραμμά μου;").let { assertTrue("Γυμναστική" in it && "Αγγλικά" !in it, it) }
+        assertSays(
+            "calendar", "Βγάλε κανόνες από το πρόγραμμά μου αυτή την εβδομάδα", "\n3. Δευτέρα, Τετάρτη και Παρασκευή, 10:00–12:00: Γυμναστική\n",
+            "\nΕίναι μόνο από 7 μέρες. Για πιο σίγουρους κανόνες, ζήτησέ μου τις τελευταίες 4 εβδομάδες.",
         )
         // "My week" is this one.
         assertSays(
             "calendar", "Summarize my week", "Calendar, Monday 28 December to Sunday 3 January 2027 (7 days): 24 entries on 7 days.", "What comes again:",
             "- Διάβασμα: Monday to Friday, always 09:00–10:00 (5 times, 5 hours in all)", "- Αγγλικά: Tuesday, Thursday, always 17:00–18:30 (2 times, 3 hours in all)", "Once:", "- Γενέθλια Νίκου: Thursday 31 December, all day",
         )
-        assertSays("calendar", "What patterns do you see in my schedule over the past month?", "Sunday 29 November to Tuesday 29 December (31 days)", "- Αγγλικά: Tuesday, Thursday, mostly 17:00–18:30 (9 times, 13.5 hours in all)")
+        assertSays(
+            "calendar", "What patterns do you see in my schedule over the past month?", "The rules of your schedule, as the calendar has them, Sunday 29 November to Tuesday 29 December:\n",
+            // The first of the month was a Tuesday, and there was nothing before it.
+            ". Every Tuesday and Thursday, mostly 17:00–18:30: Αγγλικά\n",
+        )
+        // What was on most of the days and not on all of them is not called every. What has no day of its own is no rule.
+        pocket.events.removeAll { it.title == "Γυμναστική" && it.from.toString().startsWith("2026-12-1") }
+        for (day in listOf("2026-12-09", "2026-12-14", "2026-12-19")) pocket.events += Event("Καφές με Νίκο", java.time.Instant.parse("${day}T16:00:00Z"), java.time.Instant.parse("${day}T17:00:00Z"))
+        assertSays(
+            "calendar", rules, ". Συνήθως Δευτέρα και Τετάρτη (4 από τις 6), 10:00–12:00: Γυμναστική, και 1 φορά άλλη μέρα\n", "\nΕπαναλαμβάνονται χωρίς σταθερή μέρα: Καφές με Νίκο (3 φορές).\n",
+        )
         // One day is one day, whatever is to be made of it.
         assertSays("calendar", "Τι λες για το πρόγραμμά μου αύριο;", "Αύριο, Τετάρτη 30 Δεκεμβρίου:", "- 08:00–09:00 Τρέξιμο", "- 13:30–14:30 Φαγητό με τη Μαρία")
         assertSays("calendar", "Πώς είναι η μέρα μου;", "Σήμερα, Τρίτη 29 Δεκεμβρίου:", "- 10:30–11:15 Οδοντίατρος")
