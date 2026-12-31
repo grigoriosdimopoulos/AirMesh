@@ -156,6 +156,11 @@ internal object Asking {
      * model: one, or the two boxes that hold messages. With none, a model decides as ever.
      */
     val clear: List<Pair<String, String>> = listOf(
+        // Which day is the fullest is said by the days against each other, and whether there is time for the gym by the day.
+        "Ποια μέρα είμαι πιο φορτωμένος;" to "calendar", "Which day am I busiest?" to "calendar", "Ποια μέρα έχω τα περισσότερα ραντεβού;" to "calendar",
+        "Θα προλάβω να πάω γυμναστήριο σήμερα;" to "calendar", "Τι ώρα να φύγω για να προλάβω τον οδοντίατρο;" to "calendar", "Πότε να διαβάσω για τον οδοντίατρο;" to "calendar",
+        // When there is room is said by the hours that nothing is in, whatever the room is for.
+        "Πότε έχω χρόνο να διαβάσω;" to "calendar", "Έχω χρόνο για καφέ αύριο το απόγευμα;" to "calendar", "Do I have time for a run tomorrow?" to "calendar",
         "Τι έχω αύριο;" to "calendar", "Έχω κάτι την Πέμπτη;" to "calendar", "Τι ραντεβού έχω αυτή την εβδομάδα;" to "calendar",
         "What's on my calendar next week?" to "calendar", "Πότε έχω θέατρο;" to "calendar", "Έχω αδιάβαστα SMS;" to "sms",
         "Τι SMS μου έστειλε ο Νίκος;" to "sms", "Βρες το μήνυμα με τον κωδικό" to "sms chats", "Do I have any new text messages?" to "sms",
@@ -252,7 +257,9 @@ internal object Asking {
         "Πρέπει να φορτίσω το κινητό;" to "battery", "Γιατί αδειάζει τόσο γρήγορα η μπαταρία μου;" to "battery", "Πόση μπαταρία έχω και βγάλε συμπέρασμα" to "battery",
         "Φτάνει η μπαταρία μέχρι το βράδυ;" to "battery", "Will my battery last until tonight?" to "battery",
         "Τι να φορέσω στο ραντεβού απόψε;" to "outside", "Τι να φορέσω στον γάμο της ξαδέρφης μου το Σάββατο;" to "outside", "What should I wear to the wedding tonight?" to "outside", "Τι να φορέσω αύριο στον γάμο;" to "outside",
-        "Κάνε μου μια περίληψη της εβδομάδας μου" to "calendar", "Ποια μέρα είμαι πιο φορτωμένος;" to "calendar", "Which day am I busiest?" to "calendar",
+        "Κάνε μου μια περίληψη της εβδομάδας μου" to "calendar",
+        // What a task says outright that it is to be answered from is read for it, whatever else it asks.
+        "Τι να μαγειρέψω με ό,τι έχω στη λίστα για ψώνια;" to "lists", "What can I cook with what is on my shopping list?" to "lists",
     )
 
     /** The tools that do something, by the word the agents call them. */

@@ -205,7 +205,19 @@ class SensesTest {
         assertSays("calendar", "Πόσες ώρες αγγλικά έκανα τον Δεκέμβριο;", "10 καταχωρίσεις σε 10 μέρες.", "- Αγγλικά: Τρίτη, Πέμπτη, συνήθως 17:00–18:30 (10 φορές, 15 ώρες συνολικά)")
         assertEquals(emptyList(), suited("Πόσες φορές έχει πάει ο άνθρωπος στο φεγγάρι;"), "What is in no calendar is not counted in one")
         // Which day is the fullest is read off what comes again.
-        assertSays("calendar", "Ποια μέρα είμαι πιο φορτωμένος", "101 καταχωρίσεις σε 36 μέρες.", "Πιο γεμάτη μέρα της εβδομάδας: Τετάρτη, με 3,6 καταχωρίσεις κατά μέσο όρο. Πιο άδεια: Σάββατο, με 1.")
+        assertEquals(
+            "Ημερολόγιο, Τρίτη 1 Δεκεμβρίου έως Τρίτη 5 Ιανουαρίου 2027 (36 μέρες): 101 καταχωρίσεις σε 36 μέρες.\nΚαταχωρίσεις την ημέρα, κατά μέσο όρο:\n" +
+                "- Δευτέρα: 3,2\n- Τρίτη: 3,3\n- Τετάρτη: 3,6\n- Πέμπτη: 3,2\n- Παρασκευή: 3,2\n- Σάββατο: 1\n- Κυριακή: 2\n" +
+                "Πιο γεμάτη μέρα της εβδομάδας: Τετάρτη, με 3,6 καταχωρίσεις κατά μέσο όρο. Πιο άδεια: Σάββατο, με 1.",
+            said("calendar", "Ποια μέρα είμαι πιο φορτωμένος"),
+        )
+        // Of a week, its days one by one, and two that have the same are the fullest together.
+        assertEquals(
+            "Calendar, Monday 28 December to Sunday 3 January 2027 (7 days): 24 entries on 7 days.\n- Monday 28 December: 3\n- Tuesday 29 December: 5\n" +
+                "- Wednesday 30 December: 5\n- Thursday 31 December: 4\n- Friday 1 January 2027: 4\n- Saturday 2 January 2027: 1\n- Sunday 3 January 2027: 2\n" +
+                "Fullest days: Tuesday 29 December and Wednesday 30 December, with 5 entries each. Emptiest: Saturday 2 January 2027, with 1.",
+            said("calendar", "Which day of this week am I busiest?"),
+        )
 
         // What somebody did on a day is, as far as a phone knows, what its calendar says.
         assertEquals("Χθες, Δευτέρα 28 Δεκεμβρίου:\n- 08:00–09:00 Τρέξιμο\n- 09:00–10:00 Διάβασμα\n- 10:00–12:00 Γυμναστική", said("calendar", "Τι έκανα χθες;"))

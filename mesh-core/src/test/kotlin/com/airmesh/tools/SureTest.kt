@@ -84,6 +84,18 @@ class SureTest {
     }
 
     @Test
+    fun `what only asks what to do about the thing before it is nothing to look up`() {
+        listOf(
+            "να πουλήσω", "να πουλήσω τώρα", "αξίζει να αγοράσω τώρα", "πρέπει να ανησυχώ", "να το κρατήσω ή να το πουλήσω", "θα προλάβω", "μήπως να περιμένω",
+            "should I sell", "is it worth buying now", "should I worry", "do I need to hurry",
+        ).forEach { assertTrue(leaning(it), it) }
+        listOf(
+            "θα κερδίσει ο Ολυμπιακός", "να πάρω ομπρέλα", "αξίζει να αγοράσω δολάρια", "τι να δω στο σινεμά", "πόσο κάνει το ευρώ", "θα βρέξει αύριο",
+            "πρέπει να δηλώσω τα κρυπτονομίσματα στην εφορία", "should I buy Tesla shares now", "what is the weather", "will Arsenal win",
+        ).forEach { assertTrue(!leaning(it), it) }
+    }
+
+    @Test
     fun `a tool is only sure of a task that it is for`() {
         (Asking.all + Asking.traps + Asking.clear.map { it.first } + Asking.twofold.map { it.first }).forEach { task ->
             assertTrue(suited(task).containsAll(sure(task)), task)

@@ -106,7 +106,7 @@ class Errand internal constructor(
      * that has no tools. And when no tool found anything, the model says so and answers from what it
      * knows: who somebody was it can tell without an encyclopedia, and the weather it cannot.
      */
-    fun answering(done: List<Done>, told: Collection<Found> = emptyList(), recalled: Boolean = true): Thought {
+    fun answering(done: List<Done>, told: Collection<Found> = emptyList(), recalled: Boolean = true, advised: Boolean = false): Thought {
         // Of a tool that the owner keeps closed there is nothing to tell a model: the owner is told, in words that are not its own.
         val found = done.flatMap { it.found }.filter { !it.closed && !it.away && !it.stands && it !in told }
         // What a tool was sure of has been [told] to whoever asked, as the tool said it. A model that knows it goes on from there.
@@ -127,7 +127,7 @@ class Errand internal constructor(
                     }
                 }
                 if (found.isEmpty()) {
-                    if (said.isEmpty()) addAll(plain.question) else addAll(asked + Passage("\n\n$closing.$ONCE"))
+                    if (said.isEmpty()) addAll(plain.question) else addAll(asked + Passage("\n\n$closing.$ONCE" + if (advised) THEIRS else ""))
                     return@buildList
                 }
                 val worked = found.any { it.worked }
@@ -233,6 +233,13 @@ class Errand internal constructor(
 
         /** What keeps a small model from saying it all again, which it does, and not always as it was found. */
         private const val ONCE = " Write only what the task asks for. Do not write again what was found: it has been read."
+
+        /**
+         * For a task that asks what to do about what was found: whether to sell, to buy, to go. A small model that is not
+         * told this decides it, in three words and from nothing: "buy now".
+         */
+        private const val THEIRS = " The task asks what to do. Do not decide that for whoever asked, and do not tell them to buy, to sell, to wait or to go: " +
+            "say in a sentence or two what the finding means for it, and that the decision is theirs."
 
         /** How a tool is told of that the model has not heard of so far. */
         private const val ONE_MORE = "There is one more tool from now on:\n"

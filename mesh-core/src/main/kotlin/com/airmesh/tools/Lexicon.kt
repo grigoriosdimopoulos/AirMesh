@@ -103,7 +103,8 @@ class Dictionary(private val web: Web) : Sense() {
         private const val WORDS = 2
         private const val LONGEST = 40
         private const val LENGTH = 240
-        private const val GREEK = "https://el.wiktionary.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&formatversion=2"
+        // The page as it is laid out, and not as plain text: only its lists tell a meaning from an example below it.
+        private const val GREEK = "https://el.wiktionary.org/w/api.php?action=query&prop=extracts&redirects=1&format=json&formatversion=2"
 
         private const val NOUN = "η λεξη |ο οροσ |η φραση |η εκφραση |το ρημα |το επιθετο |το ονομα "
         private const val OF_NOUN = "τησ λεξησ |του ορου |τησ φρασησ |τησ εκφρασησ |του ρηματοσ |του επιθετου "
@@ -136,8 +137,11 @@ class Dictionary(private val web: Web) : Sense() {
             "ετυμολογ|προφορ|αναφορ|πηγεσ|πηγη|σημειωσ|συνδεσμ|δειτε|βλεπε|βιβλιογραφ|κλιση|συγγενικ|συνωνυμ|αντιθετ|αντωνυμ|μεταφρασ|εκφρασεισ|παραγωγ|συνθετ|πολυλεκτικ|παροιμι|" +
                 "αλλεσ μορφεσ|συμφραστικ|ομορριζ|υπωνυμ|υπερωνυμ|ταυτοσημ|μεταγραφ|συλλαβισμ",
         )
-        private val note = Regex("^(?:Κατηγορία|Category):|στο\\s+Βικιλεξικό|στη\\s+Βικιπαίδεια")
-        private val heading = Regex("^(={2,5})\\s*(.+?)\\s*=+\\s*$")
+        private val heading = Regex("(?is)<h([2-6])\\b[^>]*>(.*?)</h\\1\\s*>")
+        private val numbered = Regex("(?i)<ol\\b[^>]*>")
+        private val lists = Regex("(?i)<(/?)(ol|ul|dl|li)\\b[^>]*>")
+        private val edited = Regex("\\[[^\\]]*\\]")
+        private val spaces = Regex("\\s+")
 
         /** The word that [task] asks about, as it writes it, where it asks about one. */
         fun word(task: String): String? {
@@ -153,44 +157,42 @@ class Dictionary(private val web: Web) : Sense() {
         }
 
         /**
-         * What a page of the Greek dictionary says a word means: the lines below each part of speech, in the first
-         * language that the page has the word in. Not the line that repeats the word with its gender, not the examples,
-         * which stand further in, and not what follows under smaller headings.
+         * What a page of the Greek dictionary says a word means, read off the page as it is laid out: below each part
+         * of speech of the first language that the page has the word in, the numbered list of its meanings. What stands
+         * further in below a meaning is none: an example, a quotation, a pointer to somewhere else. In plain text those
+         * are lines like the meanings themselves, and "run and call an ambulance!" was listed as what running means.
          */
-        fun entry(title: String, text: String): Entry? {
+        fun entry(title: String, html: String): Entry? {
+            val heads = heading.findAll(html).map { Triple(it.range, it.groupValues[1].toInt(), Html.plain(it.groupValues[2]).replace(edited, "").replace(spaces, " ").trim()) }.toList()
             val kinds = ArrayList<Pair<String, List<String>>>()
             var languages = 0
-            var kind: String? = null
-            var head = false
-            var meanings = ArrayList<String>()
-            fun close() {
-                kind?.let { if (meanings.isNotEmpty()) kinds += it to meanings.take(MEANINGS).map { meaning -> clipped(meaning, LENGTH) } }
-                kind = null
-                meanings = ArrayList()
+            for ((index, head) in heads.withIndex()) {
+                val (range, level, name) = head
+                if (level == 2 && ++languages > 1) break
+                // A part of speech stands one or two steps below its language: two where a word has more than one origin.
+                if (level !in 3..4 || name.isEmpty() || other.containsMatchIn(flat(name))) continue
+                val meanings = listed(html.substring(range.last + 1, heads.getOrNull(index + 1)?.first?.first ?: html.length))
+                if (meanings.isNotEmpty()) kinds += name to meanings.take(MEANINGS).map { clipped(it, LENGTH) }
             }
-            for (line in text.lineSequence()) {
-                val mark = heading.find(line)
-                when {
-                    mark != null -> {
-                        close()
-                        val level = mark.groupValues[1].length
-                        if (level == 2 && ++languages > 1) break
-                        if (level == 3 && !other.containsMatchIn(flat(mark.groupValues[2]))) {
-                            kind = mark.groupValues[2]
-                            head = true
-                        }
-                    }
-                    kind == null || line.isBlank() -> Unit
-                    line.first().isWhitespace() || line.first() in "※≈→*" || note.containsMatchIn(line) -> Unit
-                    head -> {
-                        head = false
-                        if (!flat(line).startsWith(flat(title))) meanings += line.trim()
-                    }
-                    else -> meanings += line.trim()
+            return kinds.take(KINDS).takeIf { it.isNotEmpty() }?.let { Entry(title, it) }
+        }
+
+        /** The lines of the first numbered list in [html], each without the lists that stand further in below it. */
+        private fun listed(html: String): List<String> {
+            val opening = numbered.find(html) ?: return emptyList()
+            val items = ArrayList<StringBuilder>()
+            var inside = 0
+            var at = opening.range.last + 1
+            for (tag in lists.findAll(html, at)) {
+                if (inside == 0) items.lastOrNull()?.append(html, at, tag.range.first)
+                at = tag.range.last + 1
+                val closes = tag.groupValues[1].isNotEmpty()
+                when (tag.groupValues[2].lowercase()) {
+                    "li" -> if (!closes && inside == 0) items += StringBuilder()
+                    else -> if (!closes) inside++ else if (inside == 0) break else inside--
                 }
             }
-            close()
-            return kinds.take(KINDS).takeIf { it.isNotEmpty() }?.let { Entry(title, it) }
+            return items.map { Html.plain(it.toString()).replace(spaces, " ").trim().trimEnd(':', ';', ',').trim() }.filter { it.length > 1 }
         }
     }
 }
@@ -282,13 +284,16 @@ class OnThisDay(private val web: Web, private val clock: () -> Instant = Instant
     }
 
     /** What the English encyclopedia chose for the [day], from the oldest to the newest. */
+    private val stranded = Regex("\\s+([,.;:])")
+
     private suspend fun inEnglish(day: LocalDate): List<Pair<String, String>> {
         val month = day.monthValue.toString().padStart(2, '0')
         val date = day.dayOfMonth.toString().padStart(2, '0')
         return Json.read(web.read("https://en.wikipedia.org/api/rest_v1/feed/onthisday/selected/$month/$date", most = Web.MOST).text).of("selected").items()
             .mapNotNull { event ->
                 val year = event.of("year").number()?.toInt() ?: return@mapNotNull null
-                val text = event.of("text").word()?.trim() ?: return@mapNotNull null
+                // A name that the encyclopedia links to is followed by a space there, also in front of a comma: "Ottawa , then".
+                val text = event.of("text").word()?.replace(stranded, "$1")?.trim() ?: return@mapNotNull null
                 year to clipped(text, LENGTH)
             }
             .sortedBy { it.first }

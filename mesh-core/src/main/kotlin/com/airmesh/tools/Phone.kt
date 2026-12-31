@@ -316,6 +316,18 @@ class Agenda(
 
     override fun ready(): Boolean = open()
 
+    /**
+     * An answer that has the days and hours of every line of a list in it says the list. The line above the list,
+     * which says what stretch and what hours it is about, is not for an answer to repeat, and neither is what stands
+     * in brackets behind a line, like how many hours something took in all: with those, an answer that had left
+     * nothing out still got the whole list put below it a second time.
+     */
+    override fun says(answer: String, found: String, task: String): Boolean {
+        val listed = found.lineSequence().filter { it.startsWith("- ") }.toList()
+        return Facts.said(answer, if (listed.size < 2) found else listed.joinToString("\n") { it.replace(bracketed, "") })
+    }
+    private val bracketed = Regex("\\s*\\([^()]*\\)")
+
     override val hints = beginnings(
         "ημερολογι|ραντεβου|συναντησ|εκδηλωσ|υποχρεωσ|προγραμμα μου|προγραμμα εχω|τι προγραμμα|προγραμματισμεν|η μερα μου|τη μερα μου|τησ μερασ μου|την ημερα μου|η ημερα μου|" +
             "τησ ημερασ μου|η εβδομαδα μου|την εβδομαδα μου|τησ εβδομαδασ μου|η βδομαδα μου|τη βδομαδα μου|τησ βδομαδασ μου|ο μηνασ μου|τον μηνα μου|του μηνα μου|" +
@@ -330,7 +342,7 @@ class Agenda(
         "τι εχω|τι εχουμε|τι ειχα|τι ειχαμε|εχω κατι|εχω τιποτα|εχω κανενα|εχω καμια|εχουμε κατι|εχουμε τιποτα|ειχα κατι|εχω ελευθερ|εχω δουλει|" +
             "ειμαι (?:πιο |πολυ |τοσο |λιγοτερο )?(?:ελευθερ|απασχολημεν|κλεισμεν|φορτωμεν|πηγμεν|γεματ)|ποτε εχω|ποτε εχουμε|τι ωρα εχω|τι ωρα εχουμε|" +
             // What somebody did, and does, on a day: as far as a phone knows, what its calendar says.
-            "τι εκανα|τι εκαναμε|τι κανω|τι κανουμε|εχω χρονο|εχουμε χρονο|εχω κενο|εχω ωρα|προλαβαινω|ευκαιρω|" +
+            "τι εκανα|τι εκαναμε|τι κανω|τι κανουμε|εχω χρονο|εχουμε χρονο|εχω κενο|εχω ωρα|προλαβαινω|προλαβαινουμε|προλαβω|προλαβουμε|ευκαιρω|" +
             "do i have|did i have|do we have|have i got|am i (?:the )?(?:most |more |less |too |very )?(?:free|busy|busiest|booked)|what'?s on|anything on|anything planned|when is my|" +
             "when do i have|what time is my|what did i do|what am i doing|what are we doing",
     )
@@ -343,6 +355,21 @@ class Agenda(
     private val room = beginnings(
         "κενο(?![\\p{L}])|κενα(?![\\p{L}])|ελευθερ|εχω χρονο|εχουμε χρονο|εχω ωρα|προλαβαινω|ευκαιρω|διαθεσιμ|free(?![\\p{L}])|available|spare time|have time|got time|gaps?(?![\\p{L}])",
     )
+
+    /** What the owner asks about what they are to do themselves: "να φύγω", "should I". */
+    private val own = Regex("(?<![\\p{L}])(?:(?:να|θα) \\p{L}+(?:ω|ουμε|αμε)|(?:should|shall|can|do|must|will|could) (?:i|we))(?![\\p{L}])")
+
+    /**
+     * Whether [task] asks about the owner's own time and names something that is coming up in the calendar: "what
+     * time shall I leave to make it to the dentist", when a dentist is. Whatever else it says, what the calendar has
+     * of that name is the answer, and nobody makes a sentence of it: a small model that was asked answered "leave at
+     * 10:30" for what begins at 10:30, and "study on Tuesday from 17:00" for the lesson that is then.
+     */
+    private fun anchored(task: String, flat: String): Boolean = whenever.containsMatchIn(flat) && own.containsMatchIn(flat) && open() &&
+        left(task, *Pondering.words).let { asked -> diary.coming().let { titles -> asked.any { word -> word.length >= 4 && titles.any { Names.about(word, it) } } } }
+
+    /** Who asks when to leave for something. The calendar knows when it begins, and that the way there is not known here is said with it. */
+    private val leaving = beginnings("να φυγω|να φυγουμε|να ξεκινησω|να ξεκινησουμε|should i leave|shall i leave|do i leave|do i need to leave|do i have to leave|should i set off|should we leave")
 
     /** One day against another, or what is usual: read off what comes again, and not off a list. */
     private val against = beginnings(
@@ -368,8 +395,11 @@ class Agenda(
             "in total|overall|did i|do i|have i|spend|spent|go to|went to|φορτωμεν|πηγμεν|γεματ|αδει|πιο(?![\\p{L}])|πολλ|λιγ",
     )
 
-    /** What is compared, or summed up, is made of a stretch of days as much as rules are. */
-    override fun weighs(flat: String): Boolean = pondering(flat) || against.containsMatchIn(flat)
+    /**
+     * What is compared, or summed up, is made of a stretch of days as much as rules are. But which day is the fullest
+     * needs nobody to make anything of it: the days against each other say that.
+     */
+    override fun weighs(flat: String): Boolean = pondering(flat) || against.containsMatchIn(flat) && !whenever.containsMatchIn(flat)
 
     override val daily get() = true
 
@@ -393,13 +423,20 @@ class Agenda(
             val asked = left(task)
             if (asked.isNotEmpty() && diary.coming().let { titles -> asked.all { word -> titles.any { Names.about(word, it) } } }) return true
         }
+        if (anchored(task, flat)) return true
         return having.containsMatchIn(flat) && (whenever.containsMatchIn(flat) || room.containsMatchIn(flat) || Days.find(task, today(), past = was.containsMatchIn(flat)) != null)
     }
 
     /** Also with words in it that name what is in the calendar: when the dentist is, and not when the banks open. */
     override suspend fun certain(task: String): Boolean {
-        // Which day is the fullest is read off the calendar by a model, and not said by a list.
-        if (against.containsMatchIn(flat(task))) return false
+        val flat = flat(task)
+        // What is the most of something is read off the calendar by a model, and not said by a list. Unless it is a day:
+        // which one is the fullest is said by the days against each other, see [digest].
+        if (against.containsMatchIn(flat) && !whenever.containsMatchIn(flat)) return false
+        // A question about the owner's time that names something of the calendar: what the calendar has of that name.
+        if (!pondering(flat) && anchored(task, flat)) return true
+        // And when there is room is said by the hours that nothing is in, whatever the room is for: coffee, or studying.
+        if (room.containsMatchIn(flat) && !pondering(flat) && loose(task)) return true
         val asked = left(task)
         if (asked.isEmpty()) return true
         return open() && diary.coming().let { titles -> asked.all { word -> titles.any { Names.about(word, it) } } }
@@ -440,13 +477,14 @@ class Agenda(
 
         // What is to be made of the calendar, like the rules of a week, is made of a stretch of it: the one that the task
         // names, or the weeks around today. Told by what comes again and again, which a list of a hundred lines does not show.
-        if ((weighs(flat) || counted) && span?.single != true) {
+        if ((weighs(flat) || counted || against.containsMatchIn(flat)) && span?.single != true) {
             val stretch = span ?: Days.Span(today.minusDays(LOOKS_BACK), today.plusDays(LOOKS_ON))
             val events = diary.events(start(stretch.from), start(stretch.to.plusDays(1)))
             // Of what the task names, where it names something that is in there: how often the gym was.
             val asked = left(input, *Pondering.words)
             val meant = events.filter { event -> asked.any { Names.about(it, event.title) } }
-            return digest(meant.ifEmpty { events }, stretch, zone, today, greek, whole = meant.isEmpty())
+            val days = meant.isEmpty() && against.containsMatchIn(flat) && whenever.containsMatchIn(flat)
+            return digest(meant.ifEmpty { events }, stretch, zone, today, greek, whole = meant.isEmpty(), compared = days)
         }
 
         if (span == null) {
@@ -468,7 +506,13 @@ class Agenda(
                 return aside(greek, "Nothing is in the calendar for the next $LOOKS_AHEAD days.", "Δεν υπάρχει τίποτα στο ημερολόγιο για τις επόμενες $LOOKS_AHEAD μέρες.")
             }
             val head = if (meant.isNotEmpty()) say(greek, "In the calendar", "Στο ημερολόγιο") else say(greek, "Next in the calendar", "Τα επόμενα στο ημερολόγιο")
-            return "$head:\n" + listed.joinToString("\n") { "- ${Days.day(local(it, zone).first, greek, today)}, ${line(it, zone, greek)}" }
+            // For whoever asks when to leave for it: how long it is until it begins, and that the way there is not known here.
+            val leave = meant.firstOrNull()?.takeIf { leaving.containsMatchIn(flat) && !it.allDay }?.let { first ->
+                val until = Duration.between(now.toInstant(), first.from).toMinutes().toInt()
+                "\n" + (if (until in 1 until 24 * 60) say(greek, "It begins in ${Spans.told(until, false)}. ", "Αρχίζει σε ${Spans.told(until, true)}. ") else "") +
+                    say(greek, "How long the way there takes is not known here: leave that much earlier.", "Πόση ώρα θέλει ο δρόμος ως εκεί δεν είναι γνωστό εδώ: φύγε τόσο νωρίτερα.")
+            }.orEmpty()
+            return "$head:\n" + listed.joinToString("\n") { "- ${Days.day(local(it, zone).first, greek, today)}, ${line(it, zone, greek)}" } + leave
         }
 
         var events = diary.events(start(span.from), start(span.to.plusDays(1)))
@@ -585,7 +629,7 @@ class Agenda(
     private fun local(event: Event, zone: ZoneId) = event.from.atZone(zone).let { it.toLocalDate() to it.toLocalTime() }
 
     /** What a [stretch] of the calendar is made of: what comes again, on which days of the week and at what time, and what came once. */
-    private fun digest(events: List<Event>, stretch: Days.Span, zone: ZoneId, today: LocalDate, greek: Boolean, whole: Boolean = true): String {
+    private fun digest(events: List<Event>, stretch: Days.Span, zone: ZoneId, today: LocalDate, greek: Boolean, whole: Boolean = true, compared: Boolean = false): String {
         val named = say(
             greek, "${Days.day(stretch.from, false, today)} to ${Days.day(stretch.to, false, today)}", "${Days.day(stretch.from, true, today)} έως ${Days.day(stretch.to, true, today)}",
         )
@@ -603,6 +647,7 @@ class Agenda(
             val to = event.to.atZone(zone)
             Days.hour(from.toLocalTime()) + if (to.isAfter(from) && to.toLocalDate() == from.toLocalDate()) "–" + Days.hour(to.toLocalTime()) else ""
         }
+        if (compared) return head + "\n" + against(kept.map { it.second }, stretch, today, greek)
         val groups = kept.groupBy { flat(it.first.title.trim()) }.values.sortedWith(compareByDescending<List<Pair<Event, LocalDate>>> { it.size }.thenBy { it.first().first.from })
         val (again, once) = groups.partition { it.size >= 2 }
         val lines = ArrayList<String>()
@@ -654,6 +699,53 @@ class Agenda(
             }
         }
         return head + "\n" + lines.joinToString("\n")
+    }
+
+    /**
+     * The days of a [stretch] against each other, by how much is [on] each: for whoever asks which one is the fullest.
+     * The days of the week, where the stretch has each of them twice, and otherwise its days one by one.
+     */
+    private fun against(on: List<LocalDate>, stretch: Days.Span, today: LocalDate, greek: Boolean): String {
+        fun entries(count: String) = say(greek, if (count == "1") "entry" else "entries", if (count == "1") "καταχώριση" else "καταχωρίσεις")
+        if (stretch.days < 14) {
+            val each = (0 until stretch.days).map { stretch.from.plusDays(it) }.map { day -> day to on.count { it == day } }
+            val full = each.maxByOrNull { it.second }!!
+            val empty = each.minByOrNull { it.second }!!
+            return each.joinToString("\n") { (day, count) -> "- ${Days.day(day, greek, today)}: $count" } + "\n" + if (full.second == empty.second) {
+                say(greek, "Every day has as much as the others.", "Όλες οι μέρες έχουν τα ίδια.")
+            } else {
+                // Days that have the same are the fullest together, and none of them before the others.
+                val fullest = each.filter { it.second == full.second }.map { Days.day(it.first, greek, today) }
+                val emptiest = each.filter { it.second == empty.second }.map { Days.day(it.first, greek, today) }
+                fun named(days: List<String>) = if (days.size == 1) days[0] else days.dropLast(1).joinToString(", ") + say(greek, " and ", " και ") + days.last()
+                val count = "${full.second} ${entries(full.second.toString())}"
+                say(
+                    greek,
+                    (if (fullest.size == 1) "Fullest day: ${named(fullest)}, with $count." else "Fullest days: ${named(fullest)}, with $count each.") +
+                        " Emptiest: ${named(emptiest)}, with ${empty.second}.",
+                    (if (fullest.size == 1) "Πιο γεμάτη μέρα: ${named(fullest)}, με $count." else "Πιο γεμάτες μέρες: ${named(fullest)}, με $count η καθεμία.") +
+                        (if (emptiest.size == 1) " Πιο άδεια: " else " Πιο άδειες: ") + "${named(emptiest)}, με ${empty.second}.",
+                )
+            }
+        }
+        val each = (1..7).map { weekday ->
+            val times = (0 until stretch.days).count { stretch.from.plusDays(it).dayOfWeek.value == weekday }
+            weekday to on.count { it.dayOfWeek.value == weekday }.toDouble() / times
+        }
+        fun day(weekday: Int) = Days.weekday(stretch.from.plusDays(((weekday - stretch.from.dayOfWeek.value + 7) % 7).toLong()), greek)
+        fun mean(value: Double) = Facts.written(value, greek, 1)
+        val full = each.maxByOrNull { it.second }!!
+        val empty = each.minByOrNull { it.second }!!
+        return say(greek, "Entries a day, on average:", "Καταχωρίσεις την ημέρα, κατά μέσο όρο:") + "\n" +
+            each.joinToString("\n") { (weekday, average) -> "- ${day(weekday)}: ${mean(average)}" } + "\n" + if (mean(full.second) == mean(empty.second)) {
+                say(greek, "No day of the week has more than the others.", "Καμία μέρα της εβδομάδας δεν έχει περισσότερα από τις άλλες.")
+            } else {
+                say(
+                    greek,
+                    "Fullest day of the week: ${day(full.first)}, with ${mean(full.second)} ${entries(mean(full.second))} on average. Emptiest: ${day(empty.first)}, with ${mean(empty.second)}.",
+                    "Πιο γεμάτη μέρα της εβδομάδας: ${day(full.first)}, με ${mean(full.second)} ${entries(mean(full.second))} κατά μέσο όρο. Πιο άδεια: ${day(empty.first)}, με ${mean(empty.second)}.",
+                )
+            }
     }
 
     /**

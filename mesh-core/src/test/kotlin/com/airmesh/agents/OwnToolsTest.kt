@@ -627,7 +627,7 @@ class OwnToolsTest {
         val answering = anna.script.thoughts.last()
         assertEquals(Asked.ANSWER, answering.asked)
         assertTrue(
-            "battery" !in answering.text && "weather: Athens\nweather found(Athens)\n\nThe task: what is the weather in Athens\n\n" in answering.text && "The task: How much" !in answering.text,
+            "battery" !in answering.text && "weather: Athens\nweather found(Athens)\n\nThe task: what is the weather in Athens?\n\n" in answering.text && "The task: How much" !in answering.text,
             answering.text,
         )
         assertEquals(
@@ -653,7 +653,7 @@ class OwnToolsTest {
         val alone = anna.script.thoughts.last()
         assertTrue(
             alone.text.endsWith(
-                "This was found just now, and whoever asked has read it already:\n\nbattery found(How much battery is left)\n\nThe task: what is a good name for a boat\n\n" +
+                "This was found just now, and whoever asked has read it already:\n\nbattery found(How much battery is left)\n\nThe task: what is a good name for a boat?\n\n" +
                     "Answer the task now. Write only what the task asks for. Do not write again what was found: it has been read.",
             ),
             alone.text,
@@ -883,7 +883,7 @@ class OwnToolsTest {
         val pocket = Pocket()
         anna.hands = pocket.hands(World.web())
         // What a small model wrote when it was asked which tool tells whether there is time for the gym.
-        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) (if ("γυμναστήριο" in thought.text) "weather: [Place]" else Calls.NONE) else "Αυτό το αποφασίζεις εσύ." }
+        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) (if ("τρένο" in thought.text) "weather: [Place]" else "search: τι πουλήσω") else "Αυτό το αποφασίζεις εσύ." }
         // The price is read by the tool that knows prices, and whether to sell is asked of the model, which is told the price.
         val sell = anna.agency.start("Πόσο έχει το Bitcoin και να πουλήσω;")
         delay(5_000)
@@ -893,12 +893,83 @@ class OwnToolsTest {
             anna.task(sell).result,
         )
         assertTrue("88.012" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+        // And the model is told that what to do is not for it to decide.
+        assertTrue("the decision is theirs" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+        // And nobody was asked which tool "should I sell" needs: a small model searched the internet for those two words.
+        assertEquals(listOf(Asked.ANSWER), anna.script.thoughts.map { it.asked })
+        anna.script.thoughts.clear()
+        // What is asked about somebody else is looked up as ever.
+        val win = anna.agency.start("Πόσο έχει το Bitcoin και θα κερδίσει ο Ολυμπιακός;")
+        delay(5_000)
+        assertEquals(listOf(Asked.TOOLS, Asked.ANSWER), anna.script.thoughts.map { it.asked }, anna.task(win).result)
         anna.script.thoughts.clear()
 
-        // "[Place]" is the form of a place and no place. The weather of nowhere is not looked up, and nothing is made of it.
+        // A day of the week holds for what is asked after it, in English as well.
+        val free = anna.agency.start("Am I free on Saturday, and what should I wear?")
+        delay(5_000)
+        assertEquals(listOf("calendar", "outside"), anna.task(free).deeds.map { it.tool })
+        assertTrue("Saturday 2 January" in anna.task(free).result.orEmpty().substringAfter("The weather"), anna.task(free).result)
+        assertTrue("Today:" !in anna.task(free).result.orEmpty(), anna.task(free).result)
+        anna.script.thoughts.clear()
+
+        // What a task says it is to be answered from is read for it, and a model answers from that.
+        val cook = anna.agency.start("Τι να μαγειρέψω με ό,τι έχω στη λίστα για ψώνια;")
+        delay(5_000)
+        assertEquals(listOf("lists"), anna.task(cook).deeds.map { it.tool })
+        assertEquals(listOf(Asked.ANSWER), anna.script.thoughts.map { it.asked })
+        assertTrue("καφές" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+        anna.script.thoughts.clear()
+
+        // When to leave for the dentist: the dentist is in the calendar, which says when it begins. Nobody is asked to
+        // guess the way there: a small model that was said "leave at 10:30", which is when it begins.
+        val leave = anna.agency.start("Τι ώρα να φύγω για να προλάβω τον οδοντίατρο;")
+        delay(5_000)
+        assertEquals(listOf("calendar"), anna.task(leave).deeds.map { it.tool })
+        assertEquals(
+            "Στο ημερολόγιο:\n- Τρίτη 29 Δεκεμβρίου, 10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)\n" +
+                "Αρχίζει σε 1 ώρα και 15 λεπτά. Πόση ώρα θέλει ο δρόμος ως εκεί δεν είναι γνωστό εδώ: φύγε τόσο νωρίτερα.",
+            anna.task(leave).result,
+        )
+        assertEquals(emptyList(), anna.script.thoughts.map { it.asked })
+        // And so is whatever else is asked about the owner's time with the name of something that the calendar has.
+        val study = anna.agency.start("Πότε να διαβάσω για τον οδοντίατρο;")
+        delay(5_000)
+        assertEquals("Στο ημερολόγιο:\n- Τρίτη 29 Δεκεμβρίου, 10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)", anna.task(study).result)
+        assertEquals(emptyList(), anna.script.thoughts.map { it.asked })
+        // An umbrella after the weather of a town is about that town: the weather here is not read for it.
+        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) "weather: Θεσσαλονίκη" else "Πάρε ομπρέλα." }
+        val umbrella = anna.agency.start("Τι καιρό κάνει στη Θεσσαλονίκη και να πάρω ομπρέλα;")
+        delay(5_000)
+        assertEquals(listOf("weather"), anna.task(umbrella).deeds.map { it.tool }, anna.task(umbrella).result)
+        // And after the weather here, the weather is said once: above what a model says about the umbrella, and not below it again.
+        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) Calls.NONE else "Ναι, πάρε." }
+        anna.script.thoughts.clear()
+        val here = anna.agency.start("Τι καιρό κάνει και να πάρω ομπρέλα;")
+        delay(5_000)
+        val weather = "Ο καιρός εκεί που είσαι (Αθήνα):"
+        assertTrue(anna.task(here).result.orEmpty().let { it.startsWith(weather) && it.endsWith("\n\nΝαι, πάρε.") && it.indexOf(weather, 1) < 0 }, anna.task(here).result)
+        // The model is asked with the mark that the task asked with.
+        assertTrue("να πάρω ομπρέλα;" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) (if ("τρένο" in thought.text) "weather: [Place]" else "search: τι πουλήσω") else "Αυτό το αποφασίζεις εσύ." }
+        anna.script.thoughts.clear()
+        // And when there is time for something is said by the hours that nothing is in.
+        val coffee = anna.agency.start("Έχω χρόνο για καφέ αύριο το απόγευμα;")
+        delay(5_000)
+        assertEquals(listOf("calendar"), anna.task(coffee).deeds.map { it.tool })
+        assertEquals(emptyList(), anna.script.thoughts.map { it.asked }, anna.task(coffee).result)
+        assertTrue("το απόγευμα" in anna.task(coffee).result.orEmpty(), anna.task(coffee).result)
+
+        // Whether there is time for the gym today is said by the day, as the calendar has it.
         val gym = anna.agency.start("Θα προλάβω να πάω γυμναστήριο σήμερα;")
         delay(5_000)
-        assertEquals(emptyList(), anna.task(gym).deeds)
-        assertEquals("Αυτό το αποφασίζεις εσύ.", anna.task(gym).result)
+        assertEquals(listOf("calendar"), anna.task(gym).deeds.map { it.tool })
+        assertTrue(anna.task(gym).result.orEmpty().let { it.startsWith("Σήμερα, Τρίτη 29 Δεκεμβρίου:") && "18:00–19:30 Γυμναστήριο" in it }, anna.task(gym).result)
+        assertEquals(emptyList(), anna.script.thoughts.map { it.asked })
+
+        // "[Place]" is the form of a place and no place. The weather of nowhere is not looked up, and nothing is made of it.
+        val train = anna.agency.start("Θα προλάβω το τρένο;")
+        delay(5_000)
+        assertEquals(emptyList(), anna.task(train).deeds)
+        assertEquals("Αυτό το αποφασίζεις εσύ.", anna.task(train).result)
     }
 }

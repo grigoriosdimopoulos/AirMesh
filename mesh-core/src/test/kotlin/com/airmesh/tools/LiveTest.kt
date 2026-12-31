@@ -23,18 +23,32 @@ class LiveTest {
     /** Says what is asked of the internet, and what kind of thing came back. */
     private class Heard(private val web: Web) : Web by web {
         override suspend fun read(address: String, most: Int): Page {
+            // A dictionary that is asked ten things in one second by a computer among thousands of the same kind answers
+            // the third with "too often". No phone asks like that: one thing, and then somebody reads.
+            if ("wiktionary.org" in address) Thread.sleep(PAUSE)
             println("    → $address")
-            return try {
-                web.read(address, most).also { println("    ← ${it.kind.ifEmpty { "of no kind" }}, ${it.text.length} letters") }
-            } catch (e: ToolException) {
-                println("    ← ${e.outcome}: ${e.message}")
-                throw e
+            for (attempt in 1..TRIES) {
+                try {
+                    return web.read(address, most).also { println("    ← ${it.kind.ifEmpty { "of no kind" }}, ${it.text.length} letters") }
+                } catch (e: ToolException) {
+                    println("    ← ${e.outcome}: ${e.message}")
+                    if (attempt == TRIES || "too often" !in e.message.orEmpty()) throw e
+                    println("    … waiting, and asking again")
+                    Thread.sleep(WAIT)
+                }
             }
+            error("not reached")
+        }
+
+        private companion object {
+            const val PAUSE = 3_000L
+            const val WAIT = 45_000L
+            const val TRIES = 4
         }
     }
 
     // As a phone in Greece asks, and under the name that the app gives.
-    private val hands = Hands.all(Heard(HttpWeb("AirMesh/3.2 (Android)", { "el,en;q=0.7" })), { Locale.forLanguageTag("el-GR") }, { ZoneId.of("Europe/Athens") })
+    private val hands = Hands.all(Heard(HttpWeb("AirMesh/3.4 (Android)", { "el,en;q=0.7" })), { Locale.forLanguageTag("el-GR") }, { ZoneId.of("Europe/Athens") })
         .associateBy { it.name }
 
     @Before
@@ -114,7 +128,7 @@ class LiveTest {
     private fun shown(address: String, lines: Int, text: (String) -> String = { it }) {
         println("┄┄┄ $address")
         try {
-            text(runBlocking { HttpWeb("AirMesh/3.2 (Android)", { "el,en;q=0.7" }).read(address, 400_000) }.text).lines().take(lines).forEach { println("    ┆${it.take(400)}") }
+            text(runBlocking { HttpWeb("AirMesh/3.4 (Android)", { "el,en;q=0.7" }).read(address, 400_000) }.text).lines().take(lines).forEach { println("    ┆${it.take(400)}") }
         } catch (e: ToolException) {
             println("    ┆ ${e.outcome}: ${e.message}")
         }
@@ -122,12 +136,20 @@ class LiveTest {
 
     private val pages = "action=query&prop=extracts&explaintext=1&redirects=1&format=json&formatversion=2"
 
+    /** A page as it is sent, with its marks: cut into lines that a log keeps whole. */
+    private fun laidOut(address: String, most: Int = 24_000) {
+        println("┄┄┄ $address")
+        try {
+            page(runBlocking { HttpWeb("AirMesh/3.4 (Android)", { "el,en;q=0.7" }).read(address, 400_000) }.text).take(most).replace("\n", "⏎").chunked(300).forEach { println("    ┆$it") }
+        } catch (e: ToolException) {
+            println("    ┆ ${e.outcome}: ${e.message}")
+        }
+    }
+
     private fun page(answer: String): String = Json.read(answer).of("query").of("pages").items().firstOrNull().let { "${it.of("title").word()}\n${it.of("extract").word().orEmpty()}" }
 
     @Test
     fun `what a word means, in the two dictionaries`() {
-        shown("https://el.wiktionary.org/w/api.php?$pages&generator=search&gsrlimit=1&gsrsearch=" + Web.asked("ευδαιμονια"), 12, ::page)
-        shown("https://el.wiktionary.org/w/api.php?$pages&titles=" + Web.asked("τρέχω"), 40, ::page)
         val greek = told("dictionary", "Τι σημαίνει η λέξη ευδαιμονία;")
         assertTrue(greek.startsWith("ευδαιμονία (") && greek.endsWith("Από το Βικιλεξικό.") && "\n1. " in greek, greek)
         // An English word, explained in Greek by the Greek one.
@@ -138,13 +160,19 @@ class LiveTest {
         // A Greek word that is asked about in English.
         assertTrue(told("dictionary", "What does φιλότιμο mean?").startsWith("φιλότιμο ("))
         // Words of everyday, whose pages are long: a verb, an adjective, and one with many meanings.
-        listOf("Τι σημαίνει η λέξη τρέχω;", "Τι σημαίνει η λέξη όμορφος;", "Τι σημαίνει η λέξη κεφάλι;", "Τι σημαίνει SMS;", "Τι σημαίνει carpe diem;").forEach { task ->
+        listOf("Τι σημαίνει η λέξη τρέχω;", "Τι σημαίνει η λέξη όμορφος;", "Τι σημαίνει η λέξη κεφάλι;", "Τι σημαίνει η λέξη θάλασσα;", "Τι σημαίνει SMS;").forEach { task ->
             val said = told("dictionary", task)
-            assertTrue(said.lines().size >= 3 && "==" !in said && "Κατηγορία" !in said, said)
+            assertTrue(said.lines().size >= 3 && "==" !in said && "<" !in said && "Κατηγορία" !in said, said)
         }
+        // The examples of that verb, which a page that is read as plain text lists like its meanings.
+        val runs = told("dictionary", "Τι σημαίνει η λέξη τρέχω;")
+        listOf("τρέξε να πάρεις", "οι εξελίξεις τρέχουν", "τρέχει η μύτη").forEach { assertTrue(it !in runs, "An example was taken for a meaning: $it\n$runs") }
         // Written without its accent, as many type: the dictionary is asked to look for it.
         val bare = told("dictionary", "τι σημαινει ευδαιμονια")
         assertTrue(bare.startsWith("ευδαιμονία ("), bare)
+        // And the page of that verb as the dictionary sends it, for whoever wants to see how it is laid out.
+        Thread.sleep(3_000)
+        laidOut("https://el.wiktionary.org/w/api.php?action=query&prop=extracts&redirects=1&format=json&formatversion=2&titles=" + Web.asked("τρέχω"))
     }
 
     @Test
@@ -167,7 +195,7 @@ class LiveTest {
     /** The two that are told where the phone is: here it stands on a square in the middle of Athens, where nobody lives. */
     @Test
     fun `what is near a spot, and the weather over it`() {
-        val web = Heard(HttpWeb("AirMesh/3.2 (Android)", { "el,en;q=0.7" }))
+        val web = Heard(HttpWeb("AirMesh/3.4 (Android)", { "el,en;q=0.7" }))
         val square = object : Whereabouts {
             override suspend fun spot() = Spot(37.9755, 23.7348, Instant.now(), within = 12.0)
         }

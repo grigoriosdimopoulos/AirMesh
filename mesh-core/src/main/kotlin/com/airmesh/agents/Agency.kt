@@ -22,7 +22,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import com.airmesh.tools.Clauses
 import com.airmesh.tools.Sure
+import com.airmesh.tools.advising
 import com.airmesh.tools.flat
+import com.airmesh.tools.leaning
 import com.airmesh.tools.mine
 import java.time.Instant
 import java.time.ZoneId
@@ -787,8 +789,14 @@ class Agency(
         val fed = (if (brain == null) emptyList() else open).flatMap { at ->
             things[at].first.let { thing -> narrow.filter { it.feeds(thing) }.map { tool -> tool.whole(thing, words).let { Call(tool.name, tool.asked(it, it)) to at } } }
         }.filter { it.first.input.isNotBlank() && it.first !in sure.map { call -> call.first } }.distinctBy { it.first }.take(MOST_SURE)
-        val undecided = open.filter { at -> fed.none { it.second == at } }
-        val rest = open.map { things[it].first }
+        // And a thing may only ask what to do about the one before it: "…and should I sell". Nothing can be looked up for
+        // it, and nobody is asked what could be: a model answers it, knowing what was found for the thing before.
+        val hanging = open.filter { at -> leaning(things[at].first) && (sure + fed).any { it.second < at } }
+        val undecided = open.filter { at -> at !in hanging && fed.none { it.second == at } }
+        // Each as it was written, and the last of a task that asks with the mark it asks with: "shall I take an umbrella"
+        // without one is something that a small model says after whoever wrote it.
+        val asks = words.trimEnd().lastOrNull()?.takeIf { it == ';' || it == '?' || it == '\u037E' }
+        val rest = open.map { at -> things[at].first.let { if (asks != null && at == things.lastIndex) "$it$asks" else it } }
         val part = rest.takeIf { certain.isNotEmpty() && it.isNotEmpty() }?.joinToString("\n")
         val asking = when {
             certain.isEmpty() -> errand
@@ -871,12 +879,14 @@ class Agency(
         if (brain == null) return null
 
         /** What the model answers to [thought], and below it what it left unsaid of what was found [from] tools. */
-        suspend fun worded(thought: Thought, from: List<Errand.Found>): String {
+        suspend fun worded(thought: Thought, from: List<Errand.Found>, above: Collection<String> = emptyList()): String {
             val answer = think(brain, chore, thought)
             // What was computed is in the answer, whatever the model made of it, and so is what was read on the phone.
+            // But nothing that stands [above] the answer already, word for word: the weather, read once for what it is like and
+            // once more for whether to take an umbrella, is said once.
             val unsaid = from.filter { found ->
                 found.worked && !found.stands && tool(found.call.tool).let { tool -> (tool.quoted || found.text.length <= Deed.MAX_INPUT) && !tool.says(answer, found.text, task) }
-            }.map { it.text.trim() }.distinct()
+            }.map { it.text.trim() }.distinct().filter { it !in above }
             // Sums stand one below the other. What has lines of its own stands apart.
             val quoted = unsaid.joinToString(if (unsaid.any { '\n' in it }) "\n\n" else "\n")
             // What a tool did or wants to be told, the model has not read: it is said below, as the tool said it.
@@ -887,7 +897,11 @@ class Agency(
         // the model answers what is left, knowing what they found. It is not asked to say that again, which it gets wrong.
         if (part != null && asking != null && known.isNotEmpty() && known.all { answers(it.first) }) {
             // Where it took a tool for what is left, that is a question of its own, and what the others found is none of it.
-            val rest = worded(asking.answering(done, settled, recalled = chosen.isEmpty()), all - settled)
+            val rest = worded(
+                asking.answering(done, settled, recalled = chosen.isEmpty(), advised = open.all { advising(things[it].first) }),
+                all - settled,
+                above = known.filter { !it.first.closed && !it.first.away }.map { it.first.text.trim() },
+            )
             return (known.map { (found, at) -> at to if (found.closed || found.away) closed(found) else found.text.trim() } + ((open.firstOrNull() ?: Int.MAX_VALUE) to rest))
                 .sortedBy { it.first }.map { it.second }.distinct().joinToString("\n\n")
         }

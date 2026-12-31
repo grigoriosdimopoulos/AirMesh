@@ -204,6 +204,20 @@ class Outside(
 
     override fun hinted(flat: String): Boolean = hints.containsMatchIn(lasting.replace(flat, " "))
 
+    /**
+     * "…and shall I take an umbrella", after the weather of a town that the task named: that is about the town, and
+     * nothing for this tool to read, which only knows the weather here.
+     */
+    override fun whole(thing: String, task: String): String {
+        val read = Flat(task)
+        val at = read.flat.indexOf(flat(thing))
+        if (at > 0) {
+            val before = read.cut(0 until at)
+            if (hinted(flat(before)) && Named.read(before, knows, most = OCCASION).let { named -> named.towns.isNotEmpty() || named.strangers.any { it.capital } }) return ""
+        }
+        return super.whole(thing, task)
+    }
+
     /** Asked without a place, or about the one where its owner is. A place that is named is for the tool that looks places up. */
     override fun fits(task: String): Boolean {
         val flat = flat(task)

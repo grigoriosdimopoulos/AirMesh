@@ -446,8 +446,15 @@ internal object Days {
     /** The first of [all], or nothing. */
     fun find(text: String, today: LocalDate, past: Boolean = false): Span? = all(text, today, past).firstOrNull()
 
-    /** A day that is named with one word, which means the same wherever it stands in a sentence. */
-    val said: Regex = Regex("(?<![\\p{L}\\p{N}])(?:σημερα|αυριο|μεθαυριο|χθεσ|χτεσ|προχθεσ|προχτεσ|αποψε|today|tomorrow|tonight|yesterday)(?![\\p{L}\\p{N}])")
+    /**
+     * A day that is named with a word, which means the same wherever it stands in a sentence. A day of the week
+     * with the small word that makes a day of it: "την Τρίτη" is one, and "η τρίτη" is the third of something.
+     */
+    val said: Regex = Regex(
+        "(?<![\\p{L}\\p{N}])(?:σημερα|αυριο|μεθαυριο|χθεσ|χτεσ|προχθεσ|προχτεσ|αποψε|today|tomorrow|tonight|yesterday|" +
+            "(?:αυτη την|αυτη τη|αυτο το|την|τη|το) (?:δευτερα|τριτη|τεταρτη|πεμπτη|παρασκευη|σαββατο|κυριακη|σαββατοκυριακο)(?! φορα)|" +
+            "(?:(?:on the|on|this|next) )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:(?:at the|on the|this|the|next) )?weekend)(?![\\p{L}\\p{N}])",
+    )
 
     /** The year that [text] is about, where it says one. */
     fun year(text: String, today: LocalDate): Int? = yearWord.find(flat(text))?.let { match ->

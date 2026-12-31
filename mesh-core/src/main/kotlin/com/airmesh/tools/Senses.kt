@@ -71,8 +71,20 @@ abstract class Sense : Tool {
      * What asks for something to be made of what this tool reads is for it beyond doubt as well, where it names
      * nothing else: "work out rules from my calendar of the last three weeks". The tool reads, and a model answers.
      */
-    final override suspend fun feeds(words: String): Boolean =
-        suits(words) && flat(words).let { !bidden(it) && !Orders.given(it) && weighs(it) } && wanted(words)
+    final override suspend fun feeds(words: String): Boolean {
+        val flat = flat(words)
+        // Never for what it is sure of: that is answered by what it reads, and by nobody else.
+        return suits(words) && !bidden(flat) && !Orders.given(flat) && (weighs(flat) && wanted(words) || founded(words) && !certain(words))
+    }
+
+    /**
+     * Whether a task says outright that it is to be answered from what this tool reads, whatever else it asks: "what
+     * can I cook with what is on my shopping list", "going by my calendar, when shall I go". Then it is read, and a
+     * model answers from it: a small model does not have to find out first that the list is needed.
+     */
+    protected open suspend fun founded(task: String): Boolean = flat(task).let { flat ->
+        basis.findAll(flat).any { hints.containsMatchIn(flat.substring(it.range.last + 1).take(NEAR)) }
+    }
 
     /** Whether a task that is read [flat] asks for something to be made of what this tool reads, and not for what it reads. */
     protected open fun weighs(flat: String): Boolean = pondering(flat)
@@ -302,6 +314,38 @@ private val wonder = beginnings(
         "χρειαζεται να|πρεπει να|why|how come|what's wrong|what is wrong|whats wrong|should i|what should|what can i|how do i|how can i|how could i|how to|" +
         "is it normal|is that normal|is this normal|explain|advice|advise|recommend|suggest|worth|how do you",
 )
+
+/** How a task says what it is to be answered from: "with what I have on…", "based on…", "according to…". */
+private val basis = Regex(
+    "(?<![\\p{L}])(?:(?:με|απο) (?:ο,? ?τι|οσα) (?:εχω|εχει|εχουμε|υπαρχει|υπαρχουν|γραφει|λεει)|με βαση|βασει|συμφωνα με|κοιτωντασ|βλεποντασ|" +
+        "based on|according to|going by|judging by|judging from|looking at|given what|with what|from what|using what|using my)(?![\\p{L}])",
+)
+
+/** How far behind those words the thing stands that they mean. */
+private const val NEAR = 40
+
+/**
+ * Whether [thing], which a task asks after another thing, only asks what to do about that one: "…and should I
+ * sell", "…and is it worth buying now". It names nothing of its own, so there is nothing to look up for it, and a
+ * small model that is asked which tool "should I sell" needs searches the internet for those words. Nobody is
+ * asked that: a model answers it, knowing what was found for the thing before it.
+ */
+internal fun leaning(thing: String): Boolean {
+    val flat = flat(thing)
+    if (!leans.containsMatchIn(flat)) return false
+    val own = Rest.of(flat, listOf(wonder))
+    // What somebody says of themselves, in Greek, ends like it: "να πουλήσω", and not "θα κερδίσει ο Ολυμπιακός".
+    return own.size <= LEANS && (!isGreek(thing) || own.all { ofOneself.matches(it) })
+}
+
+/** Whether [thing] begins the way somebody does who asks what to do: "should I…", "να…". */
+internal fun advising(thing: String): Boolean = leans.containsMatchIn(flat(thing))
+
+private val leans = Regex(
+    "^(?:να|θα|μηπωσ να|αξιζει|συμφερει|πρεπει|χρειαζεται|ειναι καλη|ειναι καλο|ειναι ωρα|should i|shall i|must i|do i need|do i have to|is it worth|is it a good|is it time|is this a good)(?![\\p{L}])",
+)
+private val ofOneself = Regex("\\p{L}+(?:ω|ουμε|αμε)")
+private const val LEANS = 2
 
 /**
  * Whether a task that is read [flat] asks for something to be made of what a tool reads: advice, an

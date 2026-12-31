@@ -463,11 +463,19 @@ class WorldTest {
 
     @Test
     fun `what a word means, from the dictionary of whoever asks`() {
-        val greek = "https://el.wiktionary.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&formatversion=2"
+        val greek = "https://el.wiktionary.org/w/api.php?action=query&prop=extracts&redirects=1&format=json&formatversion=2"
         val eudaimonia = "ευδαιμονία (ουσιαστικό):\n1. η έντονη ευτυχία\n2. η κατάσταση άνθισης, καλής τύχης, επιτυχημένης κοινωνικής κατάστασης\nΑπό το Βικιλεξικό."
         assertEquals(eudaimonia, said("dictionary", "Τι σημαίνει η λέξη ευδαιμονία;"))
         // The dictionary hears of the word, and of nothing else.
         assertEquals(listOf("$greek&titles=ευδαιμονία"), asked())
+        // A word of every day, with an example below each meaning: the examples are none, however the page writes them,
+        // and of many meanings the first four are told.
+        assertEquals(
+            "τρέχω (ρήμα):\n1. κινούμαι γρήγορα με τα πόδια\n2. ενεργώ με ταχύτητα για να αντιμετωπίσω κάτι επείγον, σπεύδω\n" +
+                "3. (μεταφορικά) κινούμαι, μεταβάλλομαι με ταχύτητα\n4. (για υγρά) ρέω\nΑπό το Βικιλεξικό.",
+            said("dictionary", "Τι σημαίνει η λέξη τρέχω;"),
+        )
+        assertEquals(listOf("$greek&titles=τρέχω"), asked())
         // A word that was written without its accent is looked for, and what is found is the same word letter by letter.
         assertEquals(eudaimonia, said("dictionary", "τι σημαινει ευδαιμονια"))
         assertEquals(listOf("$greek&titles=ευδαιμονια", "$greek&generator=search&gsrlimit=1&gsrsearch=ευδαιμονια"), asked())
@@ -521,18 +529,32 @@ class WorldTest {
 
     @Test
     fun `what a page of the dictionary says is read the way it is laid out`() {
-        // The line that repeats the word, the examples further in, what the page says about itself and the smaller headings are no meanings.
-        val page = "\n== Νέα ελληνικά (el) ==\n\n\n=== Ετυμολογία ===\nθάλασσα < αρχαία ελληνική θάλασσα\n\n\n=== Ουσιαστικό ===\nθάλασσα θηλυκό\n\n" +
-            "μεγάλη έκταση αλμυρού νερού που καλύπτει το μεγαλύτερο μέρος της επιφάνειας της Γης\n  Το καλοκαίρι πάμε στη θάλασσα.\n※ «θάλασσα πλατιά»\n(μεταφορικά) μεγάλη ποσότητα\n" +
-            "Κατηγορία:Γεωγραφία\n\n\n==== Συνώνυμα ====\nπέλαγος\n\n\n=== Ρήμα ===\nθαλασσώνω\n\n\n== Αρχαία ελληνικά (grc) ==\n\n\n=== Ουσιαστικό ===\nθάλασσα θηλυκό\n\nη θάλασσα\n"
+        // The line that repeats the word, the examples further in, and what stands under the smaller headings are no meanings.
+        // Examples are written in two ways, as a line that is set in and as a list in the list, and are left out in both.
+        val page = "<h2><span id=\"Νέα_ελληνικά_(el)\">Νέα ελληνικά (el)</span></h2>\n<h3><span id=\"Ετυμολογία\">Ετυμολογία</span></h3>\n<dl><dd><b>θάλασσα</b> &lt; αρχαία ελληνική θάλασσα</dd></dl>\n" +
+            "<h3><span id=\"Ουσιαστικό\">Ουσιαστικό</span></h3>\n<p><b>θάλασσα</b> <i>θηλυκό</i></p>\n" +
+            "<ol><li>το <a href=\"/wiki/σύνολο\">σύνολο</a> του αλμυρού νερού που καλύπτει την επιφάνεια της Γης\n<dl><dd>Το καλοκαίρι πάμε στη θάλασσα.</dd></dl></li>\n" +
+            "<li>(<i>γεωγραφία</i>) θαλάσσιο τμήμα που συνδέεται με έναν ωκεανό\n<dl><dd>Κατηγορία:Θάλασσες (νέα ελληνικά) στο Βικιλεξικό</dd></dl></li>\n" +
+            "<li>η θαλασσοταραχή\n<ul><li><i>βρήκαμε πολύ <b>θάλασσα</b> και γυρίσαμε πίσω</i></li></ul></li>\n<li></li></ol>\n" +
+            "<h4><span id=\"Συνώνυμα\">Συνώνυμα</span></h4>\n<ol><li>πέλαγος</li></ol>\n<h4><span id=\"Εκφράσεις\">Εκφράσεις</span></h4>\n<ul><li>τα κάνω θάλασσα</li></ul>\n" +
+            "<h3><span id=\"Ρήμα\">Ρήμα</span> <span>[επεξεργασία]</span></h3>\n<ol><li>θαλασσώνω</li></ol>\n" +
+            "<h2><span id=\"Αρχαία_ελληνικά_(grc)\">Αρχαία ελληνικά (grc)</span></h2>\n<h3><span id=\"Ουσιαστικό_2\">Ουσιαστικό</span></h3>\n<ol><li>η θάλασσα</li></ol>"
         val entry = Dictionary.entry("θάλασσα", page)!!
         assertEquals("θάλασσα", entry.word)
         assertEquals(
-            listOf("Ουσιαστικό" to listOf("μεγάλη έκταση αλμυρού νερού που καλύπτει το μεγαλύτερο μέρος της επιφάνειας της Γης", "(μεταφορικά) μεγάλη ποσότητα"), "Ρήμα" to listOf("θαλασσώνω")),
+            listOf(
+                "Ουσιαστικό" to listOf("το σύνολο του αλμυρού νερού που καλύπτει την επιφάνεια της Γης", "(γεωγραφία) θαλάσσιο τμήμα που συνδέεται με έναν ωκεανό", "η θαλασσοταραχή"),
+                "Ρήμα" to listOf("θαλασσώνω"),
+            ),
             entry.kinds,
         )
-        // A page with no meanings in it is no entry.
-        assertEquals(null, Dictionary.entry("θάλασσα", "\n== Νέα ελληνικά (el) ==\n\n=== Ετυμολογία ===\nάγνωστη\n"))
+        // Headings as the newer pages of such a site write them, each in a box of its own.
+        val boxed = "<div class=\"mw-heading mw-heading2\"><h2 id=\"Νέα_ελληνικά_(el)\">Νέα ελληνικά (el)</h2></div><div class=\"mw-heading mw-heading3\"><h3 id=\"Ετυμολογία_1\">Ετυμολογία 1</h3></div>" +
+            "<div class=\"mw-heading mw-heading4\"><h4 id=\"Ουσιαστικό\">Ουσιαστικό</h4></div><p><b>λίμα</b> <i>θηλυκό</i></p><OL><LI>εργαλείο για λείανση</LI></OL>"
+        assertEquals(listOf("Ουσιαστικό" to listOf("εργαλείο για λείανση")), Dictionary.entry("λίμα", boxed)!!.kinds, "A word with two origins has its parts of speech one step further down")
+        // A page with no meanings in it is no entry, and neither is one whose meanings stand in no list.
+        assertEquals(null, Dictionary.entry("θάλασσα", "<h2>Νέα ελληνικά (el)</h2><h3>Ετυμολογία</h3><dl><dd>άγνωστη</dd></dl>"))
+        assertEquals(null, Dictionary.entry("θάλασσα", "\n== Νέα ελληνικά (el) ==\n\n=== Ουσιαστικό ===\nθάλασσα θηλυκό\n\nη θάλασσα\n"))
         assertEquals(null, Dictionary.entry("θάλασσα", ""))
     }
 
@@ -579,7 +601,7 @@ class WorldTest {
                 "- 1890: The U.S. 7th Cavalry Regiment killed more than 150 Lakota at Wounded Knee, South Dakota.\n" +
                 "- 1911: Sun Yat-sen was elected the first provisional president of the Republic of China.\n" +
                 "- 1937: The Constitution of Ireland came into force, replacing the Irish Free State with Ireland.\n" +
-                "- 1989: Playwright and dissident Václav Havel was elected president of Czechoslovakia.\n" +
+                "- 1989: Playwright and dissident Václav Havel, once jailed for it, was elected president of Czechoslovakia.\n" +
                 "- 2006: The United Kingdom settled its Anglo-American loan, the last of its debts from World War II.\n" +
                 "From Wikipedia.",
             said("onthisday", "What happened on this day in history?"),

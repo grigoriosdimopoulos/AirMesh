@@ -170,6 +170,9 @@ class Lab {
             }
             "wikipedia" in address && "generator=search" in address && listOf("καποδ", "kapod", "capod").any { it in asked("gsrsearch") } ->
                 """{"query":{"pages":[{"title":"Ιωάννης Καποδίστριας","index":1,"extract":"Ο Ιωάννης Καποδίστριας (Κέρκυρα, 1776 – Ναύπλιο, 1831) ήταν Έλληνας διπλωμάτης και πολιτικός. Υπήρξε υπουργός Εξωτερικών της Ρωσικής Αυτοκρατορίας και ο πρώτος Κυβερνήτης της Ελλάδας, από το 1828 ως τη δολοφονία του στο Ναύπλιο το 1831."}]}}"""
+            // What happened on a day is on a page of its own, which the world of the tools has.
+            "wikipedia" in address && ("feed/onthisday" in address || "titles=" in address && "search" !in address) ->
+                com.airmesh.tools.World.looked(address) ?: """{"batchcomplete":true}"""
             "wikipedia" in address -> """{"query":{"search":[]}}"""
             "in.gr" in address -> """<html><head><title>in.gr | Ειδήσεις</title></head><body><main><article><h2>Χιόνια στα ορεινά της Θεσσαλίας</h2><p>Κλειστοί δρόμοι στην Πίνδο, ανοιχτά τα σχολεία στα πεδινά.</p></article>
                 <article><h2>Νέα μέτρα για τα ενοίκια</h2><p>Η κυβέρνηση ανακοίνωσε επιδότηση ενοικίου για νέους έως 30 ετών.</p></article>
