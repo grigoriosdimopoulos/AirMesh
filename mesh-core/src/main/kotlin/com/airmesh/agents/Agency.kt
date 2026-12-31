@@ -880,7 +880,7 @@ class Agency(
 
         /** What the model answers to [thought], and below it what it left unsaid of what was found [from] tools. */
         suspend fun worded(thought: Thought, from: List<Errand.Found>, above: Collection<String> = emptyList()): String {
-            val answer = think(brain, chore, thought)
+            val answer = fresh(think(brain, chore, thought), above)
             // What was computed is in the answer, whatever the model made of it, and so is what was read on the phone.
             // But nothing that stands [above] the answer already, word for word: the weather, read once for what it is like and
             // once more for whether to take an umbrella, is said once.
@@ -903,9 +903,22 @@ class Agency(
                 above = known.filter { !it.first.closed && !it.first.away }.map { it.first.text.trim() },
             )
             return (known.map { (found, at) -> at to if (found.closed || found.away) closed(found) else found.text.trim() } + ((open.firstOrNull() ?: Int.MAX_VALUE) to rest))
-                .sortedBy { it.first }.map { it.second }.distinct().joinToString("\n\n")
+                .sortedBy { it.first }.map { it.second }.filter { it.isNotBlank() }.distinct().joinToString("\n\n")
         }
         return worded(errand.answering(done), all)
+    }
+
+    /**
+     * What an [answer] says that does not stand [above] it already, line for line. A small model that is told what was
+     * found, and has nothing to add, writes the list once more under a line that promises something: neither is kept.
+     */
+    private fun fresh(answer: String, above: Collection<String>): String {
+        fun bare(line: String): String = flat(line.replace("**", "").trim().trimStart('-', '*', '•', ' ')).trim()
+        val known = above.flatMap { it.lines() }.map(::bare).filterTo(HashSet()) { it.length >= REPEATED }
+        val lines = answer.lines()
+        val kept = lines.filter { bare(it) !in known }
+        if (known.isEmpty() || kept.size == lines.size) return answer
+        return if (kept.all { it.isBlank() || it.trimEnd().endsWith(':') }) "" else kept.joinToString("\n").trim()
     }
 
     /**
@@ -1054,6 +1067,9 @@ class Agency(
 
         /** How many tools are used at most because they were sure, for a task that asks one thing after another. */
         private const val MOST_SURE = 6
+
+        /** From how many letters on a line of an answer that stands above it already is said twice, and not just as short. */
+        private const val REPEATED = 8
         private const val FINDS = "can look things up on the internet"
         private val DAY = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm", Locale.ENGLISH)
 

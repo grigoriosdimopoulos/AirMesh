@@ -139,6 +139,7 @@ class Dictionary(private val web: Web) : Sense() {
         )
         private val heading = Regex("(?is)<h([2-6])\\b[^>]*>(.*?)</h\\1\\s*>")
         private val numbered = Regex("(?i)<ol\\b[^>]*>")
+        private val bulleted = Regex("(?i)<ul\\b[^>]*>")
         private val lists = Regex("(?i)<(/?)(ol|ul|dl|li)\\b[^>]*>")
         private val edited = Regex("\\[[^\\]]*\\]")
         private val spaces = Regex("\\s+")
@@ -177,9 +178,13 @@ class Dictionary(private val web: Web) : Sense() {
             return kinds.take(KINDS).takeIf { it.isNotEmpty() }?.let { Entry(title, it) }
         }
 
-        /** The lines of the first numbered list in [html], each without the lists that stand further in below it. */
+        /**
+         * The lines of the first numbered list in [html], each without the lists that stand further in below it. Where
+         * none is numbered, those of the first list that is not: the page of a form of a word says in one such line
+         * which form it is, and of which word.
+         */
         private fun listed(html: String): List<String> {
-            val opening = numbered.find(html) ?: return emptyList()
+            val opening = numbered.find(html) ?: bulleted.find(html) ?: return emptyList()
             val items = ArrayList<StringBuilder>()
             var inside = 0
             var at = opening.range.last + 1

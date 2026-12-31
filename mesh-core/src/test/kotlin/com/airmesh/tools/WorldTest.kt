@@ -397,6 +397,31 @@ class WorldTest {
             said("outside", wear),
         )
         assertFalse(tool("outside").says("Βάλε μπουφάν.", said("outside", wear), wear), "The weather stands below what a model makes of it")
+        // Whether to take an umbrella is said by the rain of the day, today where no day is said, and nobody has to weigh that.
+        val here = "Ο καιρός εκεί που είσαι (Αθήνα):"
+        listOf("Να πάρω ομπρέλα;", "Πρέπει να πάρω ομπρέλα σήμερα;", "Χρειάζεται ομπρέλα;").forEach { umbrella ->
+            assertEquals(listOf("outside"), sure(umbrella), umbrella)
+            assertFalse(runBlocking { tool("outside").feeds(umbrella) }, umbrella)
+            assertEquals("Ναι, θα χρειαστεί: έρχεται βροχή.\n$here\nΣήμερα: από 8 έως 14 °C, ασθενής βροχή, 3,4 χιλιοστά βροχής (πιθανότητα 80%).", said("outside", umbrella), umbrella)
+        }
+        assertEquals("Όχι, δεν θα χρειαστεί: δεν φαίνεται βροχή.\n$here\nΑύριο, Τετάρτη 30 Δεκεμβρίου: από 8 έως 15 °C, συννεφιά, χωρίς βροχή.", said("outside", "Χρειάζομαι ομπρέλα αύριο;"))
+        assertEquals(
+            "Yes, you will need it: rain is expected.\nThe weather where you are (Athens):\nSaturday 2 January: 9 to 13 °C, light rain showers, 6.2 mm of rain (chance 85%), wind up to 35 km/h.",
+            said("outside", "Should I take a raincoat on Saturday?"),
+        )
+        // A day that may or may not be wet: two tenths of a millimetre, with a chance of forty in a hundred.
+        said("outside", "Do I need an umbrella on Sunday?").let { said ->
+            assertTrue(said.startsWith("To be safe, yes: it may rain a little.\nThe weather where you are (Athens):\nSunday 3 January: ") && said.endsWith("0.2 mm of rain (chance 40%)."), said)
+        }
+        // Over two days each is told as it is, and the reader sees which is wet.
+        said("outside", "Να πάρω ομπρέλα το Σαββατοκύριακο;").let { said ->
+            assertTrue(said.startsWith("$here\nΣάββατο 2 Ιανουαρίου: ") && "\nΚυριακή 3 Ιανουαρίου: " in said && "θα χρειαστεί" !in said, said)
+        }
+        // With anything else to put on, or with where to, it is for a model again, which reads the weather for it.
+        listOf("Να πάρω ομπρέλα και μπουφάν;", "Να πάρω ομπρέλα για το γήπεδο;", "Γιατί να πάρω ομπρέλα;").forEach { more ->
+            assertEquals(emptyList(), sure(more), more)
+        }
+        assertTrue(runBlocking { tool("outside").feeds("Να πάρω ομπρέλα και μπουφάν;") })
         // A place that is named is for the tool that looks the weather of places up, and so are the clothes for a journey.
         listOf("Τι καιρό έχει στην Αθήνα;", "Θα βρέξει αύριο στην Πάτρα;", "What's the weather in London?", "Τι να φορέσω αύριο στη Θεσσαλονίκη;", "Τι καιρό έχει στην Ελάτη;").forEach {
             assertEquals(emptyList(), suited(it), it)
@@ -553,6 +578,15 @@ class WorldTest {
             "<div class=\"mw-heading mw-heading4\"><h4 id=\"Ουσιαστικό\">Ουσιαστικό</h4></div><p><b>λίμα</b> <i>θηλυκό</i></p><OL><LI>εργαλείο για λείανση</LI></OL>"
         assertEquals(listOf("Ουσιαστικό" to listOf("εργαλείο για λείανση")), Dictionary.entry("λίμα", boxed)!!.kinds, "A word with two origins has its parts of speech one step further down")
         // A page with no meanings in it is no entry, and neither is one whose meanings stand in no list.
+        // The page of a form of a word has no numbered list: one line says which form it is, and of which word.
+        assertEquals(
+            listOf("Κλιτικός τύπος ουσιαστικού" to listOf("ονομαστική, αιτιατική και κλητική πληθυντικού του παιδί")),
+            Dictionary.entry(
+                "παιδιά",
+                "<h2>Νέα ελληνικά (el)</h2><h3>Προφορά</h3><dl><dd>ΔΦΑ : /peˈðʝa/</dd></dl><h3>Κλιτικός τύπος ουσιαστικού</h3><p><b>παιδιά</b> <i>ουδέτερο</i></p>" +
+                    "<ul><li>ονομαστική, αιτιατική και κλητική πληθυντικού του <i>παιδί</i><ul><li>τα παιδιά παίζουν</li></ul></li></ul>",
+            )?.kinds,
+        )
         assertEquals(null, Dictionary.entry("θάλασσα", "<h2>Νέα ελληνικά (el)</h2><h3>Ετυμολογία</h3><dl><dd>άγνωστη</dd></dl>"))
         assertEquals(null, Dictionary.entry("θάλασσα", "\n== Νέα ελληνικά (el) ==\n\n=== Ουσιαστικό ===\nθάλασσα θηλυκό\n\nη θάλασσα\n"))
         assertEquals(null, Dictionary.entry("θάλασσα", ""))

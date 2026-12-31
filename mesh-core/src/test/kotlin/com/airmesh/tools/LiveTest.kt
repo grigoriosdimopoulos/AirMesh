@@ -9,6 +9,7 @@ import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -159,20 +160,32 @@ class LiveTest {
         assertTrue(english.startsWith("serendipity (noun):\n1. ") && english.endsWith("From Wiktionary.") && "<" !in english, english)
         // A Greek word that is asked about in English.
         assertTrue(told("dictionary", "What does φιλότιμο mean?").startsWith("φιλότιμο ("))
-        // Words of everyday, whose pages are long: a verb, an adjective, and one with many meanings.
-        listOf("Τι σημαίνει η λέξη τρέχω;", "Τι σημαίνει η λέξη όμορφος;", "Τι σημαίνει η λέξη κεφάλι;", "Τι σημαίνει η λέξη θάλασσα;", "Τι σημαίνει SMS;").forEach { task ->
-            val said = told("dictionary", task)
-            assertTrue(said.lines().size >= 3 && "==" !in said && "<" !in said && "Κατηγορία" !in said, said)
+        // Words of everyday, whose pages are long and laid out in more ways than one: verbs, adjectives, an adverb, forms of
+        // a word, a name, letters that stand for words. Each page that nothing was made of is printed as the dictionary
+        // sends it, and so are two that are kept as samples: whoever teaches this to read a page has to see the page.
+        val address = "https://el.wiktionary.org/w/api.php?action=query&prop=extracts&redirects=1&format=json&formatversion=2&titles="
+        val shown = setOf("τρέχω", "όμορφος")
+        val unread = listOf("τρέχω", "όμορφος", "καλός", "κεφάλι", "θάλασσα", "γρήγορα", "παιδιά", "τρέχει", "Αθήνα", "SMS").filter { word ->
+            val said = try {
+                told("dictionary", "Τι σημαίνει η λέξη $word;")
+            } catch (e: AssertionError) {
+                println("    ✗ ${e.message}")
+                ""
+            }
+            val read = said.lines().size >= 3 && "==" !in said && "<" !in said && "Κατηγορία" !in said
+            if (!read || word in shown) {
+                Thread.sleep(3_000)
+                laidOut(address + Web.asked(word), most = if (word in shown) 14_000 else 7_000)
+            }
+            !read
         }
+        assertEquals(emptyList(), unread, "Pages of the Greek dictionary that nothing was made of")
         // The examples of that verb, which a page that is read as plain text lists like its meanings.
         val runs = told("dictionary", "Τι σημαίνει η λέξη τρέχω;")
         listOf("τρέξε να πάρεις", "οι εξελίξεις τρέχουν", "τρέχει η μύτη").forEach { assertTrue(it !in runs, "An example was taken for a meaning: $it\n$runs") }
         // Written without its accent, as many type: the dictionary is asked to look for it.
         val bare = told("dictionary", "τι σημαινει ευδαιμονια")
         assertTrue(bare.startsWith("ευδαιμονία ("), bare)
-        // And the page of that verb as the dictionary sends it, for whoever wants to see how it is laid out.
-        Thread.sleep(3_000)
-        laidOut("https://el.wiktionary.org/w/api.php?action=query&prop=extracts&redirects=1&format=json&formatversion=2&titles=" + Web.asked("τρέχω"))
     }
 
     @Test

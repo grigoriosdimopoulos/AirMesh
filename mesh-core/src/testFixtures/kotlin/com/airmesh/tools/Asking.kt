@@ -159,6 +159,9 @@ internal object Asking {
         // Which day is the fullest is said by the days against each other, and whether there is time for the gym by the day.
         "Ποια μέρα είμαι πιο φορτωμένος;" to "calendar", "Which day am I busiest?" to "calendar", "Ποια μέρα έχω τα περισσότερα ραντεβού;" to "calendar",
         "Θα προλάβω να πάω γυμναστήριο σήμερα;" to "calendar", "Τι ώρα να φύγω για να προλάβω τον οδοντίατρο;" to "calendar", "Πότε να διαβάσω για τον οδοντίατρο;" to "calendar",
+        // Whether to take an umbrella is said by the rain of the day.
+        "Να πάρω ομπρέλα;" to "outside", "Χρειάζομαι ομπρέλα αύριο;" to "outside", "Χρειάζεται ομπρέλα σήμερα;" to "outside", "Πρέπει να πάρω αδιάβροχο το Σάββατο;" to "outside",
+        "Do I need an umbrella tomorrow?" to "outside", "Should I take a raincoat on Saturday?" to "outside",
         // When there is room is said by the hours that nothing is in, whatever the room is for.
         "Πότε έχω χρόνο να διαβάσω;" to "calendar", "Έχω χρόνο για καφέ αύριο το απόγευμα;" to "calendar", "Do I have time for a run tomorrow?" to "calendar",
         "Τι έχω αύριο;" to "calendar", "Έχω κάτι την Πέμπτη;" to "calendar", "Τι ραντεβού έχω αυτή την εβδομάδα;" to "calendar",
@@ -248,8 +251,8 @@ internal object Asking {
         // As they were asked on a phone, which answered with where it was, and with a list of one day.
         "Τι ρούχα να βάλω σήμερα εδώ που είμαι" to "outside",
         "Για δες τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες για το πρόγραμμα μου" to "calendar",
-        "Τι να φορέσω σήμερα;" to "outside", "Τι να φορέσω αύριο;" to "outside", "Να πάρω ομπρέλα;" to "outside", "Χρειάζομαι μπουφάν σήμερα;" to "outside",
-        "Να απλώσω μπουγάδα σήμερα;" to "outside", "What should I wear today?" to "outside", "Do I need an umbrella tomorrow?" to "outside",
+        "Τι να φορέσω σήμερα;" to "outside", "Τι να φορέσω αύριο;" to "outside", "Να πάρω ομπρέλα για το γήπεδο;" to "outside", "Χρειάζομαι μπουφάν σήμερα;" to "outside",
+        "Να απλώσω μπουγάδα σήμερα;" to "outside", "What should I wear today?" to "outside", "Should I take an umbrella and a jacket tomorrow?" to "outside",
         "Βγάλε κανόνες για το πρόγραμμά μου" to "calendar", "Τι συνήθειες έχω στο πρόγραμμά μου τον τελευταίο μήνα;" to "calendar",
         "Κάνε μια περίληψη του ημερολογίου μου για αυτή την εβδομάδα" to "calendar", "Τι λες για το πρόγραμμά μου αύριο;" to "calendar",
         "Look at my calendar for the last 3 weeks and work out the rules of my schedule" to "calendar", "Summarize my week" to "calendar",

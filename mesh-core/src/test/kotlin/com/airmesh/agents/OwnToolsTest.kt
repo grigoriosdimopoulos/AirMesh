@@ -941,15 +941,35 @@ class OwnToolsTest {
         val umbrella = anna.agency.start("Τι καιρό κάνει στη Θεσσαλονίκη και να πάρω ομπρέλα;")
         delay(5_000)
         assertEquals(listOf("weather"), anna.task(umbrella).deeds.map { it.tool }, anna.task(umbrella).result)
-        // And after the weather here, the weather is said once: above what a model says about the umbrella, and not below it again.
-        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) Calls.NONE else "Ναι, πάρε." }
+        // After the weather here, whether to take an umbrella is read off the forecast as well, and no model is asked.
         anna.script.thoughts.clear()
         val here = anna.agency.start("Τι καιρό κάνει και να πάρω ομπρέλα;")
         delay(5_000)
         val weather = "Ο καιρός εκεί που είσαι (Αθήνα):"
-        assertTrue(anna.task(here).result.orEmpty().let { it.startsWith(weather) && it.endsWith("\n\nΝαι, πάρε.") && it.indexOf(weather, 1) < 0 }, anna.task(here).result)
+        assertTrue(
+            anna.task(here).result.orEmpty().let {
+                it.startsWith("$weather\nΤώρα") && it.endsWith("\n\nΝαι, θα χρειαστεί: έρχεται βροχή.\n$weather\nΣήμερα: από 8 έως 14 °C, ασθενής βροχή, 3,4 χιλιοστά βροχής (πιθανότητα 80%).")
+            },
+            anna.task(here).result,
+        )
+        assertEquals(emptyList(), anna.script.thoughts.map { it.asked })
+        // What to put on is for a model, which reads the weather for it. That is said once: above what the model says, and not below it again.
+        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) Calls.NONE else "Ένα μπουφάν." }
+        val wear = anna.agency.start("Τι καιρό κάνει και τι να φορέσω;")
+        delay(5_000)
+        assertTrue(anna.task(wear).result.orEmpty().let { it.startsWith(weather) && it.endsWith("\n\nΈνα μπουφάν.") && it.indexOf(weather, 1) < 0 }, anna.task(wear).result)
         // The model is asked with the mark that the task asked with.
-        assertTrue("να πάρω ομπρέλα;" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+        assertTrue("τι να φορέσω;" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+        // A model that has nothing to add writes the list again, under a line that promises more. Neither is kept.
+        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) Calls.NONE else "Πρέπει να προσέξεις τα εξής:\n- 18:00–19:30 Γυμναστήριο\n* **10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)**" }
+        val care = anna.agency.start("Τι έχω σήμερα και τι να προσέξω;")
+        delay(5_000)
+        assertTrue(anna.task(care).result.orEmpty().let { it.startsWith("Σήμερα, Τρίτη 29 Δεκεμβρίου:\n- 10:30–11:15 Οδοντίατρος") && it.endsWith("- 18:00–19:30 Γυμναστήριο") && "προσέξεις" !in it }, anna.task(care).result)
+        // What it does add stays, without the lines that it said again.
+        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) Calls.NONE else "Πρόσεξε να μην αργήσεις:\n- 10:30–11:15 Οδοντίατρος (Ιατρείο Παππά, Σόλωνος 12)\nΕίναι στο κέντρο." }
+        val late = anna.agency.start("Τι έχω σήμερα και τι να προσέξω;")
+        delay(5_000)
+        assertTrue(anna.task(late).result.orEmpty().endsWith("- 18:00–19:30 Γυμναστήριο\n\nΠρόσεξε να μην αργήσεις:\nΕίναι στο κέντρο."), anna.task(late).result)
         anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) (if ("τρένο" in thought.text) "weather: [Place]" else "search: τι πουλήσω") else "Αυτό το αποφασίζεις εσύ." }
         anna.script.thoughts.clear()
         // And when there is time for something is said by the hours that nothing is in.
