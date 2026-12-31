@@ -9,8 +9,8 @@
 //
 // And a word in another alphabet than most of the answer is in, unless the model is sure that it wants
 // one: when it quotes, translates, writes a name or a piece of a program, nearly everything that it
-// could write next is in that alphabet. When it is merely lost, a little of everything is. See
-// `shares_of` and `SURE`.
+// could write next is in that alphabet. When it is merely lost, a little of everything is, or the word
+// it was looking for is there as well. See `shares_of`, `SURE` and `NOT_HERE`.
 //
 // What comes out instead is the next best thing that the model wanted to say, and that is nearly
 // always the word it meant.
@@ -115,6 +115,13 @@ inline uint8_t alphabet_of(uint8_t script) {
 // A word in another alphabet than most of the answer is in is written when at least this much of what
 // the model could write next is in that alphabet: when it is more likely than not that it means it.
 const float SURE = 0.5f;
+
+// And when less than this much of it is in the alphabet of the answer, unless the word is Latin or Greek.
+// Asked for a Russian word in the middle of a Greek answer, a model does not think of a Greek one: those
+// get a hundredth at most. Where it slips, the Greek word that it was looking for has a tenth or more, and
+// still a Korean one was written once in a while: "τα εξής 사항". Latin words stand in answers of every
+// language, and often enough either would do: "το laptop", "ο υπολογιστής".
+const float NOT_HERE = 0.05f;
 
 // How much of what a model could write next begins in which alphabet: `logits` are what it makes of
 // every token, `begins` the alphabet of the first letter of each. `shares` gets 256 numbers that add up
@@ -244,7 +251,9 @@ struct Written {
         WordEnd end = word;
         if (!end.take(scripts, length)) return false;
         if (begin == NO_LETTER || begin == home || home == NO_LETTER) return true;
-        return shares()[begin] >= SURE;
+        const float * of = shares();
+        if (of[begin] < SURE) return false;
+        return begin == LATIN || begin == GREEK || of[home] < NOT_HERE;
     }
 };
 

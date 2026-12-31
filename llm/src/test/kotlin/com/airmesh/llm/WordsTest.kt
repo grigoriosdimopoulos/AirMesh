@@ -99,6 +99,24 @@ class WordsTest {
     }
 
     @Test
+    fun `a word that was asked for in another alphabet is told from one that slipped in`() {
+        // This is what a model wrote, "τα εξής 사항": the Korean word had more than half, and the Greek one was there too.
+        val slip = "Προσοχή στις εξής"
+        assertEquals(setOf(" περιπτώσεις"), after(slip, " 사항" to 0.4, " περιπτώσεις" to 0.0))
+        assertEquals(setOf(" περιπτώσεις"), after(slip, " 사항" to 2.2, " περιπτώσεις" to 0.0))
+        // Asked for one, it does not think of a Greek word at all, and it does not matter if it thinks of a Latin one.
+        val meant = "Η γάτα στα ρωσικά λέγεται"
+        assertEquals(setOf(" кошка", " γάτα"), after(meant, " кошка" to 4.7, " γάτα" to 0.0))
+        assertEquals(setOf(" кошка", " γάτα"), after(meant, " кошка" to 6.0, " koshka" to 5.6, " γάτα" to 0.0))
+        // The same in an answer in English.
+        assertEquals(setOf(" cat"), after("In Russian it is called", " кошка" to 1.0, " cat" to 0.0))
+        assertEquals(setOf(" кошка", " cat"), after("In Russian it is called", " кошка" to 4.7, " cat" to 0.0))
+        // A Latin word in a Greek answer, or a Greek one in an English answer, only has to be the likelier one.
+        assertEquals(setOf(" laptop", " υπολογιστή"), after("Αγόρασε ένα", " laptop" to 0.4, " υπολογιστή" to 0.0))
+        assertEquals(setOf(" αγάπη", " love"), after("The word is", " αγάπη" to 0.4, " love" to 0.0))
+    }
+
+    @Test
     fun `an answer is at home in the alphabet that most of its letters have`() {
         val next = arrayOf(" γλώσσα" to 0.0, " language" to 0.0, " язык" to 0.0)
         assertEquals(setOf(" γλώσσα"), after("Το Python είναι μια", *next))

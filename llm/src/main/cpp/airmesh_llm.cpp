@@ -382,10 +382,22 @@ std::string written_out(const llama_model * model, const std::vector<llama_chat_
     throw std::runtime_error("the conversation could not be written out for the model");
 }
 
-llama_sampler * chooser(const llama_vocab * vocab, float temperature, uint32_t seed) {
+// A model with fewer parameters than this says the same thing over and over, unless every word that it has
+// just written costs it something: of what one of 360 million wrote without that, a seventh was there already.
+const uint64_t SMALL = 800'000'000;
+
+llama_sampler * chooser(const llama_model * model, float temperature, uint32_t seed) {
+    const llama_vocab * vocab = llama_model_get_vocab(model);
     llama_sampler * chain = llama_sampler_chain_init(llama_sampler_chain_default_params());
-    // Small models like to say the same thing over and over.
-    llama_sampler_chain_add(chain, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.1f, 0.0f, 0.0f));
+    if (llama_model_n_params(model) < SMALL) {
+        llama_sampler_chain_add(chain, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.1f, 0.0f, 0.0f));
+    } else {
+        // To a bigger one that does harm. What it is told of it has to say again as it is, the days and the hours
+        // and the names: told of a gym on Mondays, it put it on Tuesdays in five answers out of nine, because Monday
+        // stood in the line above, and in none without. It goes in circles as well now and then, but word for word.
+        // So what costs it something, and more with every word, is only to say as much as a whole line once more.
+        llama_sampler_chain_add(chain, llama_sampler_init_dry(vocab, 0.8f, 1.75f, 24, 1024, nullptr, 0));
+    }
     if (temperature <= 0.0f) {
         llama_sampler_chain_add(chain, llama_sampler_init_greedy());
     } else {
@@ -453,7 +465,7 @@ jint start(JNIEnv * env, Engine * engine, jintArray roles, jobjectArray contents
         engine->shape = llama_sampler_init_grammar(engine->vocab, grammar.c_str(), "root");
         if (engine->shape == nullptr) return engine->outcome = BAD_SHAPE;
     }
-    engine->sampler = chooser(engine->vocab, temperature, (uint32_t) seed);
+    engine->sampler = chooser(engine->model, temperature, (uint32_t) seed);
     engine->ready = true;
     return engine->outcome = RUNNING;
 }

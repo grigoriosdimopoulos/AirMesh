@@ -276,9 +276,10 @@ class NativeModel private constructor(private val handle: Long) : AutoCloseable 
          * times as likely.
          *
          * Next to words of two alphabets, a model is kept from a word in another alphabet than most of
-         * its answer is in, unless at least half of what it could write next begins in that alphabet:
-         * then it means it. Otherwise it is lost for a word, and the next best thing it wanted to say
-         * is nearly always that word.
+         * its answer is in, unless at least half of what it could write next begins in that alphabet, and
+         * hardly anything in the one of its answer: then it means it. Otherwise it is lost for a word, and
+         * the next best thing it wanted to say is nearly always that word. For Latin and Greek words the half
+         * is enough: a name can often be written in either.
          */
         fun mayFollow(written: String, pieces: Map<String, Float>): Set<String> {
             load()
