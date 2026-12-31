@@ -33,12 +33,13 @@ class GateTest {
                 "chats", "notes", "lists",
                 // And every tool that does something: what the agent may do is as much up to its owner as what it may read.
                 "remind", "torch", "sound", "timer", "dial", "text", "message", "event", "open", "navigate",
-                // And the one that tells the internet roughly where the phone is.
-                "around",
+                // And the two that tell the internet roughly where the phone is.
+                "around", "outside",
             ),
             Gate.switched,
         )
         assertEquals(Gate.permissions("location"), Gate.permissions("around"))
+        assertEquals(Gate.permissions("location"), Gate.permissions("outside"))
         assertEquals(Gate.switched.size, Gate.switched.toSet().size)
     }
 
@@ -74,7 +75,7 @@ class GateTest {
 
     @Test
     fun `a tool may read once Android says so`() {
-        for (tool in listOf("calendar", "sms", "calls", "contacts", "location", "steps", "notifications")) assertFalse(tool, Gate.granted(app, tool))
+        for (tool in listOf("calendar", "sms", "calls", "contacts", "location", "around", "outside", "steps", "notifications")) assertFalse(tool, Gate.granted(app, tool))
         // What Android has no question for is up to the switch alone.
         for (tool in listOf("battery", "compass", "sensors", "device", "network", "alarm", "apps", "chats", "notes", "lists")) assertTrue(tool, Gate.granted(app, tool))
         for (tool in listOf("torch", "sound", "timer", "message", "event", "open", "navigate")) assertTrue(tool, Gate.granted(app, tool))
@@ -90,6 +91,9 @@ class GateTest {
         // Roughly where the phone is, is enough for the tool that says where it is.
         allow(Manifest.permission.ACCESS_COARSE_LOCATION)
         assertTrue(Gate.granted(app, "location"))
+        // And for the two that ask the internet about there: they send less than that anyway.
+        assertTrue(Gate.granted(app, "around"))
+        assertTrue(Gate.granted(app, "outside"))
         allow(Manifest.permission.ACTIVITY_RECOGNITION)
         assertTrue(Gate.granted(app, "steps"))
 

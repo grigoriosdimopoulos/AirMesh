@@ -77,6 +77,35 @@ class DaysTest {
     }
 
     @Test
+    fun `the last weeks are those up to today, however many are said and in whatever case`() {
+        fun span(text: String) = Days.find(text, today)?.let { "${it.from}..${it.to}" }
+        // As it was asked on a phone: "των τελευταίων 3ων εβδομάδων".
+        listOf(
+            "τα προγράμματα των τελευταίων 3ων εβδομάδων", "τις τελευταίες 3 εβδομάδες", "τις τελευταίες τρεις εβδομάδες", "των τελευταίων τριών εβδομάδων",
+            "the last 3 weeks", "over the past three weeks", "τις προηγούμενες 3 εβδομάδες",
+        ).forEach { assertEquals("2026-12-08..2026-12-29", span(it), it) }
+        assertEquals("2026-11-29..2026-12-29", span("τον τελευταίο μήνα"))
+        assertEquals("2026-11-29..2026-12-29", span("the past month"))
+        assertEquals("2026-12-22..2026-12-29", span("την τελευταία εβδομάδα"))
+        assertEquals("2026-12-22..2026-12-29", span("τις τελευταίες μέρες"))
+        assertEquals("2026-12-22..2026-12-29", span("the last few days"))
+        assertEquals("2026-12-19..2026-12-29", span("τις τελευταίες 10 μέρες"))
+        assertEquals("2026-10-29..2026-12-29", span("τους τελευταίους 2 μήνες"))
+        assertEquals("2026-12-15..2026-12-29", span("the last couple of weeks"))
+        assertEquals("2024-12-29..2026-12-29", span("τα τελευταία 2 χρόνια"))
+        // The week before this one is a week of the calendar, as it always was.
+        assertEquals("2026-12-21..2026-12-27", span("την περασμένη εβδομάδα"))
+        assertEquals("2026-12-21..2026-12-27", span("last week"))
+        assertEquals("2026-11-01..2026-11-30", span("τον περασμένο μήνα"))
+        // And what is the last of something else is no stretch of days.
+        listOf("την τελευταία φορά", "το τελευταίο μήνυμα", "η τελευταία μέρα του μήνα", "the last time", "my last message").forEach { assertNull(span(it), it) }
+        assertEquals("2027-08-01..2027-08-31", span("την τελευταία εβδομάδα του Αυγούστου"), "The month, as before: which week of it, nothing reads")
+        // Where it stands in the text, for whoever reads the rest of it.
+        val placed = Days.placed(flat("τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες"), today).single()
+        assertEquals("τελευταιων 3ων εβδομαδων", flat("τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες").substring(placed.range.first, placed.range.last + 1))
+    }
+
+    @Test
     fun `a day is said as people say it`() {
         assertEquals("Τρίτη 29 Δεκεμβρίου", Days.day(today, greek = true, today = today))
         assertEquals("Παρασκευή 1 Ιανουαρίου 2027", Days.day(LocalDate.of(2027, 1, 1), greek = true, today = today))

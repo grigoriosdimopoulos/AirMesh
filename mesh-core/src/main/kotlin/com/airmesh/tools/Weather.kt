@@ -3,9 +3,12 @@ package com.airmesh.tools
 import com.airmesh.agents.Deed
 import com.airmesh.agents.Tool
 import com.airmesh.agents.ToolException
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -56,67 +59,14 @@ class Weather(private val web: Web) : Tool {
         val meant = places.firstOrNull { place -> wanted.isNotEmpty() && wanted.all { stem -> place.where.any { begins(it, stem) } } }
         val place = meant ?: places.first()
 
-        val forecast = Json.read(
-            web.read(
-                "https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}" +
-                    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m" +
-                    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max" +
-                    "&timezone=auto&forecast_days=$DAYS",
-                most = 60_000,
-            ).text,
-        )
+        val forecast = Json.read(web.read(Forecast.address(place.latitude, place.longitude), most = 60_000).text)
         val greek = language == "el"
         fun say(english: String, inGreek: String) = if (greek) inGreek else english
         return buildString {
             append(say(IN, IN_GREEK)).append(place.title)
             place.height?.takeIf { it >= 300 }?.roundToInt()?.let { append(say(", $it m above the sea", ", υψόμετρο $it μέτρα")) }
             append(":\n")
-            val now = forecast.of("current")
-            now.of("temperature_2m").number()?.let { degrees ->
-                append(say("Now", "Τώρα"))
-                now.of("time").word()?.substringAfter('T', "")?.takeIf { it.isNotEmpty() }?.let { append(say(", at $it there", ", εκεί η ώρα είναι $it")) }
-                append(": ${degrees.roundToInt()} °C")
-                now.of("apparent_temperature").number()?.roundToInt()?.takeIf { it != degrees.roundToInt() }?.let {
-                    append(say(" (feels like $it °C)", " (αίσθηση $it °C)"))
-                }
-                now.of("weather_code").number()?.let { append(", ${sky(it.toInt(), greek)}") }
-                now.of("wind_speed_10m").number()?.roundToInt()?.let { append(say(", wind $it km/h", ", άνεμος $it χλμ/ώρα")) }
-                now.of("relative_humidity_2m").number()?.roundToInt()?.let { append(say(", humidity $it%", ", υγρασία $it%")) }
-                append(".\n")
-            }
-            val daily = forecast.of("daily")
-            val days = daily.of("time").items()
-            days.forEachIndexed { index, day ->
-                fun at(key: String): Double? = daily.of(key).items().getOrNull(index).number()
-                val low = at("temperature_2m_min")?.roundToInt() ?: return@forEachIndexed
-                val high = at("temperature_2m_max")?.roundToInt() ?: return@forEachIndexed
-                append(
-                    when (index) {
-                        0 -> say("Today", "Σήμερα")
-                        1 -> say("Tomorrow", "Αύριο") + ", ${named(day.word(), greek)}"
-                        else -> named(day.word(), greek)
-                    },
-                )
-                append(say(": $low to $high °C", ": από $low έως $high °C"))
-                at("weather_code")?.let { append(", ${sky(it.toInt(), greek)}") }
-                val wet = (at("precipitation_sum") ?: 0.0).let { "%.1f".format(Locale.ROOT, it) }
-                val chance = at("precipitation_probability_max")?.roundToInt()
-                // What falls on a day that freezes, or from a sky that snows, may be snow: whoever asks whether it will snow
-                // wants to read that. And nobody wants to read about snow in the middle of the summer.
-                val snowy = low <= FREEZES || at("weather_code")?.toInt()?.let { it in 71..77 || it in 85..86 } == true
-                val falls = if (snowy) say("rain or snow", "βροχής ή χιονιού") else say("rain", "βροχής")
-                when {
-                    wet != "0.0" -> {
-                        append(say(", $wet mm of $falls", ", $wet χιλιοστά $falls"))
-                        if (chance != null) append(say(" (chance $chance%)", " (πιθανότητα $chance%)"))
-                    }
-                    chance != null && chance >= 30 -> append(say(", chance of $falls $chance%", ", πιθανότητα $falls $chance%"))
-                    else -> append(say(", dry", ", χωρίς βροχή"))
-                }
-                at("wind_speed_10m_max")?.roundToInt()?.takeIf { it >= 30 }?.let { append(say(", wind up to $it km/h", ", άνεμος έως $it χλμ/ώρα")) }
-                append(".\n")
-            }
-            if (days.isEmpty() && now.of("temperature_2m").number() == null) throw ToolException(Deed.Outcome.FAILED, "The weather service answered with nothing.")
+            append(Forecast.told(forecast, greek))
             // Villages share their names. Whoever meant another one can say where it is, and whoever has said so is not told again.
             val others = if (meant != null) emptyList() else places.filter { it !== place }.map { it.title }.distinct().take(3)
             if (others.isNotEmpty()) append(say("Other places with this name: ", "Άλλα μέρη με αυτό το όνομα: ") + others.joinToString("; ") + ".")
@@ -142,19 +92,12 @@ class Weather(private val web: Web) : Tool {
     }
 
     companion object {
-        private const val DAYS = 7
-
-        /** The coldest that a day gets, in degrees, from which on what falls may be snow. */
-        private const val FREEZES = 1
-
         /** How what it found begins, before the name of the place. */
         private const val IN = "The weather in "
         private const val IN_GREEK = "Ο καιρός, "
 
         /** How high a place lies, as it is said behind its name. */
         private val height = Regex(", (?:[0-9]+ m above the sea|υψόμετρο [0-9]+ μέτρα)$")
-        private val day = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
-        private val dayInGreek = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.forLanguageTag("el"))
 
         /** What a model adds to the name of a place when it repeats the question. */
         private val filler = wholeWords(
@@ -171,12 +114,6 @@ class Weather(private val web: Web) : Tool {
                 at = text.indexOf(stem, at + 1)
             }
             return false
-        }
-
-        private fun named(date: String?, greek: Boolean): String = try {
-            LocalDate.parse(date.orEmpty()).format(if (greek) dayInGreek else day)
-        } catch (e: DateTimeParseException) {
-            date.orEmpty()
         }
 
         /** What the numbers mean that weather services all over the world describe the sky with. */
@@ -206,5 +143,251 @@ class Weather(private val web: Web) : Tool {
             96, 99 -> if (greek) "καταιγίδα με χαλάζι" else "thunderstorm with hail"
             else -> if (greek) "καιρός άγνωστου είδους" else "weather of an unknown kind"
         }
+    }
+}
+
+/**
+ * The weather where the phone is, for a task that names no place: "will it rain tomorrow", "what should I wear
+ * today here where I am". From Open-Meteo as well, which gets to know where the owner of the phone is, to a
+ * kilometre or so: the weather is the same a few streets on. So this tool has a switch of its own, which says
+ * that, and it works for nobody but the owner of the phone.
+ *
+ * What to put on and whether to take an umbrella is advice: the tool reads the weather for it, and a model answers.
+ */
+class Outside(
+    private val web: Web,
+    private val whereabouts: Whereabouts,
+    private val open: () -> Boolean = { true },
+    private val clock: () -> Instant = Instant::now,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
+) : Sense() {
+    override val name = "outside"
+    override val title = "Weather here" to "Καιρός εδώ"
+    override val about = "the weather where this phone is, now and in the next days, for a task that names no place. Give the day."
+    override val shown = listOf("Will it rain today?" to "today", "Τι καιρό θα κάνει αύριο εδώ;" to "αύριο")
+    override val personal = true
+    override val online = true
+    override val live = true
+
+    override fun ready(): Boolean = open()
+
+    /** What hangs on the weather: what to put on, and what to take along. */
+    private val dressing = beginnings(DRESSING)
+
+    /** Asked by somebody about themselves. What the ancient Greeks wore is no question about the sky of today. */
+    private val own = beginnings(
+        "να φορεσω|να φορεσουμε|να βαλω|να βαλουμε|να παρω|να παρουμε|να ντυθω|να ντυθουμε|να κρατησω|χρειαζομαι|θα χρειαστω|θα χρειαστουμε|" +
+            "should i|shall i|should we|shall we|do i need|will i need|do we need|can i wear|what to wear|i wear|we wear|i put on|i take|i bring",
+    )
+    override val hints = beginnings("$SKY|$DEGREES|$DRESSING")
+
+    /** Degrees, and hot and cold, are those of the weather where nothing else is spoken of: a fever has degrees as well. */
+    private val sky = beginnings("$SKY|$DRESSING")
+
+    /** What the room is like, the phone feels itself, and its battery is no weather. */
+    private val indoors = beginnings("δωματι|χωρο(?![\\p{L}])|χωρου|σπιτι|γραφει|κινητο|μπαταρια|επεξεργαστ|room|inside|indoors|house|office|phone|battery|cpu|processor")
+
+    override val terms get() = listOf(
+        Days.vocabulary, pointing,
+        beginnings(
+            "κανει|εχει|θα εχει|θα κανει|ειναι|εξω|βγω|βγουμε|βγαινω|παω|παμε|παρω|παρουμε|βαλω|βαλουμε|χρειαζ|θελει|θελω|πρεπει|μαζι|ζεστα|ελαφρια|χοντρα|κοντομανικ|μακρυμανικ|" +
+                "ποσο|πολυ|λιγο|καθολου|μηπωσ|περιοχη|γειτονια|βαθμ|θερμοκρασια|κελσιου|" +
+                "outside|out|go|going|need|take|bring|put on|should|warm|light|heavy|today|area|degrees|celsius|temperature|like|be",
+        ),
+    )
+
+    /** "Καιρός" is the weather, and time that passes: how long something takes is no question about the sky. */
+    private val lasting = beginnings(
+        "ποσο καιρο|ποσον καιρο|πολυ καιρο|πολυν καιρο|λιγο καιρο|τοσο καιρο|τοσον καιρο|καιρο τωρα|εδω και καιρο|απο καιρο|με τον καιρο|τον τελευταιο καιρο|αυτο τον καιρο|" +
+            "αυτον τον καιρο|καιρο πριν|καιρο μετα|καιροσ να|καιρο να|εχω καιρο",
+    )
+
+    override fun hinted(flat: String): Boolean = hints.containsMatchIn(lasting.replace(flat, " "))
+
+    /** Asked without a place, or about the one where its owner is. A place that is named is for the tool that looks places up. */
+    override fun fits(task: String): Boolean {
+        val flat = flat(task)
+        if (!hinted(flat) || general(flat) || indoors.containsMatchIn(flat)) return false
+        val named = Named.read(task, knows, most = OCCASION)
+        // What to put on is asked with where one is going: to the wedding, to work. That is no other thing to ask about, and
+        // no place for another tool to look up either, unless it is written as the names of places are.
+        if (dressing.containsMatchIn(flat) && own.containsMatchIn(flat)) {
+            return named.towns.isEmpty() && named.strangers.none { it.capital } && named.rest.size + named.strangers.sumOf { it.words.split(' ').size } <= OCCASION
+        }
+        val stray = if (sky.containsMatchIn(lasting.replace(flat, " "))) STRAY else 0
+        return named.towns.isEmpty() && named.strangers.isEmpty() && named.rest.size <= stray
+    }
+
+    /** Whoever asks what to put on wants more than the degrees. */
+    override fun weighs(flat: String): Boolean = dressing.containsMatchIn(flat) || pondering(flat)
+    override suspend fun certain(task: String): Boolean = !weighs(flat(task)) && left(task).isEmpty()
+
+    /** And whatever the occasion, the weather is part of the answer. */
+    override suspend fun wanted(task: String): Boolean = dressing.containsMatchIn(flat(task)) || super.wanted(task)
+
+    override val daily get() = true
+
+    override fun closed(greek: Boolean): String = super.closed(greek) + " " + say(
+        greek,
+        "Or name the place as well, for example \"in Athens\".",
+        "Ή γράψε μου και το μέρος, για παράδειγμα «στην Αθήνα».",
+    )
+
+    /** The weather is said in few lines, and an answer that is made of it stands above them. */
+    override fun says(answer: String, found: String, task: String): Boolean = false
+
+    override suspend fun use(input: String): String {
+        val greek = isGreek(input)
+        if (!web.open()) throw ToolException(Deed.Outcome.OFFLINE, Web.NO_WAY)
+        val here = whereabouts.spot() ?: return aside(
+            greek,
+            "The phone does not know where it is right now. Switch its location on, or tell me the place.",
+            "Το κινητό δεν ξέρει πού βρίσκεται αυτή τη στιγμή. Άνοιξε την τοποθεσία του ή γράψε μου το μέρος.",
+        )
+        // What is sent is where the phone is to a kilometre or so, and nothing else.
+        val latitude = (here.latitude * 100).roundToInt() / 100.0
+        val longitude = (here.longitude * 100).roundToInt() / 100.0
+        val forecast = Json.read(web.read(Forecast.address(latitude, longitude), most = 60_000).text)
+        val today = Forecast.first(forecast) ?: clock().atZone(zone()).toLocalDate()
+        val span = Days.find(input, today)
+        val last = today.plusDays(Forecast.DAYS - 1L)
+        if (span != null && (span.to.isBefore(today) || span.from.isAfter(last))) {
+            return aside(
+                greek,
+                "The forecast reaches from today to ${Days.day(last, false, today)}, and no further.",
+                "Η πρόγνωση φτάνει από σήμερα έως ${Days.day(last, true, today)}, όχι πιο μακριά.",
+            )
+        }
+        // Without a day it is about now: today, and tomorrow for whoever plans ahead.
+        val wanted = if (span == null) 0..1 else {
+            ChronoUnit.DAYS.between(today, span.from).toInt().coerceAtLeast(0)..ChronoUnit.DAYS.between(today, span.to).toInt().coerceAtMost(Forecast.DAYS - 1)
+        }
+        val (town, away) = Atlas.nearest(here.latitude, here.longitude)
+        val near = when {
+            away < IN_TOWN -> " (${town.name(greek)})"
+            away < NEAR -> say(greek, " (the nearest town that I know: ${town.name(false)})", " (πιο κοντινή πόλη που ξέρω: ${town.name(true)})")
+            else -> ""
+        }
+        // Whoever asks about more days than there are is told where the forecast ends.
+        val cut = if (span == null || !span.to.isAfter(last)) "" else "\n" + say(
+            greek,
+            "The forecast reaches to ${Days.day(last, false, today)}, and no further.",
+            "Η πρόγνωση φτάνει έως ${Days.day(last, true, today)}, όχι πιο μακριά.",
+        )
+        return say(greek, "The weather where you are", "Ο καιρός εκεί που είσαι") + near + ":\n" + Forecast.told(forecast, greek, wanted, current = 0 in wanted).trim() + cut
+    }
+
+    private companion object {
+        const val IN_TOWN = 4.0
+        const val NEAR = 40.0
+
+        /** The weather, asked about. Not the wind at sea and not when the sun sets, which others tell. */
+        const val SKY = "καιρο|προγνωση|βρεξει|βρεχει|βροχη|βροχεσ|χιονισει|χιονιζει|χιονια|παγωνια|καυσωνα|λιακαδα|συννεφια|φυσαει|εχει ηλιο|θα εχει ηλιο|θερμοκρασια εξω|" +
+            // Whole words: a rainforest has no forecast, and neither has a snowboard.
+            "weather|forecast|(?:rain|snow)(?:s|y|ing|ed|fall)?(?![\\p{L}])|sunny|cloudy|windy|freezing|heatwave|temperature outside|degrees outside|" +
+            "will it be (?:cold|hot|warm|chilly|sunny|windy)"
+
+        /** How many words a task about what to put on may say about where one is going in it. */
+        const val OCCASION = 3
+
+        const val DEGREES = "ζεστη|ποσουσ βαθμουσ|ποσοι βαθμοι|τι θερμοκρασια|κανει κρυο|εχει κρυο|θα κανει κρυο|θα εχει κρυο|ποσο κρυο|how (?:cold|hot|warm)|is it (?:cold|hot|warm|chilly)"
+
+        const val DRESSING = "ρουχα|ρουχο|να φορεσω|φορεσω|φορεσουμε|φοραω|φορανε|φοραμε|ντυθω|ντυθουμε|ντυσιμο|ομπρελα|μπουφαν|ζακετα|παλτο|αδιαβροχο|αντηλιακο|κασκολ|γαντια|σκουφο|" +
+            "να απλωσω|μπουγαδα|wear|dress(?:ed)?(?![\\p{L}])|umbrella|jacket|coat|raincoat|sweater|jumper|sunscreen|scarf|gloves|laundry"
+
+        /** "Here where I am": said about where, and known to this tool. */
+        val pointing = beginnings(
+            "εδω που ειμαι|εδω που βρισκομαι|εδω που ειμαστε|εκει που ειμαι|εκει που βρισκομαι|οπου ειμαι|οπου βρισκομαι|στην περιοχη μου|στη γειτονια μου|στο μεροσ μου|" +
+                "where i am|where i'm|where we are|wherever i am|in my area|around here|round here|near me",
+        )
+    }
+}
+
+/** What Open-Meteo says the weather will be at a point of the earth, and how that is told. */
+internal object Forecast {
+    /** How many days it looks ahead, today among them. */
+    const val DAYS = 7
+
+    /** The coldest that a day gets, in degrees, from which on what falls may be snow. */
+    private const val FREEZES = 1
+
+    private val day = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
+    private val dayInGreek = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.forLanguageTag("el"))
+
+    /** Where the weather at a point is asked. */
+    fun address(latitude: Double, longitude: Double): String =
+        "https://api.open-meteo.com/v1/forecast?latitude=$latitude&longitude=$longitude" +
+            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max" +
+            "&timezone=auto&forecast_days=$DAYS"
+
+    private fun named(date: String?, greek: Boolean): String = try {
+        LocalDate.parse(date.orEmpty()).format(if (greek) dayInGreek else day)
+    } catch (e: DateTimeParseException) {
+        date.orEmpty()
+    }
+
+    /** The day that the forecast begins with, which is today where it is for. */
+    fun first(forecast: Any?): LocalDate? = try {
+        forecast.of("daily").of("time").items().firstOrNull().word()?.let(LocalDate::parse)
+    } catch (e: DateTimeParseException) {
+        null
+    }
+
+    /**
+     * What it is like now, where that is [current]ly asked, and a line for each of the days that are [wanted],
+     * counted from today.
+     *
+     * @throws ToolException when the service said nothing of it
+     */
+    fun told(forecast: Any?, greek: Boolean, wanted: IntRange = 0 until DAYS, current: Boolean = true): String = buildString {
+        fun say(english: String, inGreek: String) = if (greek) inGreek else english
+        val now = forecast.of("current")
+        now.of("temperature_2m").number()?.takeIf { current }?.let { degrees ->
+            append(say("Now", "Τώρα"))
+            now.of("time").word()?.substringAfter('T', "")?.takeIf { it.isNotEmpty() }?.let { append(say(", at $it there", ", εκεί η ώρα είναι $it")) }
+            append(": ${degrees.roundToInt()} °C")
+            now.of("apparent_temperature").number()?.roundToInt()?.takeIf { it != degrees.roundToInt() }?.let {
+                append(say(" (feels like $it °C)", " (αίσθηση $it °C)"))
+            }
+            now.of("weather_code").number()?.let { append(", ${Weather.sky(it.toInt(), greek)}") }
+            now.of("wind_speed_10m").number()?.roundToInt()?.let { append(say(", wind $it km/h", ", άνεμος $it χλμ/ώρα")) }
+            now.of("relative_humidity_2m").number()?.roundToInt()?.let { append(say(", humidity $it%", ", υγρασία $it%")) }
+            append(".\n")
+        }
+        val daily = forecast.of("daily")
+        val days = daily.of("time").items()
+        days.forEachIndexed { index, day ->
+            fun at(key: String): Double? = daily.of(key).items().getOrNull(index).number()
+            if (index !in wanted) return@forEachIndexed
+            val low = at("temperature_2m_min")?.roundToInt() ?: return@forEachIndexed
+            val high = at("temperature_2m_max")?.roundToInt() ?: return@forEachIndexed
+            append(
+                when (index) {
+                    0 -> say("Today", "Σήμερα")
+                    1 -> say("Tomorrow", "Αύριο") + ", ${named(day.word(), greek)}"
+                    else -> named(day.word(), greek)
+                },
+            )
+            append(say(": $low to $high °C", ": από $low έως $high °C"))
+            at("weather_code")?.let { append(", ${Weather.sky(it.toInt(), greek)}") }
+            val wet = (at("precipitation_sum") ?: 0.0).let { "%.1f".format(Locale.ROOT, it) }
+            val chance = at("precipitation_probability_max")?.roundToInt()
+            // What falls on a day that freezes, or from a sky that snows, may be snow: whoever asks whether it will snow
+            // wants to read that. And nobody wants to read about snow in the middle of the summer.
+            val snowy = low <= FREEZES || at("weather_code")?.toInt()?.let { it in 71..77 || it in 85..86 } == true
+            val falls = if (snowy) say("rain or snow", "βροχής ή χιονιού") else say("rain", "βροχής")
+            when {
+                wet != "0.0" -> {
+                    append(say(", $wet mm of $falls", ", ${wet.replace('.', ',')} χιλιοστά $falls"))
+                    if (chance != null) append(say(" (chance $chance%)", " (πιθανότητα $chance%)"))
+                }
+                chance != null && chance >= 30 -> append(say(", chance of $falls $chance%", ", πιθανότητα $falls $chance%"))
+                else -> append(say(", dry", ", χωρίς βροχή"))
+            }
+            at("wind_speed_10m_max")?.roundToInt()?.takeIf { it >= 30 }?.let { append(say(", wind up to $it km/h", ", άνεμος έως $it χλμ/ώρα")) }
+            append(".\n")
+        }
+        if (days.isEmpty() && now.of("temperature_2m").number() == null) throw ToolException(Deed.Outcome.FAILED, "The weather service answered with nothing.")
     }
 }

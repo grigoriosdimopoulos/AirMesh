@@ -1,5 +1,6 @@
 package com.airmesh.tools
 
+import com.airmesh.agents.Aside
 import com.airmesh.agents.Deed
 import com.airmesh.agents.Tool
 import kotlinx.coroutines.runBlocking
@@ -29,7 +30,12 @@ class SensesTest {
     private fun said(name: String, task: String): String {
         val tool = tool(name)
         assertTrue(tool.suits(task), "$name is not for: $task")
-        return runBlocking { tool.use(tool.asked("", task)) }
+        return Aside.bare(runBlocking { tool.use(tool.asked("", task)) })
+    }
+
+    /** Whether what a tool says to a task stands as it is, and no model makes an answer of it. */
+    private fun stands(name: String, task: String): Boolean = tool(name).let { tool ->
+        runBlocking { tool.use(tool.asked("", task)) }.let { Aside.marks(it) || tool.stands(Aside.bare(it)) }
     }
 
     private fun assertSays(name: String, task: String, vararg parts: String) {
@@ -101,6 +107,179 @@ class SensesTest {
         assertEquals("Στο ημερολόγιο:\n- Δευτέρα 4 Ιανουαρίου 2027, 08:00–08:30 ΚΤΕΟ αυτοκινήτου (ΚΤΕΟ Χολαργού)", said("calendar", "Πότε είναι το ΚΤΕΟ;"))
         assertSays("calendar", "Τι ώρα είναι ο οδοντίατρος;", "10:30–11:15 Οδοντίατρος")
         assertEquals(listOf("alarm"), suited("When is my next alarm?"), "What rings in the morning is not in the calendar")
+    }
+
+    @Test
+    fun `what comes again in the calendar, for whoever wants something made of a stretch of it`() {
+        pocket.routine()
+        // The question from a phone that was shown six lines of one day for an answer.
+        val rules = "Για δες τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες για το πρόγραμμα μου"
+        assertEquals(listOf("calendar"), suited(rules))
+        assertEquals(
+            "Ημερολόγιο, Τρίτη 8 Δεκεμβρίου έως Τρίτη 29 Δεκεμβρίου (22 μέρες): 60 καταχωρίσεις σε 22 μέρες.\n" +
+                "Τι επαναλαμβάνεται:\n" +
+                "- Τρέξιμο: όλες τις μέρες της εβδομάδας, πάντα 08:00–09:00 (22 φορές, 22 ώρες συνολικά)\n" +
+                "- Διάβασμα: Δευτέρα έως Παρασκευή, πάντα 09:00–10:00 (16 φορές, 16 ώρες συνολικά)\n" +
+                "- Γυμναστική: Δευτέρα, Τετάρτη, Παρασκευή, πάντα 10:00–12:00 (9 φορές, 18 ώρες συνολικά)\n" +
+                "- Αγγλικά: Τρίτη, Πέμπτη, συνήθως 17:00–18:30 (7 φορές, 10,5 ώρες συνολικά)\n" +
+                "- Φαγητό με γονείς: Κυριακή, πάντα 14:00–16:00 (3 φορές, 6 ώρες συνολικά)\n" +
+                "Μία φορά:\n" +
+                "- Κομμωτήριο: Τετάρτη 23 Δεκεμβρίου, 17:00–18:00\n" +
+                "- Οδοντίατρος: Τρίτη 29 Δεκεμβρίου, 10:30–11:15\n" +
+                "- Γυμναστήριο: Τρίτη 29 Δεκεμβρίου, 18:00–19:30\n" +
+                "Πιο γεμάτη μέρα της εβδομάδας: Τρίτη, με 3,5 καταχωρίσεις κατά μέσο όρο. Πιο άδεια: Σάββατο, με 1.",
+            said("calendar", rules),
+        )
+        // Asked only to show them, it lists them: so many that each day has a line, and of a stretch that is over, the days nearest to today.
+        assertSays(
+            "calendar", "Δες το πρόγραμμα των τελευταίων 3 εβδομάδων", "Τρίτη 8 Δεκεμβρίου έως Τρίτη 29 Δεκεμβρίου (60):\n- Τετάρτη 16 Δεκεμβρίου: 08:00–09:00 Τρέξιμο · 09:00–10:00 Διάβασμα · 10:00–12:00 Γυμναστική\n",
+            "\n- Τρίτη 29 Δεκεμβρίου: 08:00–09:00 Τρέξιμο · 09:00–10:00 Διάβασμα · 10:30–11:15 Οδοντίατρος · 17:00–18:30 Αγγλικά · 18:00–19:30 Γυμναστήριο\nΚαι 8 μέρες πριν από αυτές, με 21 ακόμη.",
+        )
+        // All of a week that is still running, from its first day on.
+        assertEquals(
+            "Δευτέρα 28 Δεκεμβρίου έως Κυριακή 3 Ιανουαρίου 2027 (24):\n" +
+                "- Δευτέρα 28 Δεκεμβρίου: 08:00–09:00 Τρέξιμο · 09:00–10:00 Διάβασμα · 10:00–12:00 Γυμναστική\n" +
+                "- Τρίτη 29 Δεκεμβρίου: 08:00–09:00 Τρέξιμο · 09:00–10:00 Διάβασμα · 10:30–11:15 Οδοντίατρος · 17:00–18:30 Αγγλικά · 18:00–19:30 Γυμναστήριο\n" +
+                "- Τετάρτη 30 Δεκεμβρίου: 08:00–09:00 Τρέξιμο · 09:00–10:00 Σύσκεψη ομάδας · 09:00–10:00 Διάβασμα · 10:00–12:00 Γυμναστική · 13:30–14:30 Φαγητό με τη Μαρία\n" +
+                "- Πέμπτη 31 Δεκεμβρίου: όλη μέρα Γενέθλια Νίκου · 08:00–09:00 Τρέξιμο · 09:00–10:00 Διάβασμα · 17:00–18:30 Αγγλικά\n" +
+                "- Παρασκευή 1 Ιανουαρίου 2027: 08:00–09:00 Τρέξιμο · 09:00–10:00 Διάβασμα · 10:00–12:00 Γυμναστική · 14:00–17:00 Τραπέζι στους γονείς\n" +
+                "- Σάββατο 2 Ιανουαρίου 2027: 08:00–09:00 Τρέξιμο\n" +
+                "- Κυριακή 3 Ιανουαρίου 2027: 08:00–09:00 Τρέξιμο · 14:00–16:00 Φαγητό με γονείς",
+            said("calendar", "Τι έχω αυτή την εβδομάδα;"),
+        )
+        assertTrue(said("calendar", "Τι έκανα τις τελευταίες 2 εβδομάδες").length < 1_800, "All of it is short enough for a model to read")
+        // Without a stretch it is the weeks around today.
+        assertSays(
+            "calendar", "Τι συνήθειες έχω στο πρόγραμμά μου;", "Ημερολόγιο, Τρίτη 1 Δεκεμβρίου έως Τρίτη 5 Ιανουαρίου 2027 (36 μέρες): 101 καταχωρίσεις σε 36 μέρες.",
+            "- Τρέξιμο: όλες τις μέρες της εβδομάδας, πάντα 08:00–09:00 (36 φορές, 36 ώρες συνολικά)", "Και 2 ακόμη που ήταν μία φορά.",
+        )
+        // "My week" is this one.
+        assertSays(
+            "calendar", "Summarize my week", "Calendar, Monday 28 December to Sunday 3 January 2027 (7 days): 24 entries on 7 days.", "What comes again:",
+            "- Διάβασμα: Monday to Friday, always 09:00–10:00 (5 times, 5 hours in all)", "- Αγγλικά: Tuesday, Thursday, always 17:00–18:30 (2 times, 3 hours in all)", "Once:", "- Γενέθλια Νίκου: Thursday 31 December, all day",
+        )
+        assertSays("calendar", "What patterns do you see in my schedule over the past month?", "Sunday 29 November to Tuesday 29 December (31 days)", "- Αγγλικά: Tuesday, Thursday, mostly 17:00–18:30 (9 times, 13.5 hours in all)")
+        // One day is one day, whatever is to be made of it.
+        assertSays("calendar", "Τι λες για το πρόγραμμά μου αύριο;", "Αύριο, Τετάρτη 30 Δεκεμβρίου:", "- 08:00–09:00 Τρέξιμο", "- 13:30–14:30 Φαγητό με τη Μαρία")
+        assertSays("calendar", "Πώς είναι η μέρα μου;", "Σήμερα, Τρίτη 29 Δεκεμβρίου:", "- 10:30–11:15 Οδοντίατρος")
+        // And a stretch with nothing in it says so.
+        pocket.events.clear()
+        assertEquals("Δεν υπάρχει τίποτα στο ημερολόγιο για Τρίτη 8 Δεκεμβρίου έως Τρίτη 29 Δεκεμβρίου.", said("calendar", rules))
+    }
+
+    @Test
+    fun `when there is room in the calendar, how often something was, and which day is the fullest`() {
+        pocket.routine()
+        // When there is room is told by the hours that nothing is in, from now on: it is a quarter past nine on Tuesday.
+        assertEquals(
+            "Ελεύθερες ώρες από 08:00 έως 22:00, Τρίτη 29 Δεκεμβρίου έως Κυριακή 3 Ιανουαρίου 2027:\n" +
+                "- Τρίτη 29 Δεκεμβρίου: 10:00–10:30, 11:15–17:00, 19:30–22:00\n" +
+                "- Τετάρτη 30 Δεκεμβρίου: 12:00–13:30, 14:30–22:00\n" +
+                "- Πέμπτη 31 Δεκεμβρίου: 10:00–17:00, 18:30–22:00 (όλη μέρα: Γενέθλια Νίκου)\n" +
+                "- Παρασκευή 1 Ιανουαρίου 2027: 12:00–14:00, 17:00–22:00\n" +
+                "- Σάββατο 2 Ιανουαρίου 2027: 09:00–22:00\n" +
+                "- Κυριακή 3 Ιανουαρίου 2027: 09:00–14:00, 16:00–22:00",
+            said("calendar", "Πότε έχω κενό αυτή την εβδομάδα"),
+        )
+        assertSays("calendar", "When am I free this week?", "Free hours between 08:00 and 22:00, Tuesday 29 December to Sunday 3 January 2027:", "- Thursday 31 December: 10:00–17:00, 18:30–22:00 (all day: Γενέθλια Νίκου)")
+        // Without a day it is the week from today on.
+        assertSays("calendar", "Πότε είμαι ελεύθερος;", "Τρίτη 29 Δεκεμβρίου έως Δευτέρα 4 Ιανουαρίου 2027:", "- Δευτέρα 4 Ιανουαρίου 2027: 12:00–22:00")
+        // Of one day, what is in it and what is left of it.
+        assertEquals("Σάββατο 2 Ιανουαρίου 2027:\n- 08:00–09:00 Τρέξιμο\nΕλεύθερες ώρες από 08:00 έως 22:00: 09:00–22:00.", said("calendar", "Είμαι ελεύθερος το Σάββατο;"))
+        assertEquals(
+            "Tomorrow, Wednesday 30 December:\n- 08:00–09:00 Τρέξιμο\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)\n- 09:00–10:00 Διάβασμα\n- 10:00–12:00 Γυμναστική\n- 13:30–14:30 Φαγητό με τη Μαρία\n" +
+                "Free hours between 08:00 and 22:00: 12:00–13:30, 14:30–22:00.",
+            said("calendar", "Am I free tomorrow?"),
+        )
+        // Of a part of a day: the morning that people are up in, and an afternoon with nothing in it.
+        assertSays("calendar", "Έχω χρόνο για καφέ αύριο το πρωί;", "Αύριο, Τετάρτη 30 Δεκεμβρίου το πρωί:", "- 10:00–12:00 Γυμναστική\nΕλεύθερες ώρες από 08:00 έως 12:00: καμία.")
+        assertEquals("Δεν υπάρχει τίποτα στο ημερολόγιο για αύριο, Τετάρτη 30 Δεκεμβρίου το απόγευμα.", said("calendar", "Είμαι ελεύθερος αύριο το απόγευμα;"))
+        assertSays("calendar", "Έχω κενό σήμερα το βράδυ;", "Σήμερα, Τρίτη 29 Δεκεμβρίου το βράδυ:\n- 18:00–19:30 Γυμναστήριο\nΕλεύθερες ώρες από 19:00 έως 22:00: 19:30–22:00.")
+
+        // How often something was, and for how long, is counted. A list of a month does not say it.
+        assertEquals(
+            "Ημερολόγιο, Κυριακή 29 Νοεμβρίου έως Τρίτη 29 Δεκεμβρίου (31 μέρες): 12 καταχωρίσεις σε 12 μέρες.\nΤι επαναλαμβάνεται:\n" +
+                "- Γυμναστική: Δευτέρα, Τετάρτη, Παρασκευή, πάντα 10:00–12:00 (12 φορές, 24 ώρες συνολικά)",
+            said("calendar", "Πόσες φορές έκανα γυμναστική τον τελευταίο μήνα"),
+        )
+        assertSays("calendar", "Πόσες ώρες αγγλικά έκανα τον Δεκέμβριο;", "10 καταχωρίσεις σε 10 μέρες.", "- Αγγλικά: Τρίτη, Πέμπτη, συνήθως 17:00–18:30 (10 φορές, 15 ώρες συνολικά)")
+        assertEquals(emptyList(), suited("Πόσες φορές έχει πάει ο άνθρωπος στο φεγγάρι;"), "What is in no calendar is not counted in one")
+        // Which day is the fullest is read off what comes again.
+        assertSays("calendar", "Ποια μέρα είμαι πιο φορτωμένος", "101 καταχωρίσεις σε 36 μέρες.", "Πιο γεμάτη μέρα της εβδομάδας: Τετάρτη, με 3,6 καταχωρίσεις κατά μέσο όρο. Πιο άδεια: Σάββατο, με 1.")
+
+        // What somebody did on a day is, as far as a phone knows, what its calendar says.
+        assertEquals("Χθες, Δευτέρα 28 Δεκεμβρίου:\n- 08:00–09:00 Τρέξιμο\n- 09:00–10:00 Διάβασμα\n- 10:00–12:00 Γυμναστική", said("calendar", "Τι έκανα χθες;"))
+        assertSays("calendar", "Τι κάνω αύριο;", "Αύριο, Τετάρτη 30 Δεκεμβρίου:", "- 13:30–14:30 Φαγητό με τη Μαρία")
+        listOf("Τι κάνω αν χάσω το κινητό μου;", "Τι έκανα λάθος;", "Τι κάνω λάθος στη ζωή μου;").forEach { assertEquals(emptyList(), suited(it), it) }
+        // And something that is over is told as that, to whoever asks when it is.
+        assertEquals("Δεν έρχεται κάτι τέτοιο στο ημερολόγιο. Το πιο πρόσφατο:\n- Τετάρτη 23 Δεκεμβρίου, 17:00–18:00 Κομμωτήριο", said("calendar", "Πότε έχω κομμωτήριο;"))
+    }
+
+    @Test
+    fun `what is no finding stands as the tool says it, and what is one does not`() {
+        pocket.routine()
+        // What there is nothing of, and what a tool cannot do without. A model that is asked to make an answer of these makes one up.
+        listOf(
+            "calendar" to "Τι έχω στις 20 Μαρτίου;", "calendar" to "Είμαι ελεύθερος αύριο το απόγευμα;", "sms" to "Τι μου έγραψε ο Αριστοτέλης;",
+            "chats" to "Έχω στείλει μήνυμα στη Μαρία;", "calls" to "Με πήρε ο Αριστοτέλης;", "contacts" to "Ποιο είναι το τηλέφωνο του Αριστοτέλη;",
+            "lists" to "Τι έχει η λίστα για το ταξίδι;",
+        ).forEach { (name, task) -> assertTrue(stands(name, task), "$name, asked \"$task\", says something to make an answer of: ${said(name, task)}") }
+        // What was written down or taken off is said once, by whoever did it.
+        listOf("notes" to "Σημείωσε ότι το ενοίκιο είναι 450 ευρώ", "lists" to "Βάλε γάλα στη λίστα για ψώνια", "notes" to "Ξέχνα τη σημείωση για το ενοίκιο")
+            .forEach { (name, task) -> assertTrue(stands(name, task), "$name: $task") }
+        // And what was read is for a model to make something of, where more was asked than that.
+        listOf(
+            "calendar" to "Τι έχω αύριο;", "calendar" to "Δες το πρόγραμμα των τελευταίων 3 εβδομάδων και βγάλε κανόνες", "battery" to "Πόση μπαταρία έχω;",
+            "sms" to "Διάβασε τα SMS μου", "notes" to "Τι σημειώσεις έχω;", "steps" to "Πόσα βήματα έκανα σήμερα;",
+        ).forEach { (name, task) -> assertFalse(stands(name, task), "$name, asked \"$task\", has read something: ${said(name, task)}") }
+    }
+
+    @Test
+    fun `whom the owner wrote to is read where the messages are, and not in the numbers of the mesh`() {
+        // The question from a phone that was told how many messages the mesh had carried for an answer.
+        val whom = "Μπορείς να δεις σε ποιον έχω στείλει μήνυμα πρόσφατα"
+        assertEquals(listOf("sms", "chats"), suited(whom))
+        assertEquals(
+            "SMS, σε ποιους έγραψες, από τον πιο πρόσφατο (2 άτομα):\n- Μαρία Παπαδοπούλου, χθες 21:14: Εντάξει, σε περιμένω.\n- Νίκος Γεωργίου, 25/12 11:30: Χρόνια πολλά ρε φίλε!",
+            said("sms", whom),
+        )
+        assertEquals("AirMesh, σε ποιους έγραψες, από τον πιο πρόσφατο (1 άτομο):\n- Bob, χθες 22:12: Εντάξει, θα είμαι εκεί.", said("chats", whom))
+        assertEquals(
+            "SMS, who you wrote to, the latest first (2 people):\n- Μαρία Παπαδοπούλου, yesterday 21:14: Εντάξει, σε περιμένω.\n- Νίκος Γεωργίου, 25/12 11:30: Χρόνια πολλά ρε φίλε!",
+            said("sms", "Who did I text recently?"),
+        )
+        // Everybody once, with how many they got and the last of them.
+        pocket.lines += ChatLine("Bob", "Φέρνω και καφέ.", Instant.parse("2026-12-29T06:50:00Z"), incoming = false)
+        pocket.lines += ChatLine("Κώστας", "Το σχοινί το έχω.", Instant.parse("2026-12-29T06:40:00Z"), incoming = false)
+        assertEquals(
+            "AirMesh, σε ποιους έγραψες, από τον πιο πρόσφατο (2 άτομα):\n- Bob (2 μηνύματα), σήμερα 08:50: Φέρνω και καφέ.\n- Κώστας, σήμερα 08:40: Το σχοινί το έχω.",
+            said("chats", "Σε ποιον έχω γράψει στο AirMesh;"),
+        )
+        // Of a day, and with nothing sent on it.
+        assertEquals("AirMesh, σε ποιους έγραψες, σήμερα, Τρίτη 29 Δεκεμβρίου, από τον πιο πρόσφατο (2 άτομα):\n- Bob, σήμερα 08:50: Φέρνω και καφέ.\n- Κώστας, σήμερα 08:40: Το σχοινί το έχω.", said("chats", "Σε ποιους έγραψα σήμερα στο AirMesh;"))
+        assertEquals("SMS, σταλμένα από σένα, σήμερα, Τρίτη 29 Δεκεμβρίου: κανένα.", said("sms", "Σε ποιους έστειλα SMS σήμερα;"))
+        // Who wrote to the owner is asked with nearly the same word, and is the other way round.
+        assertEquals(
+            "SMS, σήμερα, Τρίτη 29 Δεκεμβρίου (3):\n- Μαρία Παπαδοπούλου, σήμερα 08:52, αδιάβαστο: Θα αργήσω 10 λεπτά, κράτα μου θέση.\n" +
+                "- ΤΡΑΠΕΖΑ, σήμερα 08:40, αδιάβαστο: Ο κωδικός σας είναι 482913. Ισχύει για 5 λεπτά.\n- COURIER, σήμερα 07:30, αδιάβαστο: Το δέμα σας 55301 παραδίδεται σήμερα 12:00-15:00.",
+            said("sms", "Ποιοι μου έστειλαν μήνυμα σήμερα"),
+        )
+        assertSays("sms", "Ποιος μου έγραψε χθες;", "SMS, χθες, Δευτέρα 28 Δεκεμβρίου (2):", "- Νίκος Γεωργίου, χθες 19:05: Πάμε για καφέ το Σάββατο;")
+        assertSays("chats", "Τι μου έστειλαν σήμερα στο AirMesh;", "AirMesh, σήμερα, Τρίτη 29 Δεκεμβρίου (2):", "- Bob, σήμερα 08:47, αδιάβαστο:")
+        // Somebody that the box has nothing of is nobody else.
+        assertEquals("AirMesh: κανένα μήνυμα από ή προς «Μαρία».", said("chats", "Έχω στείλει μήνυμα στη Μαρία;"))
+        assertSays("sms", "Έχω στείλει μήνυμα στη Μαρία;", "SMS, Μαρία Παπαδοπούλου, σταλμένα από σένα (1):", "προς Μαρία Παπαδοπούλου, χθες 21:14")
+
+        // How many went out is a number, and the mesh counts it. Whom they went to, and what they said, is none.
+        assertEquals(listOf("mesh"), suited("Πόσα μηνύματα έχω στείλει;"))
+        assertEquals(listOf("mesh"), suited("How many messages have I sent?"))
+        assertEquals(listOf("mesh"), suited("Παραδόθηκαν όλα τα μηνύματά μου;"))
+        listOf(whom, "Σε ποιον έχω στείλει μήνυμα στο AirMesh;", "Who have I sent messages to lately?", "Τι έχω γράψει στον Bob στο AirMesh;").forEach {
+            assertFalse("mesh" in suited(it), it)
+        }
+        // And "έχω στείλει" asks about what went out, where "στείλε" has something sent.
+        assertEquals(listOf("text"), suited("Στείλε μήνυμα στη Μαρία ότι αργώ"))
+        assertEquals(listOf("text"), suited("Μπορείς να στείλεις μήνυμα στη Μαρία ότι αργώ;"))
     }
 
     @Test
@@ -287,6 +466,22 @@ class SensesTest {
             said("mesh", "Στατιστικά του πλέγματος"),
         )
         assertSays("mesh", "How many messages has my phone carried for others?", "The phone carried 128 messages of other people, and holds 4 of them right now.")
+        // What went out is counted for good, and whether it arrived is known of what is still in a conversation. So fifteen
+        // sent of which the owner has deleted every one are not fifteen of which none arrived.
+        pocket.tally = Tally(sent = 15, delivered = 0, waiting = 0, received = 4, relayed = 0, carrying = 0, contacts = 1, known = 2)
+        assertEquals(
+            "AirMesh σε αυτό το κινητό: έχεις στείλει 15 μηνύματα συνολικά. Κανένα τους δεν υπάρχει πια σε συνομιλία, οπότε δεν κρατιέται αν έφτασαν. Έλαβες 4. " +
+                "Το κινητό μετέφερε 0 μηνύματα άλλων και κρατά 0 από αυτά τώρα. Γράφεις με 1 άτομο και το κινητό έχει συναντήσει 2 κινητά.",
+            said("mesh", "Πόσα μηνύματα έχω στείλει;"),
+        )
+        pocket.tally = Tally(sent = 15, delivered = 6, waiting = 2, received = 4, relayed = 0, carrying = 0, contacts = 1, known = 2)
+        assertSays(
+            "mesh", "Πόσα μηνύματα έχω στείλει;",
+            "έχεις στείλει 15 μηνύματα συνολικά. Από τα 8 που υπάρχουν ακόμη στις συνομιλίες σου, έφτασαν τα 6 και 2 είναι ακόμη στον δρόμο. Έλαβες 4.",
+        )
+        assertSays("mesh", "How many messages have I sent?", "you have sent 15 messages in all. Of the 8 that are still in your conversations, 6 arrived and 2 are still on their way. You received 4.")
+        pocket.tally = Tally(sent = 0, delivered = 0, waiting = 0, received = 0, relayed = 0, carrying = 0, contacts = 0, known = 0)
+        assertSays("mesh", "Στατιστικά του πλέγματος", "έστειλες 0 μηνύματα, έφτασαν τα 0 και 0 είναι ακόμη στον δρόμο.")
     }
 
     @Test
@@ -481,7 +676,7 @@ class SensesTest {
             assertEquals(
                 if (isGreek(task)) "Αυτή η έκδοση του AirMesh δεν διαβάζει SMS. Τα διαβάζει η πλήρης έκδοση της εφαρμογής."
                 else "This copy of AirMesh does not read text messages. The full copy of the app does.",
-                sms.use(sms.asked("", task)), task,
+                Aside.bare(sms.use(sms.asked("", task))), task,
             )
         }
         listOf("Τι ειδοποιήσεις έχω;", "Έχω κάτι καινούργιο στο Viber;", "What notifications do I have?").forEach { task ->
@@ -489,7 +684,7 @@ class SensesTest {
             assertEquals(
                 if (isGreek(task)) "Αυτή η έκδοση του AirMesh δεν διαβάζει ειδοποιήσεις. Τις διαβάζει η πλήρης έκδοση της εφαρμογής."
                 else "This copy of AirMesh does not read notifications. The full copy of the app does.",
-                notifications.use(notifications.asked("", task)), task,
+                Aside.bare(notifications.use(notifications.asked("", task))), task,
             )
         }
         // A phone that has nothing of the kind, like a tablet without a telephone, has no such tool at all.

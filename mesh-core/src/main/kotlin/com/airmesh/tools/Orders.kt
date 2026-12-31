@@ -70,6 +70,11 @@ internal object Orders {
     private const val PAPER = "(?!λιστα|λιστεσ|σημειωσ|ημερολογι|ψωνια|χαρτι|τοιχο|εκκρεμοτητ|σουπερ|τετραδι|πινακα)"
     private const val TO = "(?:στον|στην|στη|στο|στουσ|στισ|σε)"
 
+    /** A place in a few words, with nothing about when in them. */
+    private const val SOMEWHERE = "(?!(?:[^ ]+ ){0,3}(?:αυριο|μεθαυριο|σημερα|αποψε|χθεσ|φετοσ|περσι|καποτε|συντομα|το (?:πρωι|μεσημερι|απογευμα|βραδυ|καλοκαιρι|φθινοπωρο|σαββατο|σαββατοκυριακο)|" +
+        "τη[ν]? (?:δευτερα|τριτη|τεταρτη|πεμπτη|παρασκευη|κυριακη|ανοιξη|ερχομενη|αλλη)|το[ν]? (?:χειμωνα|ιανουαριο|φεβρουαριο|μαρτιο|απριλιο|μαιο|ιουνιο|ιουλιο|αυγουστο|σεπτεμβριο|οκτωβριο|νοεμβριο|δεκεμβριο)|" +
+        "του χρονου|μια μερα|καποια|στισ [0-9])$E)[\\p{L}\\p{N}'’.-]+(?: [\\p{L}\\p{N}'’.-]+){0,3}"
+
     /** How soon, said between an order and what it is about. */
     private const val SOON = "(?: (?:αμεσωσ|τωρα|γρηγορα|λιγο))?"
 
@@ -79,18 +84,24 @@ internal object Orders {
                 "(?:βαλε(?:ισ)?|φτιαξε(?:ισ)?|δημιουργησε(?:ισ)?|ορισε(?:ισ)?|προσθεσε(?:ισ)?)(?: μου)? (?:μια |μια νεα |νεα )?υπενθυμιση$E|" +
                 "(?:νεα )?υπενθυμιση(?= ?:| σε | στισ | στη | για | αυριο| μεθαυριο| σημερα| αποψε| τη[ν]? | το[ν]? | να )|" +
                 "ειδοποιησε(?:ισ)? με$E|με ειδοποιησεισ$E|μην? (?:με αφησεισ|μ'? ?αφησεισ) να ξεχασω$E|" +
+                // Said to oneself, aloud: "I must not forget to…".
+                "(?:δεν πρεπει να |δεν θελω να |μην? )(?:το |τα )?ξεχασ(?:ω|ουμε)(?= (?:να|το|τον|τη|την|τα|τουσ|τισ|οτι|πωσ) )|" +
                 "(?:ακυρωσε(?:ισ)?|σβησε(?:ισ)?|διεγραψε|διαγραψεισ|βγαλε(?:ισ)?|αφαιρεσε(?:ισ)?|καταργησε(?:ισ)?)(?: μου)? (?:ολεσ )?(?:την |τη |τισ )?υπενθυμισ|" +
                 "remind (?:me|us)$E$ASKED|(?:set|create|add|make)(?: me)? (?:a |an |up a |another )?(?:new )?reminder$E|reminder(?= ?:| to | for | at | in | on | about )|" +
                 "(?:alert|notify) me(?= in | at | on | when | tomorrow| to )|don'?t let me forget$E|" +
+                "i (?:must not|mustn'?t|should not|shouldn'?t|can'?t|cannot|do not want to|don'?t want to) forget(?= (?:to|that|the|my|about) )|" +
                 "(?:cancel|delete|remove|clear|drop)(?: all)?(?: of)?(?: the| my)? reminders?$E",
         ),
         Kind.CLOCK to order(
             "(?:βαλε(?:ισ)?|ρυθμισε(?:ισ)?|ορισε(?:ισ)?|φτιαξε(?:ισ)?|προσθεσε(?:ισ)?|κανε(?:ισ)?)(?: μου)? (?:ενα |το |νεο |ενα νεο )?ξυπνητηρι$E(?! $LEVEL)|" +
                 "ξυπνα με$E|ξυπνησε(?:ισ)? με$E|με ξυπνησεισ$E|ξυπνητηρι(?= ?:| στισ | στη | για | σε | το | αυριο| μεθαυριο)|" +
+                // Whoever says when they want to be up wants to be woken then.
+                "(?:θελω|πρεπει|χρειαζεται|χρειαζομαι|θα ηθελα|εχω) να (?:ξυπνησω|σηκωθω|ξυπνησουμε|σηκωθουμε)(?= (?:στισ|στη|κατα|γυρω|αυριο|μεθαυριο|το πρωι|νωρισ|πριν|μεχρι|σε) )|" +
                 "(?:βαλε(?:ισ)?|ξεκινα|ξεκινησε(?:ισ)?|αρχισε|ρυθμισε(?:ισ)?|ορισε(?:ισ)?|φτιαξε(?:ισ)?)(?: μου)? (?:ενα |το |μια )?(?:χρονομετρο|αντιστροφη μετρηση|timer)$E|" +
                 "(?:χρονομετρο|αντιστροφη μετρηση)(?= ?:| [0-9\\p{L}])|χρονομετρησε(?:ισ)?$E|" +
                 "(?:ακυρωσε(?:ισ)?|σβησε(?:ισ)?|κλεισε(?:ισ)?|απενεργοποιησε(?:ισ)?|βγαλε(?:ισ)?|σταματα|σταματησε(?:ισ)?)(?: μου)? (?:το |τα |ολα τα )?(?:ξυπνητηρι|χρονομετρ)|" +
                 "(?:set|create|add|make)(?: me)? (?:a |an |the |another )?(?:new )?alarm$E(?! $LEVELS)|wake me(?: up)?$E|alarm(?= ?:| at | for | in )|" +
+                "i (?:want|need|have|would like|'d like|must|should|ought)(?: to)? (?:wake up|get up|be up|be awake)(?= (?:at|by|before|around|tomorrow|early|in) )|" +
                 "(?:set|start|create|make|begin)(?: me)? (?:a |an |the )?(?:[0-9a-z-]+ ){0,3}(?:timer|countdown)$E|(?:timer|countdown)(?= ?:| for | of | [0-9])|" +
                 "(?:cancel|delete|remove|turn off|switch off|stop|dismiss|disable)(?: the| my| all)?(?: my)? (?:alarms?|timers?)$E",
         ),
@@ -125,6 +136,9 @@ internal object Orders {
         ),
         Kind.CALL to order(
             "(?:παρε(?:ισ)?|κανε(?:ισ)?)(?: μου)? (?:ενα )?τηλεφωνο$E|παρε(?:ισ)? (?:τον|την|τη|το(?= \\+?[0-9]))(?= )|(?:καλεσε(?:ισ)?|τηλεφωνησε(?:ισ)?)(?= )|" +
+                // Whoever says that they have a call to make is given the number to tap.
+                "(?:θελω|πρεπει|χρειαζεται|εχω|θα ηθελα) να (?:(?:παρω|κανω)(?: ενα)? τηλεφωνο|τηλεφωνησω)(?= (?:τον|την|τη|το|στον|στην|στη|στο|σε) )|" +
+                "i (?:want|need|have|would like|'d like|must|should|ought)(?: to)? (?:call|ring|phone)(?= )(?! (?:log|logs|history|list|number|numbers|book|of|for|it|me|us|off|out|in|on|up|back|this|that|a|an)$E)|" +
                 "(?:call|dial|ring|phone)(?= )(?! (?:log|logs|history|list|number|numbers|book|of|for|it|me|us|off|out|in|on|up|back|upon|into|this|that|these|those|is|was|are|a|an)$E)|(?:make|place) a (?:phone )?call$E|give [\\p{L}]+(?: [\\p{L}]+)? a (?:call|ring)$E",
         ),
         Kind.SEND to order(
@@ -141,6 +155,9 @@ internal object Orders {
                 "(?:οδηγιεσ|δρομολογιο)(?= για | προσ | μεχρι | ωσ | στ)|" +
                 "δειξε(?:ισ)?(?: μου| μασ)? (?:τον δρομο|το δρομο|τη[ν]? διαδρομη|πωσ να παω|πωσ παω|πωσ θα παω)$E|" +
                 "πωσ (?:θα )?(?:παω|πανε|παμε|πηγαινω|φτανω|φτασω)(?= (?:στ|σε |προσ |για |απο |μεχρι |σπιτι))|" +
+                // Whoever says where they want to go, and nothing else, is shown the way there. Said with a day or with more
+                // than that, it is a plan to talk about and no order.
+                "(?:θελω|πρεπει|χρειαζεται|θα ηθελα) να (?:παω|παμε|φτασω|φτασουμε)(?= (?:σπιτι|(?:στον|στην|στη|στο|στα|στουσ|στισ|μεχρι) $SOMEWHERE)[.!]?\$)|" +
                 "(?:navigate|directions|route)(?= to | toward| home| for )|(?:take|bring|guide|get|drive|walk) (?:me|us)(?= to | home| there)|(?:drive|walk)(?= to | home)|" +
                 "how (?:do|can|would|should) (?:i|we) get(?= to | home| there)|how to get(?= to )|show me the way$E|start navigation$E",
         ),

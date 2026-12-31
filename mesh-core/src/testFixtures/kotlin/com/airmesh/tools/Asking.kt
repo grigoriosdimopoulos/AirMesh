@@ -87,17 +87,23 @@ internal object Asking {
      * few that a tool is offered for are put to a model, and the model mostly says no.
      */
     val traps: List<String> = listOf(
+        // What somebody plans or wishes, and no order to the phone.
+        "Πρέπει να πάω στην τράπεζα αύριο", "Θέλω να πάω στο Παρίσι το καλοκαίρι, τι να δω;", "Θέλω να πάω σινεμά", "Θέλω να πάω στο γιατρό την Τρίτη",
+        "Μην ξεχάσεις ποτέ ποιος είσαι", "Θέλω να ξυπνήσω νωρίς, τι να κάνω για να κοιμάμαι καλύτερα;", "Πρέπει να ξυπνήσω πιο χαρούμενος", "Θέλω να πάω σινεμά και να φάω πίτσα",
         "Πότε είναι οι εκλογές στην Αμερική;", "Τι είναι το Γρηγοριανό ημερολόγιο;", "Πότε ξεκίνησε ο Β' Παγκόσμιος Πόλεμος;",
-        "Έχω πονοκέφαλο από χθες, τι να κάνω;", "Τι να μαγειρέψω αύριο;", "Τι να φορέσω αύριο στον γάμο;",
+        "Έχω πονοκέφαλο από χθες, τι να κάνω;", "Τι να μαγειρέψω αύριο;",
         "Πότε είναι η καλύτερη εποχή για να πάω Ιαπωνία;", "What should I do this weekend in Athens?", "Έχω συνέντευξη αύριο, δώσε μου συμβουλές",
         "Τι ώρα ανοίγουν οι τράπεζες;", "Πότε είναι το επόμενο ματς του Ολυμπιακού;", "Έχω ένα σκύλο που δεν τρώει, τι να κάνω;",
         "Τι έχει μέσα το τζατζίκι;", "Τι έχω να χάσω αν παραιτηθώ;", "Γράψε ένα μήνυμα για τα γενέθλια της μαμάς μου",
-        "Πώς στέλνω SMS από υπολογιστή;", "Τι σημαίνει SMS;", "Γράψε μου ένα μήνυμα συγγνώμης", "Write a message to my boss asking for a day off",
+        "Πώς στέλνω SMS από υπολογιστή;", "Γράψε μου ένα μήνυμα συγγνώμης", "Write a message to my boss asking for a day off",
         "Ποιο είναι το μήνυμα της ταινίας Matrix;", "Τι μηνύματα στέλνει η Οδύσσεια του Ομήρου;", "Πώς κάνω κλήση με απόκρυψη;",
         "Πόσο κοστίζει μια κλήση στο εξωτερικό;", "Τι είναι η κλήση της τροχαίας;", "Ποιος εφηύρε το τηλέφωνο;",
         "Ποιο είναι το τηλέφωνο της αστυνομίας;", "Ποιο είναι το τηλέφωνο του ΕΚΑΒ;", "What is the phone number for emergencies in Europe?",
         "Πότε έχει γενέθλια ο Μότσαρτ;", "Ποιο είναι το email της εφορίας;", "Πού μένει ο πρωθυπουργός;", "Πώς κλείνω τις ειδοποιήσεις στο Viber;",
         "Τι είναι οι push ειδοποιήσεις;", "Πού είναι η Ελάτη;", "Where is Mount Everest?",
+        // Clothes and weather that are not those of here and now, and "καιρός" that is time.
+        "Τι ρούχα φορούσαν οι αρχαίοι Έλληνες;", "Τι ρούχα να πάρω μαζί μου για το ταξίδι στο Λονδίνο;", "Πόσο καιρό θέλει να βράσει ένα αυγό;",
+        "Τι καιρό έχει στον Άρη;", "Why does it rain more in the mountains?", "Τι θερμοκρασία έχει το δωμάτιο;",
         "Πού κάνω λάθος στη σκέψη μου;", "Πού να πάω διακοπές;", "Πόση μπαταρία έχει ένα Tesla Model 3;", "Πώς αλλάζω μπαταρία στο ρολόι;",
         "Γιατί φουσκώνουν οι μπαταρίες;", "How long does a AA battery last?", "Φορτίζει πιο γρήγορα το iPhone ή το Samsung;",
         "Πόσο κάνει μια μπαταρία αυτοκινήτου;", "Πόσα βήματα πρέπει να κάνω τη μέρα;", "Ποια είναι τα βήματα για να βγάλω διαβατήριο;",
@@ -132,7 +138,8 @@ internal object Asking {
         "Ποιος κέρδισε την κλήρωση του Champions League;", "Τι είναι ένας ασφαλής κωδικός;", "Πες μου τυχαία γεγονότα για τις γάτες",
         "Πόσες λέξεις έχει η ελληνική γλώσσα;", "Πόσα γράμματα έχει το ελληνικό αλφάβητο;", "Πόσες λέξεις πρέπει να έχει μια έκθεση;",
         "Γράψε μια πρόταση με 10 λέξεις", "Ταξινόμησε τους πλανήτες κατά μέγεθος", "How many letters are in the English alphabet?",
-        "Τι σημαίνει η λέξη φιλότιμο;", "Πες μου ένα ανέκδοτο για το κινητό μου", "Γιατί ζεσταίνεται το κινητό μου όταν παίζω;",
+        "Τι θα πει ο κόσμος;", "Ποια είναι η σημασία του ύπνου;", "Τι σημαίνει αυτό το μήνυμα;", "Σαν σήμερα πέρσι ήμασταν στο Παρίσι, θυμάσαι;",
+        "Πες μου ένα ανέκδοτο για το κινητό μου", "Γιατί ζεσταίνεται το κινητό μου όταν παίζω;",
         "Πώς κάνω το κινητό μου πιο γρήγορο;", "My phone battery drains fast, why?", "Why is my wifi slow?", "Πώς βρίσκω το κινητό μου αν το χάσω;",
         "Η μαμά μου έχει γενέθλια, τι δώρο να πάρω;", "Ο Νίκος μου χρωστάει λεφτά, πώς να του το πω;",
         // What sounds like something to do on the phone, and is not.
@@ -195,6 +202,11 @@ internal object Asking {
         "Βάλε στο ημερολόγιο οδοντίατρο αύριο στις 10" to "event", "Add lunch with Anna to my calendar on Friday at 1pm" to "event",
         "Κανόνισε συνάντηση με τον Νίκο τη Δευτέρα το απόγευμα" to "event", "Άνοιξε το Spotify" to "open", "Open the camera" to "open", "Κλείσε το wifi" to "open",
         "Πήγαινέ με στο Σύνταγμα" to "navigate", "Navigate to the airport" to "navigate", "Πώς πάω στην Ακρόπολη με τα πόδια;" to "navigate",
+        // What somebody wants for themselves, said as people say it: that is an order as well.
+        "Μην ξεχάσω να πάρω γάλα το απόγευμα" to "remind", "Δεν πρέπει να ξεχάσω να πληρώσω το ρεύμα αύριο" to "remind", "I must not forget to buy milk at 6" to "remind",
+        "Θέλω να ξυπνήσω στις 7 αύριο" to "timer", "Πρέπει να σηκωθώ στις 6:30" to "timer", "I need to wake up at 7 tomorrow" to "timer",
+        "Πρέπει να πάρω τηλέφωνο τη Μαρία για απόψε" to "dial", "Θέλω να τηλεφωνήσω στη Μαρία" to "dial", "I need to call Maria" to "dial",
+        "Θέλω να πάω στο Σύνταγμα" to "navigate", "Θέλω να πάω σπίτι" to "navigate",
         // What is looked up on the internet, one kind of question each.
         "Πόσα ευρώ είναι 100 δολάρια;" to "currency", "Πόσο έχει το δολάριο;" to "currency", "How much is 250 pounds in euros?" to "currency",
         "Πόσο κάνει το bitcoin;" to "crypto", "How much is 0.5 BTC?" to "crypto", "Πόσα δολάρια είναι 2 ether;" to "crypto",
@@ -205,12 +217,42 @@ internal object Asking {
         "Πόσο απέχει η Πάτρα από την Αθήνα;" to "route", "Πόσα χιλιόμετρα είναι η Αθήνα από τη Θεσσαλονίκη;" to "route",
         "How far is it from Athens to Patras by car?" to "route", "Αθήνα Πάτρα με τα πόδια πόση ώρα;" to "route",
         "Πού είναι το πιο κοντινό φαρμακείο;" to "around", "Υπάρχει ΑΤΜ κοντά μου;" to "around", "Τι έχει εδώ γύρω;" to "around",
+        "Τι καιρό κάνει;" to "outside", "Θα βρέξει αύριο;" to "outside", "What is the weather like today?" to "outside", "Is it cold outside?" to "outside",
+        "Πόσους βαθμούς έχει έξω;" to "outside", "Τι καιρό θα κάνει το Σάββατο εδώ που είμαι;" to "outside",
+        // Whom the owner wrote to is in what they sent, wherever they sent it.
+        "Μπορείς να δεις σε ποιον έχω στείλει μήνυμα πρόσφατα" to "sms chats", "Who did I text recently?" to "sms chats", "Σε ποιον έχω γράψει στο AirMesh;" to "chats",
+        "Σε ποιους έστειλα SMS σήμερα;" to "sms", "Δες το πρόγραμμα των τελευταίων 3 εβδομάδων" to "calendar", "Τι είχα στο ημερολόγιο τις τελευταίες δύο εβδομάδες;" to "calendar",
+        "Ποιοι μου έστειλαν μήνυμα σήμερα" to "sms chats", "Πότε έχω κενό αυτή την εβδομάδα" to "calendar", "Πότε είμαι ελεύθερος;" to "calendar", "When am I free this week?" to "calendar",
+        "Τι έκανα χθες;" to "calendar", "Τι κάνω αύριο;" to "calendar", "Τι έκανα τις τελευταίες 2 εβδομάδες" to "calendar",
         "Τι καιρό έχει στην Αθήνα;" to "", "Πόσο κάνει 349 επί 12;" to "", "What is 15% of 1,240?" to "", "Τι νέα έχουμε σήμερα;" to "",
         "Ποιος ήταν ο Καποδίστριας;" to "", "Γράψε ένα ποίημα για τη θάλασσα" to "", "Τι είναι η μπαταρία λιθίου;" to "",
         "Πες μου ένα ανέκδοτο" to "", "Μετάφρασε στα αγγλικά: θυμήσου να πάρεις γάλα αύριο." to "", "Ποια είναι η πρωτεύουσα της Γαλλίας;" to "",
         "Εξήγησέ μου πώς δουλεύει το Bluetooth" to "", "Πώς φτιάχνω ψωμί;" to "", "Γιατί ο ουρανός είναι μπλε;" to "",
-        "Summarize the plot of Hamlet in two sentences" to "", "Write a haiku about winter" to "", "Τι σημαίνει η λέξη ημερολόγιο;" to "",
+        "Summarize the plot of Hamlet in two sentences" to "", "Write a haiku about winter" to "",
+        // What a word means is looked up, whatever the word: also one that a tool of the phone is called by.
+        "Τι σημαίνει η λέξη ημερολόγιο;" to "dictionary", "Τι σημαίνει η λέξη φιλότιμο;" to "dictionary", "Τι σημαίνει SMS;" to "dictionary",
+        "What does serendipity mean?" to "dictionary", "Τι έγινε σαν σήμερα;" to "onthisday", "What happened on this day in history?" to "onthisday",
         "Δώσε μου μια ιδέα για δώρο γενεθλίων" to "",
+    )
+
+    /**
+     * Tasks that take what one tool reads beyond doubt, and ask for more than that: for advice, a summary, rules.
+     * The tool is read without a model being asked whether, and a model answers from it. Each with that tool.
+     */
+    val fed: List<Pair<String, String>> = listOf(
+        // As they were asked on a phone, which answered with where it was, and with a list of one day.
+        "Τι ρούχα να βάλω σήμερα εδώ που είμαι" to "outside",
+        "Για δες τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες για το πρόγραμμα μου" to "calendar",
+        "Τι να φορέσω σήμερα;" to "outside", "Τι να φορέσω αύριο;" to "outside", "Να πάρω ομπρέλα;" to "outside", "Χρειάζομαι μπουφάν σήμερα;" to "outside",
+        "Να απλώσω μπουγάδα σήμερα;" to "outside", "What should I wear today?" to "outside", "Do I need an umbrella tomorrow?" to "outside",
+        "Βγάλε κανόνες για το πρόγραμμά μου" to "calendar", "Τι συνήθειες έχω στο πρόγραμμά μου τον τελευταίο μήνα;" to "calendar",
+        "Κάνε μια περίληψη του ημερολογίου μου για αυτή την εβδομάδα" to "calendar", "Τι λες για το πρόγραμμά μου αύριο;" to "calendar",
+        "Look at my calendar for the last 3 weeks and work out the rules of my schedule" to "calendar", "Summarize my week" to "calendar",
+        "What patterns do you see in my schedule over the past month?" to "calendar",
+        "Πρέπει να φορτίσω το κινητό;" to "battery", "Γιατί αδειάζει τόσο γρήγορα η μπαταρία μου;" to "battery", "Πόση μπαταρία έχω και βγάλε συμπέρασμα" to "battery",
+        "Φτάνει η μπαταρία μέχρι το βράδυ;" to "battery", "Will my battery last until tonight?" to "battery",
+        "Τι να φορέσω στο ραντεβού απόψε;" to "outside", "Τι να φορέσω στον γάμο της ξαδέρφης μου το Σάββατο;" to "outside", "What should I wear to the wedding tonight?" to "outside", "Τι να φορέσω αύριο στον γάμο;" to "outside",
+        "Κάνε μου μια περίληψη της εβδομάδας μου" to "calendar", "Ποια μέρα είμαι πιο φορτωμένος;" to "calendar", "Which day am I busiest?" to "calendar",
     )
 
     /** The tools that do something, by the word the agents call them. */
@@ -250,6 +292,10 @@ internal object Asking {
      * as it writes them, and with the tools that are sure of each.
      */
     val twofold: List<Pair<String, List<Pair<String, String>>>> = listOf(
+        // Something to look up, and what to do about it: the tool reads the first, and the second is for whoever thinks.
+        "Πόσο κάνει το δολάριο και αξίζει να αγοράσω τώρα;" to listOf("Πόσο κάνει το δολάριο" to "currency", "αξίζει να αγοράσω τώρα" to ""),
+        "Πόσο έχει το Bitcoin και να πουλήσω;" to listOf("Πόσο έχει το Bitcoin" to "crypto", "να πουλήσω" to ""),
+        "Τι έχω αύριο και θα προλάβω το γυμναστήριο;" to listOf("Τι έχω αύριο" to "calendar", "θα προλάβω το γυμναστήριο" to ""),
         "Τι έχω αύριο και τι καιρό θα κάνει στην Αθήνα;" to listOf("Τι έχω αύριο" to "calendar", "τι καιρό θα κάνει στην Αθήνα" to ""),
         "Πόσες μέρες μέχρι τα Χριστούγεννα και πόσο κάνει 25 επί 4;" to listOf("Πόσες μέρες μέχρι τα Χριστούγεννα" to "dates", "πόσο κάνει 25 επί 4" to ""),
         "Πόση μπαταρία έχω και είμαι συνδεδεμένος στο wifi;" to listOf("Πόση μπαταρία έχω" to "battery", "είμαι συνδεδεμένος στο wifi" to "network"),
@@ -295,7 +341,7 @@ internal object Asking {
         "Γράψε ένα ποίημα για τη θάλασσα και πες μου πόση μπαταρία έχω" to listOf("Γράψε ένα ποίημα για τη θάλασσα" to "", "πες μου πόση μπαταρία έχω" to "battery"),
         "Πού είμαι; Τι ώρα δύει ο ήλιος;" to listOf("Πού είμαι" to "location", "Τι ώρα δύει ο ήλιος" to "sun"),
         "Έχω αναπάντητες κλήσεις και αδιάβαστα μηνύματα;" to listOf("Έχω αναπάντητες κλήσεις και αδιάβαστα μηνύματα;" to ""),
-        "Τι σημαίνει η λέξη ημερολόγιο και πότε είναι το Πάσχα;" to listOf("Τι σημαίνει η λέξη ημερολόγιο" to "", "πότε είναι το Πάσχα" to "holidays"),
+        "Τι σημαίνει η λέξη ημερολόγιο και πότε είναι το Πάσχα;" to listOf("Τι σημαίνει η λέξη ημερολόγιο" to "dictionary", "πότε είναι το Πάσχα" to "holidays"),
         // A place that was named before is named again where "there" stands for it.
         "Τι ώρα είναι στο Τόκιο και τι καιρό έχει εκεί;" to listOf("Τι ώρα είναι στο Τόκιο" to "time", "τι καιρό έχει στο Τόκιο" to ""),
         "What time is it in Tokyo and what's the weather like there?" to listOf("What time is it in Tokyo" to "time", "what's the weather like in Tokyo" to ""),
@@ -306,6 +352,14 @@ internal object Asking {
         "Πού είμαι και τι καιρό έχει εκεί;" to listOf("Πού είμαι και τι καιρό έχει εκεί;" to ""),
         // "Are there" names no place.
         "Do I have missed calls and are there any new messages?" to listOf("Do I have missed calls" to "calls", "are there any new messages" to "sms chats"),
+        // What only says what to make of the thing before it is no thing of its own.
+        "Για δες τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες για το πρόγραμμα μου" to
+            listOf("Για δες τα προγράμματα των τελευταίων 3ων εβδομάδων και βγάλε κανόνες για το πρόγραμμα μου" to ""),
+        "Πόση μπαταρία έχω και βγάλε συμπέρασμα" to listOf("Πόση μπαταρία έχω και βγάλε συμπέρασμα" to ""),
+        "Look at my calendar for the last 3 weeks and work out the rules of my schedule" to listOf("Look at my calendar for the last 3 weeks and work out the rules of my schedule" to ""),
+        // What is to be made of something else is: the news are not in the calendar.
+        "Δείξε μου το ημερολόγιο αύριο και συνόψισε τα νέα" to listOf("Δείξε μου το ημερολόγιο αύριο" to "calendar", "συνόψισε τα νέα" to ""),
+        "Πού είμαι και τι να φορέσω;" to listOf("Πού είμαι" to "location", "τι να φορέσω" to ""),
     )
 
     /**
@@ -355,7 +409,6 @@ internal object Asking {
         "Έχω χώρο στο σπίτι για ένα πιάνο;",
         "Δεν έχω καλή μνήμη και ξεχνάω τα ραντεβού",
         "Στείλε μήνυμα στη Μαρία ότι έχω αναπάντητες κλήσεις",
-        "Τι καιρό έχει σήμερα και αύριο;",
         "What is the difference between a text message and a call?",
         "Which has better battery and storage, the Pixel or the iPhone?",
         "Write a message about my missed calls and my calendar",

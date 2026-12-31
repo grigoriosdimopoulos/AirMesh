@@ -105,6 +105,14 @@ interface Tool {
      */
     fun says(answer: String, found: String, task: String): Boolean = true
 
+    /**
+     * Whether what it [found] stands as it is, whatever more the task asked for: it is what the tool did or got ready,
+     * or what it has to be told first, and nothing to make an answer of. A model that is given such a thing to answer
+     * from answers the task all the same, with something of its own. Asked whether the sea is fit for a swim, with no
+     * place named, a small one wrote that it is. And one that reads that a call is ready writes that it called.
+     */
+    fun stands(found: String): Boolean = false
+
     /** Whether it can be used on this phone at this moment. */
     fun ready(): Boolean = true
 
@@ -124,6 +132,13 @@ interface Tool {
     suspend fun sure(words: String): Boolean = false
 
     /**
+     * Whether [words] take what this tool reads beyond doubt, and ask for more than that: for something to be
+     * made of it, which is advice, a summary, a rule. Then it is used without a model being asked whether, as
+     * where it is [sure]. But what it reads is no answer to that, and a model answers from it.
+     */
+    suspend fun feeds(words: String): Boolean = false
+
+    /**
      * What of [input] it is asked for, to do the [task]. A model writes more than that: with a sum, what
      * it thinks comes of it. Only this is given to the tool, shown to those who watch, and put before the
      * model that answers. What a model made up must not come back to it as something that a tool was
@@ -131,6 +146,13 @@ interface Tool {
      * not used.
      */
     fun asked(input: String, task: String): String = input
+
+    /**
+     * [thing], one of several things that a [task] asks, with what the task said before it that holds for it as well:
+     * the day, for a tool that reads something of a day. "What is on tomorrow, and what shall I wear" asks for the
+     * clothes of tomorrow, and whoever is given the second half alone reads about today.
+     */
+    fun whole(thing: String, task: String): String = thing
 
     /**
      * What is noted of a use that worked, for those who look at what an agent did: what it was given,
@@ -149,6 +171,22 @@ interface Tool {
 
 /** A tool could not do what it was asked for. The message is for the model that asked. */
 class ToolException(val outcome: Deed.Outcome, message: String) : Exception(message)
+
+/**
+ * What a tool says in place of a finding: which place it is to look at, or that what was asked for cannot be had. It
+ * is in the language of whoever asked and is told to them as it is, see [Tool.stands]. The mark that says so goes
+ * with the words, also from the phone of somebody who lends the tool, and is taken off before anybody reads them.
+ */
+object Aside {
+    /** Shows nowhere, and is in nothing that a tool reads. */
+    private const val MARK = '\u2063'
+
+    fun of(text: String): String = MARK + text
+
+    fun marks(text: String): Boolean = text.startsWith(MARK)
+
+    fun bare(text: String): String = text.trimStart(MARK)
+}
 
 /**
  * A tool that gets something ready for the owner of the phone to do, besides saying so: a call, a text
@@ -368,13 +406,28 @@ object Calls {
             if (colon <= 0) continue
             val name = line.take(colon).trim().trim('"', '\'', '`', '*').lowercase()
             val tool = tools.firstOrNull { it == name } ?: continue
-            val input = line.drop(colon + 1).trim().trim('"', '\'', '`', '«', '»', '“', '”', '[', ']').trim()
+            val given = line.drop(colon + 1).trim()
+            // A form that was left empty, "[Place]", stays as it is written: whoever looks things up by it finds nonsense.
+            val input = if (hollow(given)) given else given.trim('"', '\'', '`', '«', '»', '“', '”', '[', ']').trim()
             if (input.isEmpty() || input.equals(NONE, ignoreCase = true)) continue
             calls += Call(tool, input.take(MAX_INPUT))
             if (calls.size == MOST) break
         }
         return calls.toList()
     }
+
+    /**
+     * Whether what a model gave a tool is the empty form of something and not the thing: "[Place]", "<city name>".
+     * A small model writes that for a task that names nothing of the kind which the tool wants.
+     */
+    fun hollow(input: String): Boolean = form.matches(input.trim())
+
+    private val form = Regex(
+        "(?iu)[\\[<{(]\\s*(?:(?:the|your|my|a|an|insert|enter|current|user'?s?|specific)\\s+)*" +
+            "(?:place|city|town|location|area|region|country|name|query|topic|subject|term|keyword|date|day|time|number|amount|text|word|url|link|address|destination|origin|" +
+            "τόπος|τοπος|τοποθεσία|τοποθεσια|πόλη|πολη|μέρος|μερος|περιοχή|περιοχη|όνομα|ονομα|ημερομηνία|ημερομηνια|μέρα|μερα|ώρα|ωρα|αριθμός|αριθμος|λέξη|λεξη|κείμενο|κειμενο|διεύθυνση|διευθυνση)" +
+            "(?:\\s+(?:name|here))?\\s*[\\]>})]",
+    )
 
     /** Longer than any place, subject or address that makes sense. */
     private const val MAX_INPUT = 300

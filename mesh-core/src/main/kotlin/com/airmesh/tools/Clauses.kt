@@ -1,5 +1,7 @@
 package com.airmesh.tools
 
+import com.airmesh.agents.Tool
+
 /**
  * The things that a task asks for, where it asks for more than one: "what do I have tomorrow, and
  * what will the weather be in Athens". Each of them may be for another tool, and a tool that reads
@@ -20,14 +22,16 @@ internal object Clauses {
     /** How somebody begins who wants something done. */
     private val bidding = Regex(
         "(?iu)(?:πεσ|πειτε|δειξε|βρεσ|ψαξε|ελεγξε|κοιτα|δωσε|υπολογισε|μετρησε|μεταφρασε|γραψε|στειλε|προσθεσε|βαλε|σβησε|βγαλε|θυμησου|θυμισε|σημειωσε|ριξε|διαλεξε|" +
-            "ανοιξε|εξηγησε|περιγραψε|διαβασε|μετατρεψε|κανε|προτεινε|tell|show|find|search|look up|check|give|calculate|compute|count|translate|write|send|add|put|" +
+            "ανοιξε|εξηγησε|περιγραψε|διαβασε|μετατρεψε|κανε|προτεινε|συνοψισε|αναλυσε|συγκρινε|σχολιασε|summari[sz]e|analy[sz]e|compare|work out|figure out|tell|show|find|search|look up|check|give|calculate|compute|count|translate|write|send|add|put|" +
             "remove|delete|remember|remind|note|roll|flip|pick|open|convert|explain|describe|read|make|set|suggest|recommend|let me know)(?![\\p{L}\\p{N}_])",
     )
 
     /** How somebody begins who asks. Part of what is to be remembered may begin like this as well, and stays with it. */
     private val asking = Regex(
         "(?iu)(?:τι|ποιοσ|ποια|ποιο|ποιοι|ποιεσ|ποιον|ποιουσ|ποιανου|ποτε|ποσο|ποση|ποσα|ποσοι|ποσεσ|ποσων|γιατι|εχω|εχει|εχουμε|ειναι|ειμαι|ειμαστε|υπαρχει|υπαρχουν|μπορω|" +
-            "what|what's|which|who|who's|whom|whose|when|where|why|how|is|are|am|do|does|did|can|could|will|would|should|have|has)(?![\\p{L}\\p{N}_])",
+            // And what to do about what was asked before: "…and should I sell", "…and is it worth buying now".
+            "αξιζει|συμφερει|πρεπει|χρειαζεται|μηπωσ|να|θα|" +
+            "what|what's|which|who|who's|whom|whose|when|where|why|how|is|are|am|do|does|did|can|could|will|would|should|shall|must|have|has)(?![\\p{L}\\p{N}_])",
     )
 
     /** "Where" and "how" of Greek, which without their accent are "that": only the accent tells them apart. */
@@ -56,11 +60,19 @@ internal object Clauses {
     }
 
     /**
+     * The things that [task] asks for, as the tools called [narrow] read them: what could be for one of them is a
+     * thing even where it is said in small words, and what only says what to make of the thing before it is none.
+     */
+    fun of(task: String, narrow: List<Tool>): List<String> =
+        of(task, { thing -> narrow.any { it.suits(thing) } }) { before, after -> Pondering.goesOn(before, after, narrow) }
+
+    /**
      * The things that [task] asks for, as it writes them. One, for most tasks. A piece that says nothing by
      * itself is none: "tell me", "and what does it say". Whether a piece that is made of small words only is
-     * [meant] for something all the same, like "where am I", whoever has the tools knows.
+     * [meant] for something all the same, like "where am I", whoever has the tools knows. And so do they know
+     * whether one thing [goesOn] with the one before it: "…and work out rules from that" asks nothing new.
      */
-    fun of(task: String, meant: (String) -> Boolean = { false }): List<String> {
+    fun of(task: String, meant: (String) -> Boolean = { false }, goesOn: (String, String) -> Boolean = { _, _ -> false }): List<String> {
         val read = Flat(task)
         val flat = read.flat
         // What stands after a colon is what the task is about.
@@ -119,6 +131,12 @@ internal object Clauses {
                 else -> things += part to there.replace(words) { place }
             }
         }
-        return if (things.size in 2..MOST) things.map { it.second } else listOf(task.trim())
+        // What only says what to make of the thing before it belongs to that thing.
+        val whole = ArrayList<Pair<IntRange, String>>()
+        things.forEach { thing ->
+            val last = whole.lastOrNull()
+            if (last != null && goesOn(last.second, thing.second)) whole[whole.size - 1] = (last.first.first..thing.first.last).let { it to text(it) } else whole += thing
+        }
+        return if (whole.size in 2..MOST) whole.map { it.second } else listOf(task.trim())
     }
 }

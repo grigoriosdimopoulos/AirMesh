@@ -84,6 +84,7 @@ fun toolName(name: String): String = when (name) {
     "place" -> stringResource(R.string.tool_place)
     "route" -> stringResource(R.string.tool_route)
     "around" -> stringResource(R.string.tool_around)
+    "outside" -> stringResource(R.string.tool_outside)
     "dictionary" -> stringResource(R.string.tool_dictionary)
     "onthisday" -> stringResource(R.string.tool_onthisday)
     else -> name
@@ -141,6 +142,7 @@ fun toolIcon(name: String): ImageVector = when (name) {
     "place" -> Icons.Map
     "route" -> Icons.Milestone
     "around" -> Icons.Locate
+    "outside" -> Icons.Umbrella
     "dictionary" -> Icons.BookA
     "onthisday" -> Icons.History
     else -> Icons.Wrench

@@ -1,6 +1,7 @@
 package com.airmesh.agents
 
 import com.airmesh.tools.Pocket
+import com.airmesh.tools.World
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -14,7 +15,8 @@ import kotlin.test.assertTrue
 
 /**
  * A phone with dozens of tools: a model hears of the few that a task points to, what reads the life of
- * the owner works for the owner alone, and what such a tool finds is the answer as it stands.
+ * the owner works for the owner alone, and what such a tool finds is the answer as it stands where the
+ * tool was sure that the task asks for just that. Where a model took the tool, the model answers.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OwnToolsTest {
@@ -121,9 +123,10 @@ class OwnToolsTest {
 
         // The tool that the task is for works as ever.
         anna.wants("sms: code")
+        sms.said = { answer, found -> found in answer }
         val found = anna.agency.start("Find my message with the code")
         delay(3_000)
-        assertEquals("sms found(code)", anna.task(found).result)
+        assertEquals("Anna did(Find my message with the code)\n\nsms found(code)", anna.task(found).result)
 
         // A task that points to nothing of the owner's leaves the search where it is.
         anna.wants("search: holidays")
@@ -135,38 +138,176 @@ class OwnToolsTest {
     }
 
     @Test
-    fun `what a tool of the phone finds is the answer, and no model says it again`() = town {
+    fun `what a model takes a tool of the phone for, the model answers, and what the tool read stands below`() = town {
         val anna = citizen("Anna")
         val battery = ScriptedTool("battery", narrow = true, personal = true, answers = true, quoted = true)
         battery.answer = { "The battery is at 67% and is not charging." }
+        battery.said = { answer, found -> found in answer }
         anna.hands = listOf(ScriptedTool("search", online = true), battery)
-        anna.wants("battery: battery")
-        val id = anna.agency.start("How much battery is left?")
+        // The tool was not sure that the task asks for what it reads, and it does not: how full the battery is, is no
+        // answer to whether it lasts. So nobody is told only that.
+        anna.wants("battery: battery", answers = "Charge it before you leave.")
+        val id = anna.agency.start("Will my battery last until the evening?")
         delay(1_050)
         assertEquals(Call("battery", "battery"), anna.agency.writing.value?.using)
-        delay(200)
+        delay(1_200)
 
         val task = anna.task(id)
         assertEquals(Stage.DONE, task.stage)
-        assertEquals("The battery is at 67% and is not charging.", task.result)
-        assertEquals(listOf(Asked.TOOLS), anna.script.thoughts.map { it.asked }, "Asked which tool, and nothing after that")
-        assertEquals(1_100, task.workMs, "Choosing and looking: a second and a tenth")
+        assertEquals("Charge it before you leave.\n\nThe battery is at 67% and is not charging.", task.result)
+        assertEquals(listOf(Asked.TOOLS, Asked.ANSWER), anna.script.thoughts.map { it.asked })
+        assertTrue("battery: battery\nThe battery is at 67% and is not charging.\n\n" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+        assertEquals(2_100, task.workMs, "Choosing, looking and answering")
         assertEquals(listOf(Deed("battery", "battery", Deed.Outcome.DONE)), task.deeds)
+
+        // An answer that says what the tool read stands alone.
+        anna.wants("battery: battery", answers = "The battery is at 67% and is not charging. That is enough for an evening.")
+        val said = anna.agency.start("Will my battery last until the evening?")
+        delay(3_000)
+        assertEquals("The battery is at 67% and is not charging. That is enough for an evening.", anna.task(said).result)
     }
 
     @Test
-    fun `two tools of the phone answer one below the other`() = town {
+    fun `what takes a tool beyond doubt and asks for more is read without a model being asked whether, and a model answers`() = town {
+        val anna = citizen("Anna")
+        val search = ScriptedTool("search", online = true)
+        val outside = ScriptedTool("outside", narrow = true, personal = true, answers = true, quoted = true).apply {
+            suited = named("wear")
+            feeding = { true }
+            answer = { "Today: 8 to 14 °C, light rain." }
+            said = { _, _ -> false }
+        }
+        anna.hands = listOf(search, outside)
+        anna.wants(answers = "A jacket, and take an umbrella.")
+        val id = anna.agency.start("What should I wear today?")
+        delay(50)
+        assertEquals(Call("outside", "What should I wear today?"), anna.agency.writing.value?.using, "Read at once: no model was asked which tool")
+        delay(2_100)
+
+        val task = anna.task(id)
+        assertEquals("A jacket, and take an umbrella.\n\nToday: 8 to 14 °C, light rain.", task.result, "What the tool read is no answer to the task. A model gives that, and the weather stands below")
+        assertEquals(listOf(Asked.ANSWER), anna.script.thoughts.map { it.asked })
+        assertTrue("outside: What should I wear today?\nToday: 8 to 14 °C, light rain.\n\n" in anna.script.thoughts.single().text, anna.script.thoughts.single().text)
+        assertEquals(listOf("What should I wear today?"), outside.uses, "It is given the task as it was written")
+        assertEquals(1_100, task.workMs, "Looking and answering")
+
+        // Closed, it says so, and no model makes the weather up.
+        outside.allowed = false
+        val shut = anna.agency.start("What should I wear today?")
+        delay(2_000)
+        assertEquals("The tool \"outside\" is switched off. Switch it on in the tools of the agent and ask me again.", anna.task(shut).result)
+        assertEquals(1, anna.script.thoughts.size, "Nobody thought about it")
+        outside.allowed = true
+
+        // Next to something that another tool is sure of: that stands as the tool said it, and the model answers the rest.
+        val battery = battery()
+        anna.hands = listOf(search, outside, battery)
+        anna.wants(answers = "A jacket.")
+        val both = anna.agency.start("How much battery is left, and what should I wear today?")
+        delay(3_000)
+        assertEquals("battery found(How much battery is left)\n\nA jacket.\n\nToday: 8 to 14 °C, light rain.", anna.task(both).result)
+        assertEquals(listOf("battery", "outside"), anna.task(both).deeds.map { it.tool })
+        assertEquals(listOf(Asked.ANSWER, Asked.ANSWER), anna.script.thoughts.map { it.asked }, "Asked to answer, and never which tool")
+
+        // And next to something that nobody is sure of, the model is asked about that, and does not get the tool twice.
+        anna.wants("outside: today\nsearch: boat names", answers = "A jacket, and call it Meltemi.")
+        val mixed = anna.agency.start("What should I wear today, and what is a good name for a boat?")
+        delay(4_000)
+        assertEquals(listOf("outside", "search"), anna.task(mixed).deeds.map { it.tool })
+        assertEquals("what should I wear today".length, outside.uses.last().length, "Read once, for the thing that is its own: ${outside.uses}")
+        assertTrue(anna.task(mixed).result.orEmpty().startsWith("A jacket, and call it Meltemi."), anna.task(mixed).result)
+
+        // A phone without a model reads nothing for what only a model could answer.
+        val carl = citizen("Carl", brain = null)
+        val theirs = ScriptedTool("outside", narrow = true, personal = true, answers = true).apply {
+            suited = named("wear")
+            feeding = { true }
+        }
+        carl.hands = listOf(theirs)
+        val none = carl.agency.start("What should I wear today?")
+        delay(2_000)
+        assertEquals(Trouble.NO_MODEL, carl.task(none).trouble)
+        assertTrue(theirs.uses.isEmpty())
+    }
+
+    @Test
+    fun `what a tool says in place of a finding stands as it said it, and no model answers in its stead`() = town {
+        val anna = citizen("Anna")
+        val sea = ScriptedTool("sea", online = true, narrow = true, answers = true, quoted = true, live = true)
+        val which = "For which place? Ask me like this: how is the sea at Rafina tomorrow?"
+        sea.answer = { Aside.of(which) }
+        anna.hands = listOf(ScriptedTool("search", online = true), sea)
+        // The model took the tool, and the tool cannot do without a place. A model that is asked to answer from that
+        // answers that the sea is fine.
+        anna.wants("sea: today", answers = "The sea is fine for a swim today.")
+        val id = anna.agency.start("Is the sea fit for a swim today?")
+        delay(3_000)
+        assertEquals(which, anna.task(id).result, "As the tool said it, without the mark that says so")
+        assertEquals(listOf(Asked.TOOLS), anna.script.thoughts.map { it.asked })
+        assertEquals(listOf(Deed("sea", "today", Deed.Outcome.DONE)), anna.task(id).deeds)
+        assertEquals(1_100, anna.task(id).workMs, "Choosing and looking, and no answering")
+
+        // With something else that was found, a model answers from that, and never reads what the tool wants to be told.
+        val calendar = ScriptedTool("calendar", narrow = true, personal = true, answers = true, quoted = true)
+        calendar.answer = { "Today:\n- 17:00 English" }
+        calendar.said = { answer, found -> found in answer }
+        anna.hands = listOf(sea, calendar)
+        anna.wants("sea: today\ncalendar: today", answers = "You have English at five.")
+        val both = anna.agency.start("Is the sea fit for a swim today, and do I have the time?")
+        delay(3_000)
+        assertEquals("You have English at five.\n\nToday:\n- 17:00 English\n\n$which", anna.task(both).result)
+        assertTrue(which !in anna.script.thoughts.last().text && "sea:" !in anna.script.thoughts.last().text.substringAfter("Found just now"), anna.script.thoughts.last().text)
+    }
+
+    @Test
+    fun `what a tool did is told as the tool says it, whoever took the tool`() = town {
+        val anna = citizen("Anna")
+        val dial = ScriptedTool("dial", narrow = true, personal = true, answers = true, quoted = true)
+        dial.answer = { "A call to Maria is ready. Tap the button to make it." }
+        dial.standing = { true }
+        anna.hands = listOf(ScriptedTool("search", online = true), dial)
+        // A model that puts this in its own words says that it called.
+        anna.wants("dial: Maria", answers = "I called Maria.")
+        val id = anna.agency.start("I should ring Maria about tonight")
+        delay(3_000)
+        assertEquals("A call to Maria is ready. Tap the button to make it.", anna.task(id).result)
+        assertEquals(listOf(Asked.TOOLS), anna.script.thoughts.map { it.asked })
+    }
+
+    @Test
+    fun `what the tool of somebody else says in place of a finding stands as well`() = town {
+        val anna = citizen("Anna")
+        val bob = citizen("Bob", brain = null)
+        val which = "Name the currencies, like: how many euros are 100 dollars?"
+        val mine = rates().apply { allowed = false }
+        val his = rates().apply { answer = { Aside.of(which) } }
+        anna.hands = listOf(mine)
+        bob.hands = listOf(his)
+        anna.hire(bob)
+        // Not sure of it, so a model takes the tool, and Bob's phone is the one with a way to the internet.
+        anna.wants("currency: dollar", answers = "A dollar is about one euro.")
+        val id = anna.agency.start("And why does the dollar matter?")
+        delay(6_000)
+        assertEquals(which, anna.task(id).result, "The mark came along from Bob's phone, and is gone from what is read")
+        assertEquals(listOf(Asked.TOOLS), anna.script.thoughts.map { it.asked })
+        assertEquals(listOf(Deed("currency", "dollar", Deed.Outcome.DONE, "Bob")), anna.task(id).deeds)
+    }
+
+    @Test
+    fun `two tools of the phone that a model took stand one below the other, under what it answers`() = town {
         val anna = citizen("Anna")
         val calendar = ScriptedTool("calendar", narrow = true, personal = true, answers = true, quoted = true)
         calendar.answer = { "Tomorrow:\n- 09:00 Dentist" }
+        calendar.said = { answer, found -> found in answer }
         val alarm = ScriptedTool("alarm", narrow = true, personal = true, answers = true, quoted = true)
         alarm.answer = { "The next alarm rings at 07:00." }
+        alarm.said = { answer, found -> found in answer }
         anna.hands = listOf(calendar, alarm)
-        anna.wants("calendar: tomorrow\nalarm: next")
-        val id = anna.agency.start("What do I have tomorrow, and when does the alarm ring?")
-        delay(2_000)
-        assertEquals("Tomorrow:\n- 09:00 Dentist\n\nThe next alarm rings at 07:00.", anna.task(id).result)
-        assertEquals(1, anna.script.thoughts.size)
+        anna.wants("calendar: tomorrow\nalarm: next", answers = "Two hours after the alarm you are at the dentist.")
+        val id = anna.agency.start("How long after my alarm is my first appointment tomorrow?")
+        delay(3_000)
+        assertEquals("Two hours after the alarm you are at the dentist.\n\nTomorrow:\n- 09:00 Dentist\n\nThe next alarm rings at 07:00.", anna.task(id).result)
+        assertEquals(listOf(Asked.TOOLS, Asked.ANSWER), anna.script.thoughts.map { it.asked })
     }
 
     @Test
@@ -225,10 +366,11 @@ class OwnToolsTest {
         // And once the owner opens it, it works.
         calendar.allowed = true
         calendar.answer = { "Tomorrow: nothing." }
-        anna.wants("calendar: tomorrow")
+        calendar.said = { answer, found -> found in answer }
+        anna.wants("calendar: tomorrow", answers = "You are free.")
         val open = anna.agency.start("What do I have tomorrow?")
-        delay(1_500)
-        assertEquals("Tomorrow: nothing.", anna.task(open).result)
+        delay(3_000)
+        assertEquals("You are free.\n\nTomorrow: nothing.", anna.task(open).result)
     }
 
     @Test
@@ -258,7 +400,8 @@ class OwnToolsTest {
         val own = bob.agency.start("What do I have tomorrow?")
         delay(3_000)
         assertEquals(listOf("tomorrow"), calendar.uses)
-        assertEquals("calendar found(tomorrow)", bob.task(own).result)
+        assertEquals(listOf(Deed("calendar", "tomorrow", Deed.Outcome.DONE)), bob.task(own).deeds)
+        assertTrue("calendar: tomorrow\ncalendar found(tomorrow)\n\n" in bob.script.thoughts.last().text, "His model answers from what his calendar says")
     }
 
     @Test
@@ -321,13 +464,14 @@ class OwnToolsTest {
         val bob = citizen("Bob")
         val calendar = ScriptedTool("calendar", narrow = true, personal = true, answers = true, quoted = true)
         calendar.answer = { "SECRET: 09:00 Dentist" }
+        calendar.said = { answer, found -> found in answer }
         anna.hands = listOf(calendar)
         anna.hire(bob)
         val before = sent.size
         anna.wants("calendar: tomorrow")
         val id = anna.agency.start("What do I have tomorrow?")
         delay(5_000)
-        assertEquals("SECRET: 09:00 Dentist", anna.task(id).result)
+        assertEquals("Anna did(What do I have tomorrow?)\n\nSECRET: 09:00 Dentist", anna.task(id).result)
         assertEquals(before, sent.size, "A task that the owner does alone sends nothing: ${sent.drop(before).map { it.second }}")
     }
 
@@ -646,12 +790,24 @@ class OwnToolsTest {
         assertEquals(listOf(Deed("calendar", "Αύριο, Τετάρτη 30 Δεκεμβρίου", Deed.Outcome.DONE)), anna.task(tomorrow).deeds, "What is noted of it is its first line")
         assertTrue(anna.script.thoughts.isEmpty(), "The tools were sure of both, and no model was asked about either")
 
-        // What a tool is not sure of, a model decides. What looks things up out there is not to be had for a task about the owner.
+        // What asks why, about one thing of the phone and nothing else: that thing is read without a model being asked
+        // whether, and the model answers. What was read stands below.
         val why = anna.agency.start("Γιατί αδειάζει τόσο γρήγορα η μπαταρία μου;")
+        delay(4_000)
+        assertEquals(listOf(Asked.ANSWER), anna.script.thoughts.map { it.asked })
+        assertEquals("Anna did(Γιατί αδειάζει τόσο γρήγορα η μπαταρία μου;)\n\nΗ μπαταρία είναι στο 67% και δεν φορτίζει. Έχει θερμοκρασία 28,5 °C.", anna.task(why).result)
+
+        // What a tool is not sure of, a model decides. What looks things up out there is not to be had for a task about the owner.
+        anna.script.thoughts.clear()
+        val odd = anna.agency.start("Η μπαταρία μου φουσκώνει, είναι επικίνδυνο;")
         delay(4_000)
         val asking = anna.script.thoughts.first { it.asked == Asked.TOOLS }
         assertEquals(listOf("weather", "page", "calculator", "battery"), asking.choice)
-        assertEquals("Anna did(Γιατί αδειάζει τόσο γρήγορα η μπαταρία μου;)\n\nΗ μπαταρία είναι στο 67% και δεν φορτίζει. Έχει θερμοκρασία 28,5 °C.", anna.task(why).result)
+        assertEquals(
+            "Anna did(Η μπαταρία μου φουσκώνει, είναι επικίνδυνο;)\n\nΗ μπαταρία είναι στο 67% και δεν φορτίζει. Έχει θερμοκρασία 28,5 °C.", anna.task(odd).result,
+            "And what it took the tool for, it answers itself: how full the battery is, is no answer to that",
+        )
+        anna.script.thoughts.clear()
 
         // Next to a tool whose findings a model has to put into words, the model answers. What it leaves out stands below.
         val both = anna.agency.start("Πόσο κάνει 2 + 2 και τι έχω αύριο;")
@@ -674,5 +830,75 @@ class OwnToolsTest {
         delay(3_000)
         assertEquals("Το εργαλείο «Ημερολόγιο» είναι κλειστό. Άνοιξέ το από τα εργαλεία του πράκτορα και ρώτα με ξανά.", anna.task(closed).result)
         assertEquals(listOf(Deed("calendar", "Τι έχω αύριο;", Deed.Outcome.CLOSED)), anna.task(closed).deeds)
+    }
+
+    @Test
+    fun `a day that a task named holds for what it asks next, and what a real tool wants to be told is told`() = town {
+        val anna = citizen("Anna")
+        val pocket = Pocket()
+        anna.hands = pocket.hands(World.web())
+        // What a small model wrote for the question about the sea, and what it then made of the question back.
+        anna.script.answer = { thought ->
+            when (thought.asked) {
+                Asked.TOOLS -> if ("θάλασσα" in thought.text) "sea: σήμερα" else Calls.NONE
+                Asked.ANSWER -> if ("θάλασσα" in thought.text) "Σήμερα κάνει για θάλασσα." else "Πάρε ζακέτα."
+                else -> null
+            }
+        }
+        // The clothes of tomorrow: the weather is read for the day that the first half named, and for no other.
+        val both = anna.agency.start("Τι έχω αύριο και τι να φορέσω;")
+        delay(5_000)
+        assertEquals(
+            "Αύριο, Τετάρτη 30 Δεκεμβρίου:\n- 09:00–10:00 Σύσκεψη ομάδας (Γραφείο)\n- 13:30–14:30 Φαγητό με τη Μαρία\n\n" +
+                "Πάρε ζακέτα.\n\nΟ καιρός εκεί που είσαι (Αθήνα):\nΑύριο, Τετάρτη 30 Δεκεμβρίου: από 8 έως 15 °C, συννεφιά, χωρίς βροχή.",
+            anna.task(both).result,
+        )
+        assertEquals(listOf("calendar", "outside"), anna.task(both).deeds.map { it.tool })
+        assertEquals(listOf(Asked.ANSWER), anna.script.thoughts.map { it.asked }, "Both were read without a model being asked whether")
+        // Said the other way round, the day belongs to what stands with it, and the clothes are those of today.
+        val turned = anna.agency.start("Τι να φορέσω και τι έχω αύριο;")
+        delay(5_000)
+        assertTrue("Σήμερα: από 8 έως 14 °C" in anna.task(turned).result.orEmpty(), anna.task(turned).result)
+        anna.script.thoughts.clear()
+
+        // Whether the sea is fit for a swim, with no place named. The model took the tool for it, and what the tool wants
+        // to be told is the answer: not that the sea is fine, which the model made of it.
+        val sea = anna.agency.start("Κάνει για θάλασσα σήμερα;")
+        delay(4_000)
+        assertEquals("Για ποιο μέρος; Ρώτα με έτσι: πώς είναι η θάλασσα αύριο στη Ραφήνα;", anna.task(sea).result)
+        assertEquals(listOf(Asked.TOOLS), anna.script.thoughts.map { it.asked })
+        anna.script.thoughts.clear()
+
+        // What to wear to somewhere: the weather is read for that as well, wherever one is going.
+        val out = anna.agency.start("Τι να φορέσω στο ραντεβού απόψε;")
+        delay(4_000)
+        assertEquals(listOf("outside"), anna.task(out).deeds.map { it.tool })
+        assertEquals(listOf(Asked.ANSWER), anna.script.thoughts.map { it.asked })
+        assertTrue(anna.task(out).result.orEmpty().startsWith("Πάρε ζακέτα.\n\nΟ καιρός εκεί που είσαι (Αθήνα):\n"), anna.task(out).result)
+    }
+
+    @Test
+    fun `what is looked up and what to do about it are two things, and an empty form looks nothing up`() = town {
+        val anna = citizen("Anna")
+        val pocket = Pocket()
+        anna.hands = pocket.hands(World.web())
+        // What a small model wrote when it was asked which tool tells whether there is time for the gym.
+        anna.script.answer = { thought -> if (thought.asked == Asked.TOOLS) (if ("γυμναστήριο" in thought.text) "weather: [Place]" else Calls.NONE) else "Αυτό το αποφασίζεις εσύ." }
+        // The price is read by the tool that knows prices, and whether to sell is asked of the model, which is told the price.
+        val sell = anna.agency.start("Πόσο έχει το Bitcoin και να πουλήσω;")
+        delay(5_000)
+        assertEquals(listOf("crypto"), anna.task(sell).deeds.map { it.tool })
+        assertEquals(
+            "Bitcoin (BTC): 88.012 € τώρα. Τελευταίο 24ωρο: +1,2%, από 86.501 έως 89.100 €.\nΤιμές από το Coinbase. Αλλάζουν από λεπτό σε λεπτό.\n\nΑυτό το αποφασίζεις εσύ.",
+            anna.task(sell).result,
+        )
+        assertTrue("88.012" in anna.script.thoughts.last().text, anna.script.thoughts.last().text)
+        anna.script.thoughts.clear()
+
+        // "[Place]" is the form of a place and no place. The weather of nowhere is not looked up, and nothing is made of it.
+        val gym = anna.agency.start("Θα προλάβω να πάω γυμναστήριο σήμερα;")
+        delay(5_000)
+        assertEquals(emptyList(), anna.task(gym).deeds)
+        assertEquals("Αυτό το αποφασίζεις εσύ.", anna.task(gym).result)
     }
 }

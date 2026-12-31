@@ -865,6 +865,19 @@ class Owner:
             time.sleep(3)
         return self.front(), phone.labels()
 
+    def handed(self, action):
+        """What Android says it was asked to start for this action, the last time: its own line about it, or nothing."""
+        said = self.phone.sh(f"logcat -d -s ActivityTaskManager:I | grep -F 'START u0' | grep -F 'act={action}' | tail -n 1")
+        return " ".join(said.split(": ", 1)[-1].split())[:300]
+
+    def broke(self, package):
+        """
+        How often an app of the phone that is not ours has ended on being opened, and how it said so the last time.
+        Android writes that down when it has taken what it was handed, found the app for it, and the app has no such page.
+        """
+        said = self.phone.sh(f"logcat -d -s AndroidRuntime:E | grep -F 'Unable to instantiate activity ComponentInfo{{{package}/'").splitlines()
+        return len(said), " ".join(said[-1].split(": ", 1)[-1].split())[:300] if said else ""
+
     def comes_back(self):
         """Back to AirMesh from whatever a button has opened, the way its owner would go."""
         for _ in range(4):

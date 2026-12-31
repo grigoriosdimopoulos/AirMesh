@@ -281,7 +281,10 @@ object Hands {
         Quakes(web, clock, zone),
         Place(web),
         Route(web),
+        Dictionary(web),
+        OnThisDay(web, clock, zone),
         phone.whereabouts?.let { Around(web, it) { phone.open("around") } },
+        phone.whereabouts?.let { Outside(web, it, { phone.open("outside") }, clock, zone) },
     )
 
     private fun senses(zone: () -> ZoneId, clock: () -> Instant, phone: Phone, chance: Random): List<Tool> = reading(zone, clock, phone, chance) + doing(zone, clock, phone)

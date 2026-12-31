@@ -61,6 +61,29 @@ class SureTest {
     }
 
     @Test
+    fun `what asks for something to be made of what one tool reads has that tool read, and is answered by nobody alone`() = runBlocking {
+        fun fed(task: String): List<String> = runBlocking { tools.filter { it.feeds(task) }.map { it.name } }
+        Asking.fed.forEach { (task, expected) ->
+            assertEquals(listOf(task), Clauses.of(task, tools), "One thing: what is to be made of it is no thing of its own")
+            assertEquals(emptyList(), sure(task), "What the tool reads is no answer to: $task")
+            assertEquals(names(expected), fed(task), task)
+            // The tool has something to read for it, as the task is written.
+            assertTrue(tools.first { it.name == expected }.let { it.asked(task, task).isNotBlank() }, task)
+        }
+        // A tool is sure of a task, or reads for it, and never both. And what only sounds like the phone has nothing read
+        // without a model being asked: which calendar the Maya had is not in this one.
+        (Asking.all + Asking.traps + Asking.clear.map { it.first } + Asking.orders + Asking.unshared).forEach { task ->
+            assertTrue(sure(task).intersect(fed(task).toSet()).isEmpty(), "$task: sure ${sure(task)}, and read for ${fed(task)}")
+            assertTrue(suited(task).containsAll(fed(task)), task)
+        }
+        Asking.traps.forEach { task -> assertEquals(emptyList(), fed(task), task) }
+        // Whatever is to be kept or done is no question about what was read.
+        listOf("Θυμήσου ότι πρέπει να βγάλω συμπέρασμα για την μπαταρία", "Σημείωσε: κανόνες για το πρόγραμμά μου", "Βάλε ξυπνητήρι στις 7 γιατί έχω ραντεβού").forEach { task ->
+            assertEquals(emptyList(), fed(task), task)
+        }
+    }
+
+    @Test
     fun `a tool is only sure of a task that it is for`() {
         (Asking.all + Asking.traps + Asking.clear.map { it.first } + Asking.twofold.map { it.first }).forEach { task ->
             assertTrue(suited(task).containsAll(sure(task)), task)
@@ -102,7 +125,7 @@ class SureTest {
     @Test
     fun `a task that asks one thing after another is taken apart where a new request begins`() {
         Asking.twofold.forEach { (task, expected) ->
-            val things = Clauses.of(task) { thing -> tools.any { it.suits(thing) } }
+            val things = Clauses.of(task, tools)
             assertEquals(expected.map { it.first }, things, task)
             expected.forEach { (thing, tools) -> assertEquals(names(tools), sure(thing), "$task / $thing") }
         }

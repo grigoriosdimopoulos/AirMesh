@@ -76,9 +76,10 @@ class Errand internal constructor(
     /**
      * What a tool said to a [call], in words for a model, and whether it [worked]: then that is what it
      * found. A tool that is [closed] said nothing, because the owner of the phone does not let it, and one
-     * that is [away] neither: what it finds is on the internet, and there was no way there.
+     * that is [away] neither: what it finds is on the internet, and there was no way there. What [stands] is said
+     * to whoever asked as the tool said it, and no model is given it to answer from: see [Tool.stands].
      */
-    class Found(val call: Call, val text: String, val worked: Boolean, val closed: Boolean = false, val away: Boolean = false)
+    class Found(val call: Call, val text: String, val worked: Boolean, val closed: Boolean = false, val away: Boolean = false, val stands: Boolean = false)
 
     /**
      * The question which tools the task takes. After a first answer to it was [done], it is the
@@ -107,7 +108,7 @@ class Errand internal constructor(
      */
     fun answering(done: List<Done>, told: Collection<Found> = emptyList(), recalled: Boolean = true): Thought {
         // Of a tool that the owner keeps closed there is nothing to tell a model: the owner is told, in words that are not its own.
-        val found = done.flatMap { it.found }.filter { !it.closed && !it.away && it !in told }
+        val found = done.flatMap { it.found }.filter { !it.closed && !it.away && !it.stands && it !in told }
         // What a tool was sure of has been [told] to whoever asked, as the tool said it. A model that knows it goes on from there.
         // Unless it has a question of its own to answer that is not about any of it: then it only gets in the way.
         val said = if (recalled) told.filter { it.worked && !it.closed } else emptyList()
@@ -202,7 +203,7 @@ class Errand internal constructor(
     }
 
     private fun found(round: Done, except: Collection<Found> = emptyList()): List<Passage> = buildList {
-        round.found.filter { !it.closed && !it.away && it !in except }.forEach {
+        round.found.filter { !it.closed && !it.away && !it.stands && it !in except }.forEach {
             add(Passage("${it.call.tool}: "))
             add(Passage(it.call.input, foreign = true))
             add(Passage("\n"))

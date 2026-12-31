@@ -1,8 +1,10 @@
 package com.airmesh.tools
 
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /**
  * What the tools of an agent get to see of the phone they run on. Each of these is something that the
@@ -116,8 +118,9 @@ interface Diary {
     suspend fun events(from: Instant, to: Instant): List<Event>
 
     /**
-     * What the things of the coming weeks are called, as far as that is known without waiting: a task
-     * that asks when the dentist is names no calendar, and is for it all the same.
+     * What the things of these weeks are called, those just behind and those ahead, as far as that is known without
+     * waiting: a task that asks when the dentist is names no calendar, and is for it all the same. So does one that
+     * asks how often the gym was.
      */
     fun coming(): List<String> = emptyList()
 }
@@ -314,8 +317,9 @@ class Agenda(
     override fun ready(): Boolean = open()
 
     override val hints = beginnings(
-        "ημερολογι|ραντεβου|συναντησ|εκδηλωσ|υποχρεωσ|προγραμμα μου|προγραμμα εχω|τι προγραμμα|προγραμματισμεν|" +
-            "calendar|appointment|meeting|agenda|my schedule|schedule for|my day|my week",
+        "ημερολογι|ραντεβου|συναντησ|εκδηλωσ|υποχρεωσ|προγραμμα μου|προγραμμα εχω|τι προγραμμα|προγραμματισμεν|η μερα μου|τη μερα μου|τησ μερασ μου|την ημερα μου|η ημερα μου|" +
+            "τησ ημερασ μου|η εβδομαδα μου|την εβδομαδα μου|τησ εβδομαδασ μου|η βδομαδα μου|τη βδομαδα μου|τησ βδομαδασ μου|ο μηνασ μου|τον μηνα μου|του μηνα μου|" +
+            "calendar|appointment|meeting|agenda|my schedule|schedule for|my day|my week|my month",
     )
 
     /**
@@ -324,17 +328,55 @@ class Agenda(
      */
     private val having = beginnings(
         "τι εχω|τι εχουμε|τι ειχα|τι ειχαμε|εχω κατι|εχω τιποτα|εχω κανενα|εχω καμια|εχουμε κατι|εχουμε τιποτα|ειχα κατι|εχω ελευθερ|εχω δουλει|" +
-            "ειμαι ελευθερ|ειμαι απασχολημεν|ειμαι κλεισμεν|ποτε εχω|ποτε εχουμε|τι ωρα εχω|τι ωρα εχουμε|" +
-            "do i have|did i have|do we have|have i got|am i free|am i busy|what'?s on|anything on|anything planned|when is my|when do i have|what time is my",
+            "ειμαι (?:πιο |πολυ |τοσο |λιγοτερο )?(?:ελευθερ|απασχολημεν|κλεισμεν|φορτωμεν|πηγμεν|γεματ)|ποτε εχω|ποτε εχουμε|τι ωρα εχω|τι ωρα εχουμε|" +
+            // What somebody did, and does, on a day: as far as a phone knows, what its calendar says.
+            "τι εκανα|τι εκαναμε|τι κανω|τι κανουμε|εχω χρονο|εχουμε χρονο|εχω κενο|εχω ωρα|προλαβαινω|ευκαιρω|" +
+            "do i have|did i have|do we have|have i got|am i (?:the )?(?:most |more |less |too |very )?(?:free|busy|busiest|booked)|what'?s on|anything on|anything planned|when is my|" +
+            "when do i have|what time is my|what did i do|what am i doing|what are we doing",
     )
-    private val whenever = beginnings("ποτε|ποια μερα|τι ωρα|when|what time|which day")
+    private val whenever = beginnings("ποτε|ποια μερα|ποιεσ μερεσ|τι ωρα|ποιεσ ωρεσ|when|what time|which days?(?![\\p{L}])|what days?(?![\\p{L}])")
+
+    /** How often something is, and for how long: counted, and not listed. */
+    private val often = beginnings("ποσεσ φορεσ|ποσο συχνα|καθε ποτε|ποσεσ ωρεσ|ποσα ραντεβου|how often|how many times|how many hours|how many appointments|how many meetings")
+
+    /** When there is room: asked about the hours that nothing is in. */
+    private val room = beginnings(
+        "κενο(?![\\p{L}])|κενα(?![\\p{L}])|ελευθερ|εχω χρονο|εχουμε χρονο|εχω ωρα|προλαβαινω|ευκαιρω|διαθεσιμ|free(?![\\p{L}])|available|spare time|have time|got time|gaps?(?![\\p{L}])",
+    )
+
+    /** One day against another, or what is usual: read off what comes again, and not off a list. */
+    private val against = beginnings(
+        "πιο (?:φορτωμεν|γεματ|αδει|ελευθερ|απασχολημεν|πηγμεν|πολλ|λιγ)|τα περισσοτερα|τισ περισσοτερεσ|τα λιγοτερα|τισ λιγοτερεσ|" +
+            "busiest|fullest|emptiest|freest|most (?:free|busy|booked|appointments|meetings|events|things)|least (?:free|busy|booked)|the most|the least|the fewest",
+    )
     private val alarm = beginnings("ξυπνητηρι|alarm")
 
     /** Whoever asks what they had asks about a day that is over. */
-    private val was = beginnings("ειχα|ειχαμε|ηταν|did i have|did we have|was|were")
+    private val was = beginnings("ειχα|ειχαμε|ηταν|εκανα|εκαναμε|πηγα|πηγαμε|did i have|did we have|did i do|was|were")
 
-    override val terms get() = listOf(having, whenever, was, Days.vocabulary, more)
-    private val more = beginnings("κανονισ|προγραμμα|ελευθερ|απασχολημεν|κλεισμεν|να κανω|να παω|planned|scheduled|coming up|free|busy|booked|to do|going on")
+    private val myDay = beginnings("η μερα μου|τη μερα μου|τησ μερασ μου|την ημερα μου|η ημερα μου|τησ ημερασ μου|my day")
+    private val myWeek = beginnings("η εβδομαδα μου|την εβδομαδα μου|τησ εβδομαδασ μου|η βδομαδα μου|τη βδομαδα μου|τησ βδομαδασ μου|my week")
+    private val myMonth = beginnings("ο μηνασ μου|τον μηνα μου|του μηνα μου|my month")
+
+    /** A plan of days: of the owner when it stands with days, and otherwise of a cinema as well. */
+    private val plan = beginnings("προγραμμα|schedule|timetable|routine|ρουτινα")
+
+    override val terms get() = listOf(having, whenever, was, often, room, against, Days.vocabulary, more)
+    private val more = beginnings(
+        "κανονισ|προγραμμα|ελευθερ|απασχολημεν|κλεισμεν|να κανω|να παω|πωσ ειναι|πωσ παει|πωσ μοιαζει|γενικα|συνολ|εκανα|εκαναμε|κανω|κανουμε|πηγα|πηγαμε|παω|παμε|" +
+            "planned|scheduled|coming up|free|busy|booked|to do|going on|schedule|routine|ρουτινα|how is|how does|how's|look like|looks like|looking|" +
+            "in total|overall|did i|do i|have i|spend|spent|go to|went to|φορτωμεν|πηγμεν|γεματ|αδει|πιο(?![\\p{L}])|πολλ|λιγ",
+    )
+
+    /** What is compared, or summed up, is made of a stretch of days as much as rules are. */
+    override fun weighs(flat: String): Boolean = pondering(flat) || against.containsMatchIn(flat)
+
+    override val daily get() = true
+
+    private fun today(): LocalDate = clock().atZone(zone()).toLocalDate()
+
+    /** A stretch of days is one thing to it, in whatever words: "of the last three weeks". */
+    override fun apart(flat: String): List<IntRange> = Days.placed(flat, today(), past = true).map { it.range }
 
     override fun fits(task: String): Boolean {
         val flat = flat(task)
@@ -343,17 +385,29 @@ class Agenda(
         if (hints.containsMatchIn(flat)) return mine(flat) || loose(task)
         // What rings in the morning is with the clock of the phone.
         if (alarm.containsMatchIn(flat)) return false
+        // "The schedules of the last three weeks": whose they are goes without saying, where they have days and nothing else.
+        if (plan.containsMatchIn(flat) && Days.find(task, today(), past = true) != null && (mine(flat) || left(task, *Pondering.words).isEmpty())) return true
         // "When is the dentist?", when a dentist is in it. And nothing that is not: when a composer was born is not.
-        if (whenever.containsMatchIn(flat) && open()) {
+        // And "how often did I go to the gym": counted, where a gym is in it.
+        if ((whenever.containsMatchIn(flat) || often.containsMatchIn(flat)) && open()) {
             val asked = left(task)
             if (asked.isNotEmpty() && diary.coming().let { titles -> asked.all { word -> titles.any { Names.about(word, it) } } }) return true
         }
-        return having.containsMatchIn(flat) && (whenever.containsMatchIn(flat) || Days.find(task, clock().atZone(zone()).toLocalDate()) != null)
+        return having.containsMatchIn(flat) && (whenever.containsMatchIn(flat) || room.containsMatchIn(flat) || Days.find(task, today(), past = was.containsMatchIn(flat)) != null)
     }
 
     /** Also with words in it that name what is in the calendar: when the dentist is, and not when the banks open. */
     override suspend fun certain(task: String): Boolean {
+        // Which day is the fullest is read off the calendar by a model, and not said by a list.
+        if (against.containsMatchIn(flat(task))) return false
         val asked = left(task)
+        if (asked.isEmpty()) return true
+        return open() && diary.coming().let { titles -> asked.all { word -> titles.any { Names.about(word, it) } } }
+    }
+
+    /** What is to be made of the calendar may name what is in it as well: how often the gym was. */
+    override suspend fun wanted(task: String): Boolean {
+        val asked = left(task, *Pondering.words)
         if (asked.isEmpty()) return true
         return open() && diary.coming().let { titles -> asked.all { word -> titles.any { Names.about(word, it) } } }
     }
@@ -363,18 +417,55 @@ class Agenda(
         val zone = zone()
         val now = clock().atZone(zone)
         val today = now.toLocalDate()
-        val span = Days.find(input, today, past = was.containsMatchIn(flat(input)))
+        val flat = flat(input)
+        // "My week" is this one, and "my day" is today.
+        val span = Days.find(input, today, past = was.containsMatchIn(flat)) ?: when {
+            myDay.containsMatchIn(flat) -> Days.Span(today, today)
+            myWeek.containsMatchIn(flat) -> today.minusDays(today.dayOfWeek.value - 1L).let { Days.Span(it, it.plusDays(6)) }
+            myMonth.containsMatchIn(flat) -> Days.Span(today.withDayOfMonth(1), today.withDayOfMonth(today.lengthOfMonth()))
+            else -> null
+        }
         val part = Days.hours(input)
         fun start(day: LocalDate) = day.atStartOfDay(zone).toInstant()
+
+        val counted = often.containsMatchIn(flat)
+        // When there is room is told by the hours that nothing is in: of the day that was named, or of the days from now on.
+        if (room.containsMatchIn(flat) && !counted && span?.to?.isBefore(today) != true) {
+            val from = maxOf(span?.from ?: today, today)
+            val stretch = Days.Span(from, minOf(span?.to ?: today.plusDays(ROOM_DAYS - 1L), from.plusDays(ROOM_DAYS - 1L)))
+            val events = diary.events(start(stretch.from), start(stretch.to.plusDays(1)))
+            // A day with nothing in it is free, and that is said as it always was.
+            if (events.isNotEmpty() || !stretch.single) return room(events, stretch, part, now, greek)
+        }
+
+        // What is to be made of the calendar, like the rules of a week, is made of a stretch of it: the one that the task
+        // names, or the weeks around today. Told by what comes again and again, which a list of a hundred lines does not show.
+        if ((weighs(flat) || counted) && span?.single != true) {
+            val stretch = span ?: Days.Span(today.minusDays(LOOKS_BACK), today.plusDays(LOOKS_ON))
+            val events = diary.events(start(stretch.from), start(stretch.to.plusDays(1)))
+            // Of what the task names, where it names something that is in there: how often the gym was.
+            val asked = left(input, *Pondering.words)
+            val meant = events.filter { event -> asked.any { Names.about(it, event.title) } }
+            return digest(meant.ifEmpty { events }, stretch, zone, today, greek, whole = meant.isEmpty())
+        }
 
         if (span == null) {
             // No day named. Then it is about what comes next, or about when something is that the task names.
             val ahead = diary.events(now.toInstant(), start(today.plusDays(LOOKS_AHEAD)))
-            val words = if (whenever.containsMatchIn(flat(input))) words(input) else emptyList()
-            val meant = ahead.filter { event -> flat(event.title + " " + event.place).let { text -> words.any { it in text } } }
+            val words = if (whenever.containsMatchIn(flat)) words(input) else emptyList()
+            fun named(events: List<Event>) = events.filter { event -> flat(event.title + " " + event.place).let { text -> words.any { it in text } } }
+            val meant = named(ahead)
+            if (meant.isEmpty() && words.isNotEmpty()) {
+                // Nothing of that name is coming. Then the last one that was is the answer, said as what it is.
+                val last = named(diary.events(start(today.minusDays(LOOKS_BACK)), now.toInstant())).takeLast(3)
+                if (last.isNotEmpty()) {
+                    return say(greek, "Nothing like that is coming up in the calendar. The latest:", "Δεν έρχεται κάτι τέτοιο στο ημερολόγιο. Το πιο πρόσφατο:") + "\n" +
+                        last.joinToString("\n") { "- ${Days.day(local(it, zone).first, greek, today)}, ${line(it, zone, greek)}" }
+                }
+            }
             val listed = meant.ifEmpty { ahead }.take(if (meant.isEmpty()) 6 else MOST)
             if (listed.isEmpty()) {
-                return say(greek, "Nothing is in the calendar for the next $LOOKS_AHEAD days.", "Δεν υπάρχει τίποτα στο ημερολόγιο για τις επόμενες $LOOKS_AHEAD μέρες.")
+                return aside(greek, "Nothing is in the calendar for the next $LOOKS_AHEAD days.", "Δεν υπάρχει τίποτα στο ημερολόγιο για τις επόμενες $LOOKS_AHEAD μέρες.")
             }
             val head = if (meant.isNotEmpty()) say(greek, "In the calendar", "Στο ημερολόγιο") else say(greek, "Next in the calendar", "Τα επόμενα στο ημερολόγιο")
             return "$head:\n" + listed.joinToString("\n") { "- ${Days.day(local(it, zone).first, greek, today)}, ${line(it, zone, greek)}" }
@@ -390,7 +481,8 @@ class Agenda(
             greek, "${Days.day(span.from, false, today)} to ${Days.day(span.to, false, today)}", "${Days.day(span.from, true, today)} έως ${Days.day(span.to, true, today)}",
         )
         val time = if (part != null && span.single) " " + say(greek, part.english, part.greek) else ""
-        if (events.isEmpty()) return say(greek, "Nothing is in the calendar for $named$time.", "Δεν υπάρχει τίποτα στο ημερολόγιο για $named$time.")
+        if (events.isEmpty()) return aside(greek, "Nothing is in the calendar for $named$time.", "Δεν υπάρχει τίποτα στο ημερολόγιο για $named$time.")
+        if (!span.single && events.size > MOST) return named.replaceFirstChar { it.uppercase() } + " (${events.size}):\n" + byDay(events, span, zone, today, greek)
         val lines = events.take(MOST).joinToString("\n") { event ->
             "- " + (if (span.single) "" else Days.day(maxOf(local(event, zone).first, span.from), greek, today) + ", ") + line(event, zone, greek)
         }
@@ -398,7 +490,183 @@ class Agenda(
         return named.replaceFirstChar { it.uppercase() } + time + ":\n" + lines + more
     }
 
+    /**
+     * Many days with much in them, a line for each day: all of a week fits so, where a line for each thing stops in
+     * the middle of it. Of a stretch that is over, the days nearest to today.
+     */
+    private fun byDay(events: List<Event>, span: Days.Span, zone: ZoneId, today: LocalDate, greek: Boolean): String {
+        val days = events.groupBy { maxOf(local(it, zone).first, span.from) }.toSortedMap().entries.toList()
+        val over = !span.to.isAfter(today)
+        val shown = if (over) days.takeLast(MOST_DAYS) else days.take(MOST_DAYS)
+        val lines = shown.joinToString("\n") { (day, theirs) ->
+            "- ${Days.day(day, greek, today)}: " + theirs.joinToString(" · ") { event ->
+                val title = clipped(event.title.trim().ifEmpty { say(greek, "(no title)", "(χωρίς τίτλο)") }, 40)
+                if (event.allDay) say(greek, "all day ", "όλη μέρα ") + title else span(event, zone) + " " + title
+            }
+        }
+        val left = days.size - shown.size
+        if (left <= 0) return lines
+        val rest = (days - shown.toSet()).sumOf { it.value.size }
+        return lines + "\n" + if (over) {
+            say(greek, "And ${Days.count(left.toLong(), false)} before these, with $rest more.", "Και ${Days.count(left.toLong(), true)} πριν από αυτές, με $rest ακόμη.")
+        } else {
+            say(greek, "And ${Days.count(left.toLong(), false)} after these, with $rest more.", "Και ${Days.count(left.toLong(), true)} μετά από αυτές, με $rest ακόμη.")
+        }
+    }
+
+    /** From when until when something is, on the day that it begins. */
+    private fun span(event: Event, zone: ZoneId): String {
+        val from = event.from.atZone(zone)
+        val to = event.to.atZone(zone)
+        return Days.hour(from.toLocalTime()) + if (to.isAfter(from) && to.toLocalDate() == from.toLocalDate()) "–" + Days.hour(to.toLocalTime()) else ""
+    }
+
+    /**
+     * The hours of a [stretch] that nothing is in, day by day: between eight and ten at night, or in the [part] of
+     * the day that was asked about, and today from now on. What takes a whole day, like a birthday, fills no hour.
+     */
+    private fun room(events: List<Event>, stretch: Days.Span, part: Days.Hours?, now: ZonedDateTime, greek: Boolean): String {
+        val zone = now.zone
+        val today = now.toLocalDate()
+        // The part of the day that was asked about, as far as people are up in it: nobody has coffee at five.
+        val opens = part?.from?.coerceIn(DAY_FROM, DAY_TO - 1) ?: DAY_FROM
+        val closes = part?.to?.coerceIn(opens + 1, DAY_TO) ?: DAY_TO
+        fun hour(minute: Int) = "%02d:%02d".format(minute / 60, minute % 60)
+        val window = say(greek, "between ${hour(opens * 60)} and ${hour(closes * 60)}", "από ${hour(opens * 60)} έως ${hour(closes * 60)}")
+
+        fun free(day: LocalDate): Pair<List<String>, List<Event>> {
+            val midnight = day.atStartOfDay(zone)
+            val theirs = events.filter { !it.allDay && it.from.isBefore(midnight.plusDays(1).toInstant()) && it.to.isAfter(midnight.toInstant()) }
+            // In minutes of the day. Today begins at the next quarter of an hour.
+            var from = opens * 60
+            if (day == today) from = maxOf(from, (now.hour * 60 + now.minute + 14) / 15 * 15)
+            val until = closes * 60
+            val busy = theirs.map { event ->
+                val begins = if (event.from.isBefore(midnight.toInstant())) 0 else event.from.atZone(zone).let { it.hour * 60 + it.minute }
+                val ends = if (!event.to.isBefore(midnight.plusDays(1).toInstant())) 24 * 60 else event.to.atZone(zone).let { it.hour * 60 + it.minute }
+                begins to ends
+            }.sortedBy { it.first }
+            val gaps = ArrayList<String>()
+            var at = from
+            for ((begins, ends) in busy) {
+                if (begins - at >= SHORTEST && begins <= until) gaps += hour(at) + "–" + hour(begins)
+                at = maxOf(at, ends)
+            }
+            if (until - at >= SHORTEST) gaps += hour(at) + "–" + hour(until)
+            return gaps to events.filter { it.allDay && local(it, zone).first == day }
+        }
+
+        fun told(day: LocalDate): String {
+            val (gaps, whole) = free(day)
+            val also = whole.takeIf { it.isNotEmpty() }?.joinToString(", ", " (" + say(greek, "all day: ", "όλη μέρα: "), ")") { clipped(it.title.trim(), 40) }.orEmpty()
+            return gaps.joinToString(", ").ifEmpty { say(greek, "none", "καμία") } + also
+        }
+
+        if (stretch.single) {
+            // The day as it is, and under it the hours that are left of it.
+            val day = stretch.from
+            val midnight = day.atStartOfDay(zone)
+            // Whatever reaches into the part of the day that was asked about, also what began before it.
+            val theirs = events.filter { event ->
+                event.allDay || part == null || event.from.isBefore(midnight.plusHours(part.to.toLong()).toInstant()) && event.to.isAfter(midnight.plusHours(part.from.toLong()).toInstant())
+            }
+            val named = Days.told(day, today, greek) + (part?.let { " " + say(greek, it.english, it.greek) }.orEmpty())
+            if (theirs.isEmpty()) return aside(greek, "Nothing is in the calendar for $named.", "Δεν υπάρχει τίποτα στο ημερολόγιο για $named.")
+            return named.replaceFirstChar { it.uppercase() } + ":\n" + theirs.take(MOST).joinToString("\n") { "- " + line(it, zone, greek) } + "\n" +
+                say(greek, "Free hours $window: ", "Ελεύθερες ώρες $window: ") + free(day).first.joinToString(", ").ifEmpty { say(greek, "none", "καμία") } + "."
+        }
+        val named = say(
+            greek, "${Days.day(stretch.from, false, today)} to ${Days.day(stretch.to, false, today)}", "${Days.day(stretch.from, true, today)} έως ${Days.day(stretch.to, true, today)}",
+        )
+        val head = say(greek, "Free hours $window, $named:", "Ελεύθερες ώρες $window, $named:")
+        return head + "\n" + generateSequence(stretch.from) { it.plusDays(1) }.takeWhile { !it.isAfter(stretch.to) }.joinToString("\n") { "- ${Days.day(it, greek, today)}: ${told(it)}" }
+    }
+
     private fun local(event: Event, zone: ZoneId) = event.from.atZone(zone).let { it.toLocalDate() to it.toLocalTime() }
+
+    /** What a [stretch] of the calendar is made of: what comes again, on which days of the week and at what time, and what came once. */
+    private fun digest(events: List<Event>, stretch: Days.Span, zone: ZoneId, today: LocalDate, greek: Boolean, whole: Boolean = true): String {
+        val named = say(
+            greek, "${Days.day(stretch.from, false, today)} to ${Days.day(stretch.to, false, today)}", "${Days.day(stretch.from, true, today)} έως ${Days.day(stretch.to, true, today)}",
+        )
+        // What began before the stretch is counted on its first day.
+        val kept = events.map { it to maxOf(local(it, zone).first, stretch.from) }.filter { !it.second.isAfter(stretch.to) }
+        if (kept.isEmpty()) return aside(greek, "Nothing is in the calendar for $named.", "Δεν υπάρχει τίποτα στο ημερολόγιο για $named.")
+        val days = kept.map { it.second }.distinct().size
+        val head = say(
+            greek,
+            "Calendar, $named (${Days.count(stretch.days, false)}): ${kept.size} ${if (kept.size == 1) "entry" else "entries"} on ${Days.count(days.toLong(), false)}.",
+            "Ημερολόγιο, $named (${Days.count(stretch.days, true)}): ${kept.size} ${if (kept.size == 1) "καταχώριση" else "καταχωρίσεις"} σε ${Days.count(days.toLong(), true)}.",
+        )
+        fun hours(event: Event): String = if (event.allDay) say(greek, "all day", "όλη μέρα") else {
+            val from = event.from.atZone(zone)
+            val to = event.to.atZone(zone)
+            Days.hour(from.toLocalTime()) + if (to.isAfter(from) && to.toLocalDate() == from.toLocalDate()) "–" + Days.hour(to.toLocalTime()) else ""
+        }
+        val groups = kept.groupBy { flat(it.first.title.trim()) }.values.sortedWith(compareByDescending<List<Pair<Event, LocalDate>>> { it.size }.thenBy { it.first().first.from })
+        val (again, once) = groups.partition { it.size >= 2 }
+        val lines = ArrayList<String>()
+        if (again.isNotEmpty()) {
+            lines += say(greek, "What comes again:", "Τι επαναλαμβάνεται:")
+            again.take(MOST_AGAIN).forEach { group ->
+                val title = clipped(group.first().first.title.trim().ifEmpty { say(greek, "(no title)", "(χωρίς τίτλο)") }, 60)
+                val on = group.map { it.second.dayOfWeek.value }.toSortedSet()
+                val usual = group.groupingBy { hours(it.first) }.eachCount().maxByOrNull { it.value }!!
+                val time = when {
+                    usual.value == group.size -> say(greek, "always ${usual.key}", "πάντα ${usual.key}")
+                    usual.value * 2 >= group.size -> say(greek, "mostly ${usual.key}", "συνήθως ${usual.key}")
+                    else -> say(greek, "at changing hours", "σε ώρες που αλλάζουν")
+                }
+                // How long all of them took together, for whoever counts their hours. The days and the hour come first: they
+                // are the rule, and a small model that reads "22 times" first writes that it is 22 times a week.
+                val minutes = group.sumOf { (event, _) -> if (event.allDay) 0L else Duration.between(event.from, event.to).toMinutes().coerceAtLeast(0) }
+                val long = if (minutes < 60) "" else ", " + Facts.written(minutes / 60.0, greek, 1) + " " + say(greek, if (minutes == 60L) "hour" else "hours", if (minutes == 60L) "ώρα" else "ώρες")
+                lines += "- $title: ${weekdays(on, greek)}, $time (${group.size} " + say(greek, "times", "φορές") + long + say(greek, " in all)", " συνολικά)")
+            }
+            (again.size - MOST_AGAIN).takeIf { it > 0 }?.let { lines += say(greek, "And $it more that come again.", "Και $it ακόμη που επαναλαμβάνονται.") }
+        }
+        if (once.isNotEmpty()) {
+            lines += say(greek, "Once:", "Μία φορά:")
+            once.take(MOST_ONCE).forEach { (single) ->
+                val title = clipped(single.first.title.trim().ifEmpty { say(greek, "(no title)", "(χωρίς τίτλο)") }, 60)
+                lines += "- $title: ${Days.day(single.second, greek, today)}, ${hours(single.first)}"
+            }
+            (once.size - MOST_ONCE).takeIf { it > 0 }?.let { lines += say(greek, "And $it more that came once.", "Και $it ακόμη που ήταν μία φορά.") }
+        }
+        // How full each day of the week is, for whoever wants to see when there is room. Only where the stretch has every one of them twice.
+        if (whole && stretch.days >= 14) {
+            val each = (1..7).map { weekday ->
+                val count = kept.count { it.second.dayOfWeek.value == weekday }
+                val times = (0 until stretch.days).count { stretch.from.plusDays(it).dayOfWeek.value == weekday }
+                weekday to count.toDouble() / times
+            }
+            val full = each.maxByOrNull { it.second }!!
+            val empty = each.minByOrNull { it.second }!!
+            if (full.second - empty.second >= 1) {
+                fun day(weekday: Int) = Days.weekday(stretch.from.plusDays(((weekday - stretch.from.dayOfWeek.value + 7) % 7).toLong()), greek)
+                fun mean(value: Double) = Facts.written(value, greek, 1)
+                val one = mean(full.second) == "1"
+                lines += say(
+                    greek,
+                    "Fullest day of the week: ${day(full.first)}, with ${mean(full.second)} ${if (one) "entry" else "entries"} on average. Emptiest: ${day(empty.first)}, with ${mean(empty.second)}.",
+                    "Πιο γεμάτη μέρα της εβδομάδας: ${day(full.first)}, με ${mean(full.second)} ${if (one) "καταχώριση" else "καταχωρίσεις"} κατά μέσο όρο. Πιο άδεια: ${day(empty.first)}, με ${mean(empty.second)}.",
+                )
+            }
+        }
+        return head + "\n" + lines.joinToString("\n")
+    }
+
+    /**
+     * Days of the week as people sum them up: every day, on weekdays, at weekends, or one by one. Each by its whole
+     * name: a small model that reads "Παρ" makes a Thursday of it as readily as a Friday.
+     */
+    private fun weekdays(on: Set<Int>, greek: Boolean): String = when {
+        on.size == 7 -> say(greek, "every day of the week", "όλες τις μέρες της εβδομάδας")
+        on == setOf(1, 2, 3, 4, 5) -> say(greek, "Monday to Friday", "Δευτέρα έως Παρασκευή")
+        on == setOf(1, 2, 3, 4, 5, 6) -> say(greek, "Monday to Saturday", "Δευτέρα έως Σάββατο")
+        on == setOf(6, 7) -> say(greek, "at weekends", "τα Σαββατοκύριακα")
+        else -> on.joinToString(", ") { (if (greek) WEEK_GREEK else WEEK)[it - 1] }
+    }
 
     private fun line(event: Event, zone: ZoneId, greek: Boolean): String {
         val title = clipped(event.title.trim().ifEmpty { say(greek, "(no title)", "(χωρίς τίτλο)") }, 80)
@@ -423,6 +691,27 @@ class Agenda(
     private companion object {
         const val MOST = 12
         const val LOOKS_AHEAD = 30L
+
+        /** How many days are told with a line each. */
+        const val MOST_DAYS = 14
+
+        /** The hours of a day that somebody could do something in, where they name none, and how many days ahead are looked at. */
+        const val DAY_FROM = 8
+        const val DAY_TO = 22
+        const val ROOM_DAYS = 7
+
+        /** In minutes: less than this is no room for anything. */
+        const val SHORTEST = 30
+
+        /** The weeks around today that the habits of somebody show in, where they name none. */
+        const val LOOKS_BACK = 28L
+        const val LOOKS_ON = 7L
+
+        /** How much of a stretch is told: what comes again, and what came once. */
+        const val MOST_AGAIN = 10
+        const val MOST_ONCE = 6
+        val WEEK = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+        val WEEK_GREEK = listOf("Δευτέρα", "Τρίτη", "Τετάρτη", "Πέμπτη", "Παρασκευή", "Σάββατο", "Κυριακή")
         val common = setOf("ειναι", "εχω", "εχουμε", "μου", "στο", "στην", "στον", "στισ", "για", "που", "the", "have", "with", "next", "επομενο", "επομενη", "what", "when", "time", "does", "will")
     }
 }
@@ -438,15 +727,26 @@ class BatteryLevel(private val battery: Battery, private val open: () -> Boolean
     override fun ready(): Boolean = open()
 
     override val hints = beginnings("μπαταρι|φορτιζ|φορτισ|φορτιστ|battery|charging|charge|charger|power left")
+    private val lasting = beginnings(
+        "φτανει|φτασει|αντεχει|αντεξει|κρατησει|κραταει|βγαλει|βγαζει|αρκει|αρκετη|μεχρι|εωσ(?![\\p{L}])|ωσ το|ωσ τη|" +
+            "last(?:s)?(?![\\p{L}])|enough|until|till|make it|get me through|through the",
+    )
     override val terms = listOf(
         beginnings("ποσοστο|τοισ εκατο|μεινει|εμεινε|μενει|απομεν|γεματ|αδει|επιπεδο|σταθμη|κατασταση|χρειαζεται|θελει|πριζα|χαμηλ|τελειων|κινητο|τηλεφωνο|συσκευη|percent|level|left|remaining|full|empty|status|needs?|plugged|low|phone|device"),
+        lasting,
+        // Until when: the evening, tomorrow. Not every word for a day, which the steps of today have as well.
+        beginnings("βραδυ|βραδι|αποψε|απογευμα|μεσημερι|αυριο|πρωι|νυχτα|τελοσ τησ μερασ|tonight|evening|tomorrow|night|afternoon|morning|end of the day|the day"),
     )
+
+    /** Whether it lasts until the evening is more than how full it is: a model says that, from what is read here. */
+    override fun weighs(flat: String): Boolean = pondering(flat) || lasting.containsMatchIn(flat)
+    override suspend fun certain(task: String): Boolean = !lasting.containsMatchIn(flat(task)) && super.certain(task)
 
     override fun says(answer: String, found: String, task: String): Boolean = Facts.said(answer, found.substringBefore('%'))
 
     override suspend fun use(input: String): String {
         val greek = isGreek(input)
-        val power = battery.power() ?: return say(greek, "The phone does not say how its battery is.", "Το κινητό δεν λέει σε τι κατάσταση είναι η μπαταρία του.")
+        val power = battery.power() ?: return aside(greek, "The phone does not say how its battery is.", "Το κινητό δεν λέει σε τι κατάσταση είναι η μπαταρία του.")
         val plug = when (power.plug) {
             Power.Plug.SOCKET -> say(greek, " from a socket", " από πρίζα")
             Power.Plug.USB -> say(greek, " over USB", " από USB")

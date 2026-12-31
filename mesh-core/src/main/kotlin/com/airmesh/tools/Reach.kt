@@ -75,6 +75,9 @@ internal object Who {
  */
 class Dial(private val people: People?, private val open: () -> Boolean = { true }) : Sense(), Preparing {
     override val name = "dial"
+
+    /** What it says is what it did, or what it wants to be told. No model says that again in words of its own. */
+    override fun stands(found: String): Boolean = true
     override val title = "Call" to "Κλήση"
     override val about = "gets a phone call ready to somebody in the contacts of this phone, or to a number. Give the name or the number."
     override val shown = listOf("Call Maria." to "Maria", "Πάρε τηλέφωνο τη μαμά." to "μαμά")
@@ -311,6 +314,7 @@ internal class Missive(
  */
 class Compose(private val people: People?, private val open: () -> Boolean = { true }) : Sense(), Preparing {
     override val name = "text"
+    override fun stands(found: String): Boolean = true
     override val title = "New SMS" to "Νέο SMS"
     override val about = "gets a text message (SMS) ready to somebody in the contacts of this phone, or to a number. Give who it is for and what it says."
     override val shown = listOf("Send an SMS to Maria: I am running late." to "Maria: I am running late", "Στείλε SMS στη μαμά ότι έρχομαι." to "μαμά: έρχομαι")
@@ -409,6 +413,7 @@ class MeshMessage(
     private val texted: (String) -> Boolean = { false },
 ) : Sense(), Preparing {
     override val name = "message"
+    override fun stands(found: String): Boolean = true
     override val title = "Message in AirMesh" to "Μήνυμα στο AirMesh"
     override val about = "gets a message ready to somebody the owner of this phone writes to over AirMesh. Give who it is for and what it says."
     override val shown = listOf("Send Bob a message on AirMesh: I am on my way." to "Bob: I am on my way", "Στείλε μήνυμα στον Κώστα στο AirMesh ότι θα αργήσω." to "Κώστας: θα αργήσω")
@@ -505,6 +510,7 @@ class Appointment(
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : Sense(), Preparing {
     override val name = "event"
+    override fun stands(found: String): Boolean = true
     override val title = "New calendar entry" to "Νέο γεγονός στο ημερολόγιο"
     override val about = "gets an entry ready for the calendar of this phone. Give what it is and when."
     override val shown = listOf("Add dentist to my calendar tomorrow at 10." to "dentist, tomorrow 10:00", "Βάλε στο ημερολόγιο γυμναστήριο την Παρασκευή στις 6." to "γυμναστήριο, Παρασκευή 18:00")
@@ -645,6 +651,7 @@ class Appointment(
  */
 class Launch(private val programs: Programs?, private val open: () -> Boolean = { true }) : Sense(), Preparing {
     override val name = "open"
+    override fun stands(found: String): Boolean = true
     override val title = "Open an app" to "Άνοιγμα εφαρμογής"
     override val about = "gets an app of this phone ready to be opened, or the settings of its Wi-Fi, Bluetooth and the like. Give the name of the app."
     override val shown = listOf("Open the camera app." to "camera", "Άνοιξε την εφαρμογή Χάρτες." to "Χάρτες")
@@ -811,6 +818,7 @@ class Launch(private val programs: Programs?, private val open: () -> Boolean = 
  */
 class Navigate(private val open: () -> Boolean = { true }) : Sense(), Preparing {
     override val name = "navigate"
+    override fun stands(found: String): Boolean = true
     override val title = "Navigation" to "Πλοήγηση"
     override val about = "gets the way to a place ready in the maps of this phone. Give the place."
     override val shown = listOf("Take me to the airport." to "airport", "Πήγαινέ με στο Σύνταγμα." to "Σύνταγμα")

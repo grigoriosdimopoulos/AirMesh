@@ -352,9 +352,11 @@
     <string name="tool_place">Τόπος</string>
     <string name="tool_route">Διαδρομή</string>
     <string name="tool_around">Κοντά μου</string>
+    <string name="tool_outside">Καιρός εδώ</string>
     <string name="tool_dictionary">Λεξικό</string>
     <string name="tool_onthisday">Σαν σήμερα</string>
     <string name="tool_around_note">Στέλνει τη θέση σου, στρογγυλεμένη στα εκατό μέτρα περίπου, στον χάρτη OpenStreetMap για να δει τι υπάρχει γύρω σου. Τίποτε άλλο δικό σου δεν πάει μαζί.</string>
+    <string name="tool_outside_note">Στέλνει τη θέση σου, στρογγυλεμένη στο ένα χιλιόμετρο περίπου, στην υπηρεσία καιρού Open-Meteo για να δει τον καιρό εκεί που είσαι. Τίποτε άλλο δικό σου δεν πάει μαζί.</string>
     <string name="tool_always">Πάντα έτοιμο</string>
     <string name="tool_off">Κλειστό</string>
     <string name="tool_on">Ανοιχτό</string>

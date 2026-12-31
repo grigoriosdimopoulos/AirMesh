@@ -1,5 +1,6 @@
 package com.airmesh.tools
 
+import com.airmesh.agents.Aside
 import com.airmesh.agents.Deed
 import com.airmesh.agents.ToolException
 import java.time.Instant
@@ -104,12 +105,12 @@ class Notes(
         dropping.find(read.flat)?.let { match ->
             val wanted = Gist.stems(read.after(match.range))
             val meant = if (wanted.isEmpty()) emptyList() else all.filter { Gist.shared(wanted, it.text) >= minOf(2, wanted.size) }.take(MOST_FORGOTTEN)
-            if (meant.isEmpty()) return say(greek, "There is no note like that to forget.", "Δεν βρήκα τέτοια σημείωση για να τη σβήσω.")
+            if (meant.isEmpty()) return aside(greek, "There is no note like that to forget.", "Δεν βρήκα τέτοια σημείωση για να τη σβήσω.")
             jotter.remove(meant.map { it.id })
-            return say(greek, "Forgotten: ", "Έσβησα τη σημείωση: ") + meant.joinToString("; ") { quoted(clipped(it.text, 120)) } + "."
+            return aside(greek, "Forgotten: ", "Έσβησα τη σημείωση: ") + meant.joinToString("; ") { quoted(clipped(it.text, 120)) } + "."
         }
         if (listing.containsMatchIn(read.flat)) {
-            if (all.isEmpty()) return say(greek, "There are no notes yet.", "Δεν υπάρχει καμία σημείωση ακόμη.")
+            if (all.isEmpty()) return aside(greek, "There are no notes yet.", "Δεν υπάρχει καμία σημείωση ακόμη.")
             return say(greek, "Your notes (${all.size}):", "Οι σημειώσεις σου (${all.size}):") + "\n" + listed(all.take(MOST_SHOWN))
         }
         // And only for whoever begins with it is something written: whoever cannot remember a word has nothing to be noted.
@@ -119,17 +120,17 @@ class Notes(
                 .let { if (it.count { char -> char == '.' } == 1) it.removeSuffix(".") else it }
             if (text.length < 3) throw ToolException(Deed.Outcome.REFUSED, "There is nothing to note in that.")
             val same = all.firstOrNull { flat(it.text) == flat(text) }
-            if (same != null) return say(greek, "That is noted already: ", "Το έχω ήδη σημειωμένο: ") + quoted(same.text) + "."
+            if (same != null) return aside(greek, "That is noted already: ", "Το έχω ήδη σημειωμένο: ") + quoted(same.text) + "."
             if (all.size >= MOST_KEPT) {
-                return say(greek, "There are $MOST_KEPT notes already. Have some forgotten first.", "Υπάρχουν ήδη $MOST_KEPT σημειώσεις. Πες μου πρώτα να σβήσω μερικές.")
+                return aside(greek, "There are $MOST_KEPT notes already. Have some forgotten first.", "Υπάρχουν ήδη $MOST_KEPT σημειώσεις. Πες μου πρώτα να σβήσω μερικές.")
             }
             val kept = clipped(text, LONGEST)
             jotter.add("", kept, clock())
-            return say(greek, "Noted: ", "Το σημείωσα: ") + quoted(kept) + "."
+            return aside(greek, "Noted: ", "Το σημείωσα: ") + quoted(kept) + "."
         }
 
         // Everything else asks for what was noted.
-        if (all.isEmpty()) return say(greek, "There are no notes yet, so nothing was noted about this.", "Δεν υπάρχει καμία σημείωση ακόμη, άρα ούτε γι' αυτό.")
+        if (all.isEmpty()) return aside(greek, "There are no notes yet, so nothing was noted about this.", "Δεν υπάρχει καμία σημείωση ακόμη, άρα ούτε γι' αυτό.")
         val wanted = Gist.stems(input)
         val found = all.map { it to Gist.shared(wanted, it.text) }.filter { it.second > 0 }.sortedByDescending { it.second }
         val best = found.firstOrNull()?.second ?: 0
@@ -137,7 +138,7 @@ class Notes(
         if (meant.isEmpty()) {
             // With other words than it was noted in, perhaps. Where the notes are few, whoever answers reads them all.
             if (all.size <= FEW) return say(greek, "No note has these words. All your notes:", "Καμία σημείωση δεν έχει αυτές τις λέξεις. Όλες οι σημειώσεις σου:") + "\n" + listed(all)
-            return say(greek, "Nothing was noted about this. There are ${all.size} notes about other things.", "Δεν έχω σημείωση γι' αυτό. Υπάρχουν ${all.size} σημειώσεις για άλλα πράγματα.")
+            return aside(greek, "Nothing was noted about this. There are ${all.size} notes about other things.", "Δεν έχω σημείωση γι' αυτό. Υπάρχουν ${all.size} σημειώσεις για άλλα πράγματα.")
         }
         return say(greek, "From your notes:", "Από τις σημειώσεις σου:") + "\n" + listed(meant)
     }
@@ -284,7 +285,7 @@ class Lists(
         fun lines(items: List<Jot>) = items.sortedBy { it.at }.joinToString("\n") { "- ${it.text}" }
 
         if (which.containsMatchIn(read.flat)) {
-            if (lists.isEmpty()) return say(greek, "There are no lists yet.", "Δεν υπάρχει καμία λίστα ακόμη.")
+            if (lists.isEmpty()) return aside(greek, "There are no lists yet.", "Δεν υπάρχει καμία λίστα ακόμη.")
             return say(greek, "Your lists:", "Οι λίστες σου:") + "\n" + lists.entries.joinToString("\n") { (key, items) ->
                 "- ${shown(key)} (${items.size})"
             }
@@ -317,39 +318,39 @@ class Lists(
         // Nothing is put on a list or taken off it for whoever asks about one.
         val bid = bid(read.flat)
         clearing.find(read.flat)?.takeIf { bid }?.let {
-            if (there.isEmpty()) return say(greek, "The list $title is empty already.", "Η λίστα $title είναι ήδη άδεια.")
+            if (there.isEmpty()) return aside(greek, "The list $title is empty already.", "Η λίστα $title είναι ήδη άδεια.")
             jotter.remove(there.map { it.id })
-            return say(greek, "The list $title is empty now: ${there.size} taken off.", "Άδειασα τη λίστα $title: έσβησα ${there.size}.")
+            return aside(greek, "The list $title is empty now: ${there.size} taken off.", "Άδειασα τη λίστα $title: έσβησα ${there.size}.")
         }
         removing.find(read.flat)?.takeIf { bid }?.let { verb ->
             val wanted = things(verb.range)
             val gone = there.filter { jot -> wanted.any { thing -> Gist.stems(thing).let { stems -> stems.isNotEmpty() && Gist.shared(stems, jot.text) == stems.size } } }
             if (gone.isEmpty()) {
-                return say(greek, "Nothing like that is on the list $title.", "Δεν βρήκα κάτι τέτοιο στη λίστα $title.") + if (there.isEmpty()) "" else "\n" + lines(there)
+                return aside(greek, "Nothing like that is on the list $title.", "Δεν βρήκα κάτι τέτοιο στη λίστα $title.") + if (there.isEmpty()) "" else "\n" + lines(there)
             }
             jotter.remove(gone.map { it.id })
             val left = there - gone.toSet()
-            return say(greek, "Taken off the list $title: ", "Έσβησα από τη λίστα $title: ") + gone.joinToString(", ") { it.text } + ". " +
+            return aside(greek, "Taken off the list $title: ", "Έσβησα από τη λίστα $title: ") + gone.joinToString(", ") { it.text } + ". " +
                 if (left.isEmpty()) say(greek, "It is empty now.", "Τώρα είναι άδεια.") else say(greek, "Left on it:", "Έμειναν:") + "\n" + lines(left)
         }
         adding.find(read.flat)?.takeIf { bid }?.let { verb ->
             val wanted = things(verb.range)
-            if (wanted.isEmpty()) return say(greek, "What shall I put on the list $title?", "Τι να βάλω στη λίστα $title;")
+            if (wanted.isEmpty()) return aside(greek, "What shall I put on the list $title?", "Τι να βάλω στη λίστα $title;")
             val had = wanted.filter { thing -> there.any { flat(it.text) == flat(thing) } }
             val fresh = (wanted - had.toSet()).distinctBy { flat(it) }.take(MOST_ADDED)
-            if (there.size + fresh.size > MOST_KEPT) return say(greek, "The list $title is full.", "Η λίστα $title είναι γεμάτη.")
+            if (there.size + fresh.size > MOST_KEPT) return aside(greek, "The list $title is full.", "Η λίστα $title είναι γεμάτη.")
             val now = clock()
             // In the order in which they were said.
             fresh.forEachIndexed { index, thing -> jotter.add(key, thing, now.plusMillis(index.toLong())) }
             val count = there.size + fresh.size
-            return listOfNotNull(
+            return Aside.of(listOfNotNull(
                 if (fresh.isEmpty()) null else say(greek, "Put on the list $title: ", "Έβαλα στη λίστα $title: ") + fresh.joinToString(", ") + ".",
                 if (had.isEmpty()) null else say(greek, "Already on it: ", "Υπήρχαν ήδη: ") + had.joinToString(", ") + ".",
                 say(greek, "It has $count ${if (count == 1) "thing" else "things"} now.", "Τώρα έχει $count."),
-            ).joinToString(" ")
+            ).joinToString(" "))
         }
         if (there.isEmpty()) {
-            return say(greek, "The list $title is empty.", "Η λίστα $title είναι άδεια.") +
+            return aside(greek, "The list $title is empty.", "Η λίστα $title είναι άδεια.") +
                 (lists.keys.takeIf { said != null && it.isNotEmpty() }?.let { " " + say(greek, "Your lists: ", "Οι λίστες σου: ") + it.joinToString(", ") { key -> shown(key) } + "." }.orEmpty())
         }
         return say(greek, "The list $title (${there.size}):", "Η λίστα $title (${there.size}):") + "\n" + lines(there)

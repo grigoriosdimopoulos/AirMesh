@@ -1,5 +1,6 @@
 package com.airmesh.tools
 
+import com.airmesh.agents.Aside
 import com.airmesh.agents.Deed
 import com.airmesh.agents.ToolException
 import java.text.Normalizer
@@ -371,6 +372,12 @@ internal class Flat(val text: String) {
 
 /** Whichever of the two the language of whoever asked takes. */
 internal fun say(greek: Boolean, english: String, inGreek: String): String = if (greek) inGreek else english
+
+/**
+ * Like [say], for what a tool says in place of a finding: what it has to be told first, or that there is nothing of
+ * the kind. That is told as it is, and no model makes an answer of it: see [Aside].
+ */
+internal fun aside(greek: Boolean, english: String, inGreek: String): String = Aside.of(say(greek, english, inGreek))
 
 /** [text] in [most] characters at most, cut at the end of a word. */
 internal fun clipped(text: String, most: Int): String {

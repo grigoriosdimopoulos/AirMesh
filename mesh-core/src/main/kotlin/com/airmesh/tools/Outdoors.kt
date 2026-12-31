@@ -41,7 +41,7 @@ class Air(web: Web) : Afar(web) {
 
     override suspend fun use(input: String): String {
         val greek = isGreek(input)
-        val site = site(input, greek) ?: return say(
+        val site = site(input, greek) ?: return aside(
             greek,
             "For which town? Ask me like this: how clean is the air in Thessaloniki?",
             "Για ποια πόλη; Ρώτα με έτσι: πόσο καθαρός είναι ο αέρας στη Θεσσαλονίκη;",
@@ -148,7 +148,7 @@ class Sea(web: Web, private val clock: () -> Instant = Instant::now) : Afar(web)
 
     override suspend fun use(input: String): String {
         val greek = isGreek(input)
-        val site = site(input, greek) ?: return say(
+        val site = site(input, greek) ?: return aside(
             greek,
             "For which place? Ask me like this: how is the sea at Rafina tomorrow?",
             "Για ποιο μέρος; Ρώτα με έτσι: πώς είναι η θάλασσα αύριο στη Ραφήνα;",
@@ -450,7 +450,7 @@ class Quakes(web: Web, private val clock: () -> Instant = Instant::now, private 
         }
         val size = Facts.written(least, greek, 1)
         if (shocks.isEmpty()) {
-            return say(greek, "No earthquake of magnitude $size or more $around, $time.", "Κανένας σεισμός από $size Ρίχτερ και πάνω $around, $time.") + " " + SOURCE.let { if (greek) it.second else it.first }
+            return aside(greek, "No earthquake of magnitude $size or more $around, $time.", "Κανένας σεισμός από $size Ρίχτερ και πάνω $around, $time.") + " " + SOURCE.let { if (greek) it.second else it.first }
         }
         val head = when {
             ordered == "magnitude" -> say(greek, "The strongest earthquakes $around, $time", "Οι ισχυρότεροι σεισμοί $around, $time")

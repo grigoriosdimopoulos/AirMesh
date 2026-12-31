@@ -61,12 +61,12 @@ class Loan : Sense() {
             say(greek, "the rate, like 4.5%", "το επιτόκιο, π.χ. 4,5%").takeIf { percent == null },
             say(greek, "for how many years or months", "για πόσα χρόνια ή μήνες").takeIf { months == null || months <= 0 },
         )
-        if (missing.isNotEmpty()) return say(greek, "To work this out I need ", "Για να το υπολογίσω χρειάζομαι ") + missing.joinToString(say(greek, " and ", " και ")) + "."
+        if (missing.isNotEmpty()) return aside(greek, "To work this out I need ", "Για να το υπολογίσω χρειάζομαι ") + missing.joinToString(say(greek, " and ", " και ")) + "."
         amount!!
         percent!!
         months!!
         if (months > 1_200 || percent > BigDecimal(100) || amount > BigDecimal("1e13")) {
-            return say(greek, "These numbers are beyond what a loan or a deposit can be.", "Αυτά τα νούμερα δεν είναι δανείου ή κατάθεσης.")
+            return aside(greek, "These numbers are beyond what a loan or a deposit can be.", "Αυτά τα νούμερα δεν είναι δανείου ή κατάθεσης.")
         }
         fun euros(value: BigDecimal) = Facts.written(value, greek, 2, apart = 4).let { written ->
             // Cents are two digits or none.
@@ -301,7 +301,7 @@ class Letters : Sense() {
                 "Στο ${quoted(clipped(whole, 80))} $what ${quoted(piece)} υπάρχει ${times(times, true)}.",
             )
         }
-        val text = within(read) ?: return say(
+        val text = within(read) ?: return aside(
             greek,
             "Give me the text after a colon or in quotes, and I count it, sort it or turn it round.",
             "Δώσε μου το κείμενο μετά από άνω-κάτω τελεία ή μέσα σε εισαγωγικά, για να το μετρήσω, να το ταξινομήσω ή να το γυρίσω.",

@@ -1,5 +1,6 @@
 package com.airmesh.tools
 
+import com.airmesh.agents.Aside
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -86,10 +87,12 @@ internal object Names {
     )
     private const val W = "([\\p{L}]{2,30})"
     private val asked = Regex(
-        "(?iu)(?<![\\p{L}])(?:εγραψε|εστειλε|γραψει|στειλει|γραφει|πηρε|εγραψα|εστειλα|μιλησα|πηρα|απο|προσ|στον|στην|στη|στο|με) (?:ο|η|τον|την|τη|το|στον|στην|στη|στο|με τον|με την|με τη) $W" +
+        // What was sent may stand between: "έχω στείλει μήνυμα στη Μαρία".
+        "(?iu)(?<![\\p{L}])(?:εγραψε|εστειλε|γραψει|στειλει|γραφει|πηρε|εγραψα|εστειλα|μιλησα|πηρα|απο|προσ|στον|στην|στη|στο|με)(?: (?:ενα |κανενα |καποιο )?(?:μηνυμα|μηνυματα|sms|κατι|τιποτα))? " +
+            "(?:ο|η|τον|την|τη|το|στον|στην|στη|στο|με τον|με την|με τη) $W" +
             "|(?<![\\p{L}])(?:ο|η) $W (?:τι |δεν |μηπωσ )?(?:μου|με) (?:εγραψε|εστειλε|πηρε|εχει)" +
             "|(?<![\\p{L}])(?:ειναι|βρισκεται) (?:ο|η) $W" +
-            "|(?<![\\p{L}])(?:from|to|with|did|has|does|is) (?:the |my )?$W",
+            "|(?<![\\p{L}])(?:from|to|with|did|has|does|is|texted|messaged|text|message) (?:the |my )?$W",
     )
 
     /**
@@ -126,16 +129,21 @@ internal class Letterbox(
         val flat = flat(task)
         if (general(flat) || elsewhere.containsMatchIn(flat) && !here.containsMatchIn(flat)) return false
         if (told.containsMatchIn(flat)) return true
+        // Whom the owner wrote to is in what they sent. How many went out is a number of the mesh.
+        if (whom.containsMatchIn(flat) && mine.containsMatchIn(flat)) return true
         if (writing.containsMatchIn(flat)) return false
         val named = here.containsMatchIn(flat)
         if (named && (plain || owned.containsMatchIn(flat))) return true
         // Messages, and a word that makes them those of the owner. Not what messages an epic sends.
-        return noun.containsMatchIn(flat) && owned.containsMatchIn(flat) && !counting.containsMatchIn(flat) &&
+        return noun.containsMatchIn(flat) && owned.containsMatchIn(flat) && !counted(flat) &&
             (mine(flat) || seeking.containsMatchIn(flat) || rest(flat).let { left -> left.size <= STRAY && Flat(task).let { read -> left.none { Names.capital(it, read, person = false) } } })
     }
 
+    /** Whether a task that is read [flat] asks for a number that the mesh counts: how many were sent, how many arrived. */
+    private fun counted(flat: String): Boolean = counting.containsMatchIn(flat) || many.containsMatchIn(flat) && mine.containsMatchIn(flat)
+
     /** Every word that a question about these messages is made of. */
-    val vocabulary: List<Regex> = listOf(here, told, noun, owned, unread, mine, Days.vocabulary, more)
+    val vocabulary: List<Regex> = listOf(here, told, noun, owned, unread, mine, whom, Days.vocabulary, more)
 
     /** Whether a task that is read [flat] speaks of messages, of whatever kind. */
     fun named(flat: String): Boolean = here.containsMatchIn(flat) || noun.containsMatchIn(flat) || told.containsMatchIn(flat)
@@ -170,7 +178,7 @@ internal class Letterbox(
             about += people.joinToString(", ")
         } else {
             Names.stranger(input)?.let { name ->
-                return "$label: " + say(greek, "nothing from or to \"$name\".", "κανένα μήνυμα από ή προς «$name».")
+                return Aside.of("$label: " + say(greek, "nothing from or to \"$name\".", "κανένα μήνυμα από ή προς «$name»."))
             }
             if (!sent) lines = lines.filter { it.incoming }
         }
@@ -197,6 +205,24 @@ internal class Letterbox(
         }
         val what = if (about.isEmpty()) say(greek, "the latest", "τα τελευταία") else about.joinToString(", ")
         if (lines.isEmpty()) return "$label, $what: " + say(greek, "none.", "κανένα.")
+        // Asked whom they wrote to, the owner is told that: everybody once, with the last thing that they were sent.
+        if (sent && people.isEmpty() && whom.containsMatchIn(flat)) {
+            val each = lines.sortedByDescending { it.at }.groupBy { it.who.ifBlank { say(greek, "unknown", "άγνωστος") } }.values.toList()
+            val time = span?.let { ", " + about.last() }.orEmpty()
+            val head = say(
+                greek,
+                "$label, who you wrote to$time, the latest first (${each.size} ${if (each.size == 1) "person" else "people"}):",
+                "$label, σε ποιους έγραψες$time, από τον πιο πρόσφατο (${each.size} ${if (each.size == 1) "άτομο" else "άτομα"}):",
+            )
+            val rest = (each.size - MOST).takeIf { it > 0 }?.let { "\n" + say(greek, "And $it more before them.", "Και $it ακόμη πιο παλιά.") }.orEmpty()
+            return head + "\n" + each.take(MOST).joinToString("\n") { theirs ->
+                val last = theirs.first()
+                val moment = last.at.atZone(zone())
+                val count = if (theirs.size == 1) "" else say(greek, " (${theirs.size} messages)", " (${theirs.size} μηνύματα)")
+                "- ${last.who.ifBlank { say(greek, "unknown", "άγνωστος") }}$count, ${Days.brief(moment.toLocalDate(), today, greek)} ${Days.hour(moment.toLocalTime())}: " +
+                    clipped(last.text.trim().replace(Regex("\\s+"), " "), SHORT)
+            } + rest
+        }
         val shown = lines.sortedByDescending { it.at }.take(MOST)
         val more = (lines.size - shown.size).takeIf { it > 0 }?.let { "\n" + say(greek, "And $it older ones.", "Και $it παλαιότερα.") }.orEmpty()
         return "$label, $what (${lines.size}):\n" + shown.joinToString("\n") { line ->
@@ -210,6 +236,9 @@ internal class Letterbox(
     private companion object {
         const val MOST = 8
         const val LONGEST = 220
+
+        /** How much of a message is shown where it only stands for whoever it went to. */
+        const val SHORT = 90
 
         /** Somebody wrote, or the owner did: this is about messages, whatever else the task says. */
         val told = beginnings(
@@ -225,19 +254,39 @@ internal class Letterbox(
                 "my(?![\\p{L}])|do i|did i|have i|show|read|find|search|look for|latest|last|new|any|which message|what messages|got",
         )
 
-        /** Whoever wants a message written does not want the old ones read. */
-        val writing = beginnings("στειλε|γραψε|συνταξε|ετοιμασε|απαντησε|send|write|compose|draft|reply|text (?:him|her|them|to)")
+        /**
+         * Whoever wants a message written does not want the old ones read. Said as an order: "έχω στείλει" begins
+         * like "στείλε", and asks about what went out.
+         */
+        val writing = beginnings(
+            "συνταξε|ετοιμασε|send|write|compose|draft|reply|text (?:him|her|them|to)",
+            words = "στειλε|στειλεισ|στειλετε|γραψε|γραψεισ|γραψετε|απαντησε|απαντησεισ|απαντησετε",
+        )
 
         /** How many went out and arrived is in the numbers of the mesh. */
-        val counting = beginnings("εχω στειλει|εστειλα|παραδοθηκ|παραδοθει|μετεφερ|αναμεταδ|στατιστικ|delivered|relayed|carried|have i sent|did i send|statistics|stats(?![\\p{L}])")
+        val counting = beginnings("παραδοθηκ|παραδοθει|μετεφερ|αναμεταδ|στατιστικ|delivered|relayed|carried|statistics|stats(?![\\p{L}])")
+        val many = beginnings("ποσα|ποσεσ|ποσων|how many|number of")
         val unread = beginnings("αδιαβαστ|νεα μηνυματα|νεο μηνυμα|καινουργι|unread|new message|new text")
-        val mine = beginnings("εστειλα|εγραψα|απεσταλμεν|i sent|i wrote|i texted|sent by me|outgoing|did i write|did i send|did i text")
+        val mine = beginnings(
+            // "Έστειλα" is the owner. "Έστειλαν" is somebody else, and begins like it.
+            "εστειλα(?![\\p{L}])|εγραψα(?![\\p{L}])|εστειλαμε|εγραψαμε|εχω στειλει|εχω γραψει|ειχα στειλει|ειχα γραψει|απεσταλμεν|εξερχομεν|i sent|i wrote|i texted|i messaged|sent by me|outgoing|" +
+                "did i write|did i send|did i text|did i message|have i sent|have i written|have i texted|have i messaged|i have sent|i have written|i have texted|i've sent|i've written|i've texted",
+        )
+
+        /** Whom something went to, asked about: the answer is a list of people. */
+        val whom = beginnings(
+            "σε ποιον|σε ποια|σε ποιουσ|σε ποιεσ|σε ποιανου|προσ ποιον|προσ ποια|προσ ποιουσ|με ποιον|με ποια|με ποιουσ|με ποιεσ|ποιον εχω|ποιουσ εχω|" +
+                "to whom|who did i|who have i|whom did i|whom have i|who i (?:sent|wrote|texted|messaged|have)|who i've|with whom|who was it that i",
+        )
         val seeking = beginnings("βρεσ|ψαξε|ποιο μηνυμα|μηνυμα για|μηνυμα με|μηνυμα που|μηνυματα για|μηνυματα με|sms για|sms με|find|search|look for|message about|messages about|text about|mention")
 
         /** The messages, which are those of the phone, and not a message. */
         val definite = beginnings("το μηνυμα|τα μηνυματα|στα μηνυματα|the message|the text|the messages|the texts")
         val toMe = beginnings("μου(?![\\p{L}])|me(?![\\p{L}])|σε μενα|εμενα")
-        val more = beginnings("εστειλ|εγραψ|γραψει|στειλει|γραφει|ελαβα|ηρθ|απαντησ|κανεισ|κανενασ|ποιοσ|ποιοι|φορα|sent|wrote|written|texted|replied|received|anyone|anybody|someone|recent|recently|time")
+        val more = beginnings(
+            "εστειλ|εγραψ|γραψει|στειλει|γραφει|ελαβα|ηρθ|απαντησ|κανεισ|κανενασ|ποιοσ|ποιοι|φορα|προσφατ|τελευται|" +
+                "sent|wrote|written|texted|messaged|replied|received|anyone|anybody|someone|recent|recently|lately|time",
+        )
 
         /** Words of a question that are about asking and not about what is asked for. */
         val asking = Gist.stems(
@@ -285,7 +334,7 @@ class Texts(
     override fun says(answer: String, found: String, task: String): Boolean = !found.contains("\n- ")
 
     override suspend fun use(input: String): String {
-        inbox ?: return say(
+        inbox ?: return aside(
             isGreek(input), "This copy of AirMesh does not read text messages. The full copy of the app does.",
             "Αυτή η έκδοση του AirMesh δεν διαβάζει SMS. Τα διαβάζει η πλήρης έκδοση της εφαρμογής.",
         )
@@ -404,7 +453,7 @@ class CallList(
             rings = rings.filter { it.who in people }
             about += people.joinToString(", ")
         } else {
-            Names.stranger(input)?.let { name -> return say(greek, "Calls: none with \"$name\" in the log.", "Κλήσεις: καμία με «$name» στο αρχείο.") }
+            Names.stranger(input)?.let { name -> return aside(greek, "Calls: none with \"$name\" in the log.", "Κλήσεις: καμία με «$name» στο αρχείο.") }
         }
         when {
             missed.containsMatchIn(flat) -> {
@@ -518,7 +567,7 @@ class Contacts(
         val flat = flat(input)
         val today = clock().atZone(zone()).toLocalDate()
         val all = people.all()
-        if (all.isEmpty()) return say(greek, "This phone has no contacts.", "Το κινητό δεν έχει καμία επαφή.")
+        if (all.isEmpty()) return aside(greek, "This phone has no contacts.", "Το κινητό δεν έχει καμία επαφή.")
         if (counting.containsMatchIn(flat)) return say(greek, "You have ${all.size} contacts.", "Έχεις ${all.size} επαφές.")
         val words = Names.words(input)
         val meant = all.filter { Names.named(it.name, words) }
@@ -545,10 +594,10 @@ class Contacts(
                 val until = span?.to ?: today.plusDays(AHEAD)
                 val from = span?.from ?: today
                 val coming = all.mapNotNull { person -> person.birthday?.let { next(it) }?.let { person to it } }.filter { !it.second.isBefore(from) && !it.second.isAfter(until) }.sortedBy { it.second }
-                if (coming.isEmpty()) return say(greek, "No contact has a birthday in that time, as far as the phone knows.", "Καμία επαφή δεν έχει γενέθλια σε αυτό το διάστημα, απ' όσα ξέρει το κινητό.")
+                if (coming.isEmpty()) return aside(greek, "No contact has a birthday in that time, as far as the phone knows.", "Καμία επαφή δεν έχει γενέθλια σε αυτό το διάστημα, απ' όσα ξέρει το κινητό.")
                 return say(greek, "Birthdays coming up:", "Γενέθλια που έρχονται:") + "\n" + coming.take(MOST).joinToString("\n") { (person, _) -> "- ${person.name}: ${birthday(person)}" }
             }
-            return say(greek, "No contact has that name. The phone has ${all.size} contacts.", "Δεν βρήκα επαφή με αυτό το όνομα. Το κινητό έχει ${all.size} επαφές.")
+            return aside(greek, "No contact has that name. The phone has ${all.size} contacts.", "Δεν βρήκα επαφή με αυτό το όνομα. Το κινητό έχει ${all.size} επαφές.")
         }
         // What was asked for, and everything for whoever asks for nothing in particular.
         val wanted = listOf(phone.containsMatchIn(flat), mail.containsMatchIn(flat), birthdays.containsMatchIn(flat))
@@ -635,7 +684,7 @@ class Notifications(
 
     override suspend fun use(input: String): String {
         val greek = isGreek(input)
-        notices ?: return say(
+        notices ?: return aside(
             greek, "This copy of AirMesh does not read notifications. The full copy of the app does.",
             "Αυτή η έκδοση του AirMesh δεν διαβάζει ειδοποιήσεις. Τις διαβάζει η πλήρης έκδοση της εφαρμογής.",
         )

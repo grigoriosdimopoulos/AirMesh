@@ -145,7 +145,9 @@ class Lab {
                     }
                 }
             }
-            "api.open-meteo" in address -> """{"current":{"time":"2026-12-29T09:15","temperature_2m":2.6,"apparent_temperature":-0.8,"relative_humidity_2m":86,"weather_code":71,"wind_speed_10m":11.6},
+            // Where the phone is, the weather is the one of Athens. A place that is named has the one of a village in the mountains.
+            "api.open-meteo.com/v1/forecast" in address && "latitude=37.98&" in address && "temperature_2m" in address -> com.airmesh.tools.World.outside
+            "api.open-meteo.com/v1/forecast" in address && "temperature_2m" in address -> """{"current":{"time":"2026-12-29T09:15","temperature_2m":2.6,"apparent_temperature":-0.8,"relative_humidity_2m":86,"weather_code":71,"wind_speed_10m":11.6},
                 "daily":{"time":["2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02","2027-01-03","2027-01-04"],"weather_code":[73,3,0,61,1,2,63],
                 "temperature_2m_max":[4.6,6.2,8.9,7.0,9.4,10.1,6.3],"temperature_2m_min":[-1.4,-2.0,-3.5,1.0,0.2,1.8,2.5],
                 "precipitation_sum":[4.25,0.0,0.0,6.5,0.0,0.0,11.2],"precipitation_probability_max":[90,35,5,80,10,20,95],"wind_speed_10m_max":[19.0,12.1,44.4,20.0,9.0,14.2,31.0]}}"""
@@ -172,7 +174,8 @@ class Lab {
             "in.gr" in address -> """<html><head><title>in.gr | Ειδήσεις</title></head><body><main><article><h2>Χιόνια στα ορεινά της Θεσσαλίας</h2><p>Κλειστοί δρόμοι στην Πίνδο, ανοιχτά τα σχολεία στα πεδινά.</p></article>
                 <article><h2>Νέα μέτρα για τα ενοίκια</h2><p>Η κυβέρνηση ανακοίνωσε επιδότηση ενοικίου για νέους έως 30 ετών.</p></article>
                 <article><h2>Ολυμπιακός – Ρεάλ 85-79</h2><p>Μεγάλη νίκη στο ΣΕΦ για την Ευρωλίγκα.</p></article></main></body></html>"""
-            else -> """<html><head><title>A page</title></head><body><main><p>Ferries leave Piraeus for Naxos at 07:25 and 17:30 every day. The trip takes about five hours. Tickets cost from 42 euros.</p></main></body></html>"""
+            else -> com.airmesh.tools.World.looked(address)
+                ?: """<html><head><title>A page</title></head><body><main><p>Ferries leave Piraeus for Naxos at 07:25 and 17:30 every day. The trip takes about five hours. Tickets cost from 42 euros.</p></main></body></html>"""
         }
     }
 
@@ -202,6 +205,8 @@ class Lab {
                 withContext(scope.coroutineContext.minusKey(kotlinx.coroutines.Job)) {
                     val pocket = com.airmesh.tools.Pocket()
                     System.getProperty("airmesh.llm.lab.shut")?.split(',')?.forEach { pocket.shut += it.trim() }
+                    // With `-Pairmesh.llm.lab.routine=1` its owner lives by the clock, see Pocket.
+                    if (System.getProperty("airmesh.llm.lab.routine") != null) pocket.routine()
                     // The agent lives on the morning of the phone, and its minutes pass as they do here.
                     val began = System.currentTimeMillis()
                     val town = Town(scope, { pocket.now.toEpochMilli() + System.currentTimeMillis() - began }, latencyMs = 20, zone = pocket.zone)

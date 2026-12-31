@@ -54,14 +54,17 @@ class AndroidDiary(private val context: Context, private val zone: () -> ZoneId 
 
     override suspend fun events(from: Instant, to: Instant): List<Event> = withContext(Dispatchers.IO) { read(from, to) }
 
-    /** Kept for a minute: this is asked with every task, and what comes in the next weeks rarely changes in that time. */
+    /**
+     * Kept for a minute: this is asked with every task, and what the things of these weeks are called rarely changes
+     * in that time. Those of the weeks behind are in it as well, for whoever asks how often something was.
+     */
     override fun coming(): List<String> {
         // Nothing is kept of a calendar that may not be read: the moment it may, it is.
         if (!Gate.has(context, Manifest.permission.READ_CALENDAR)) return emptyList()
         val now = SystemClock.elapsedRealtime()
         if (titlesAt == 0L || now - titlesAt > FRESH_MS) {
             val today = Instant.now()
-            titles = read(today, today.plus(AHEAD)).map { it.title }.filter { it.isNotBlank() }.distinct()
+            titles = read(today.minus(BEHIND), today.plus(AHEAD)).map { it.title }.filter { it.isNotBlank() }.distinct()
             titlesAt = now
         }
         return titles
@@ -92,6 +95,7 @@ class AndroidDiary(private val context: Context, private val zone: () -> ZoneId 
         const val FRESH_MS = 60_000L
         val DAY: Duration = Duration.ofDays(1)
         val AHEAD: Duration = Duration.ofDays(60)
+        val BEHIND: Duration = Duration.ofDays(35)
     }
 }
 

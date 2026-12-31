@@ -1,5 +1,6 @@
 package com.airmesh.tools
 
+import com.airmesh.agents.Aside
 import com.airmesh.agents.Offer
 import com.airmesh.agents.Preparing
 import com.airmesh.agents.Tool
@@ -30,7 +31,12 @@ class ActsTest {
     private fun said(name: String, task: String): String {
         val tool = tool(name)
         assertTrue(tool.suits(task), "$name is not for: $task")
-        return runBlocking { tool.use(tool.asked("", task)) }
+        return Aside.bare(runBlocking { tool.use(tool.asked("", task)) })
+    }
+
+    /** Whether what a tool says to a task stands as it is, and no model makes an answer of it. */
+    private fun stands(name: String, task: String): Boolean = tool(name).let { tool ->
+        runBlocking { tool.use(tool.asked("", task)) }.let { Aside.marks(it) || tool.stands(Aside.bare(it)) }
     }
 
     /** What a tool got ready for a task, for the owner to set going. */

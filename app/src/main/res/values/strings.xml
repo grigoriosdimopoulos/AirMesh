@@ -353,9 +353,11 @@
     <string name="tool_place">Place</string>
     <string name="tool_route">Route</string>
     <string name="tool_around">Near me</string>
+    <string name="tool_outside">Weather here</string>
     <string name="tool_dictionary">Dictionary</string>
     <string name="tool_onthisday">On this day</string>
     <string name="tool_around_note">Sends where you are, rounded to about a hundred metres, to the map of OpenStreetMap to see what is around you. Nothing else of yours goes with it.</string>
+    <string name="tool_outside_note">Sends where you are, rounded to about a kilometre, to the weather service Open-Meteo to see the weather there. Nothing else of yours goes with it.</string>
     <string name="tool_always">Always ready</string>
     <string name="tool_off">Switched off</string>
     <string name="tool_on">Switched on</string>

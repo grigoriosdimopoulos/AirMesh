@@ -262,10 +262,15 @@ private fun ToolRow(tool: ToolLine, onChange: (Boolean) -> Unit) {
                 else -> tool.example?.let { if (english) it.first else it.second }
             }
             if (under != null) Text(under, style = MaterialTheme.typography.bodySmall, color = if (tool.missing) Palette.Dust else Palette.Sand)
-            // The one tool that tells the internet something of the user says so where its switch is, before it is turned.
-            if (tool.name == "around" && !tool.missing) {
+            // The tools that tell the internet something of the user say so where their switch is, before it is turned.
+            val note = when (tool.name) {
+                "around" -> R.string.tool_around_note
+                "outside" -> R.string.tool_outside_note
+                else -> null
+            }
+            if (note != null && !tool.missing) {
                 Text(
-                    stringResource(R.string.tool_around_note), Modifier.padding(top = 4.dp).testTag("tool-note-around"),
+                    stringResource(note), Modifier.padding(top = 4.dp).testTag("tool-note-${tool.name}"),
                     style = MaterialTheme.typography.bodySmall, color = Palette.Dust,
                 )
             }

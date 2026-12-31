@@ -1,10 +1,12 @@
 package com.airmesh.tools
 
+import com.airmesh.agents.Aside
 import com.airmesh.agents.ToolException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.test.assertTrue
@@ -49,6 +51,131 @@ class LiveTest {
         }
         text.lines().forEach { println("    │$it") }
         return text
+    }
+
+    /** What a tool for one kind of question says to a task, as its owner would ask it. */
+    private fun told(tool: String, task: String, with: com.airmesh.agents.Tool = hands.getValue(tool)): String {
+        println("═══ $tool: $task")
+        assertTrue(with.suits(task), "$tool is not for: $task")
+        val text = try {
+            Aside.bare(runBlocking { with.use(with.asked("", task)) })
+        } catch (e: ToolException) {
+            throw AssertionError("$tool could not do \"$task\": ${e.outcome}, ${e.message}", e)
+        }
+        text.lines().forEach { println("    │$it") }
+        return text
+    }
+
+    @Test
+    fun `what money is worth, in coins of states and of the internet`() {
+        val euros = told("currency", "Πόσα ευρώ είναι 100 δολάρια;")
+        assertTrue(euros.startsWith("100 δολάρια ΗΠΑ = ") && "Ευρωπαϊκής Κεντρικής Τράπεζας" in euros, euros)
+        assertTrue(told("currency", "How much is 250 pounds in euros?").startsWith("250 British pounds = "))
+        val coin = told("crypto", "Πόσο έχει το Bitcoin;")
+        assertTrue(coin.startsWith("Bitcoin (BTC): ") && "€" in coin && "24ωρο" in coin, coin)
+        assertTrue(told("crypto", "How much is 0.5 ETH?").startsWith("Ethereum (ETH): 0.5 ETH = €"))
+    }
+
+    @Test
+    fun `the air over a town, and the sea in front of one`() {
+        val air = told("air", "Πώς είναι η ποιότητα του αέρα στην Αθήνα;")
+        assertTrue(air.startsWith("Ποιότητα αέρα, Αθήνα, τώρα (") && "PM2,5" in air && "Δείκτης UV" in air, air)
+        val sea = told("sea", "Πώς είναι η θάλασσα στη Ραφήνα;")
+        assertTrue("κύμα" in sea && "μποφόρ" in sea && "Αύριο" in sea, sea)
+        // Far from any sea there are no waves to tell of, and the wind is told.
+        val plain = told("sea", "Πόσα μποφόρ έχει στη Λάρισα;")
+        assertTrue("μποφόρ" in plain && "κύμα" !in plain, plain)
+    }
+
+    @Test
+    fun `where the earth shook`() {
+        val greece = told("quakes", "Έγινε σεισμός πριν από λίγο;")
+        assertTrue("Ρίχτερ" in greece || "σεισμ" in greece, greece)
+        // A corner of the world where days pass without one: what the service says to that is an answer as well.
+        told("quakes", "Σεισμός στην Κύπρο σήμερα")
+        told("quakes", "Was there an earthquake in Iceland today?")
+        val world = told("quakes", "Ποιος ήταν ο μεγαλύτερος σεισμός στον κόσμο αυτή την εβδομάδα;")
+        assertTrue("Ρίχτερ" in world, world)
+    }
+
+    @Test
+    fun `where a place lies, and how far it is by road`() {
+        val place = told("place", "Πού είναι το Λιτόχωρο;")
+        assertTrue(place.startsWith("Λιτόχωρο (") && "Συντεταγμένες" in place, place)
+        val way = told("route", "Πόσο απέχει η Πάτρα από την Αθήνα;")
+        assertTrue(way.startsWith("Αθήνα → Πάτρα με αυτοκίνητο: ") && "χλμ." in way, way)
+        assertTrue(told("route", "Αθήνα Πάτρα με τα πόδια πόση ώρα;").startsWith("Αθήνα → Πάτρα με τα πόδια: "))
+        // Beyond an ocean no road leads, and the service puts the far end on a shore on this side of it.
+        val ocean = told("route", "Πόσο απέχει η Αθήνα από τη Νέα Υόρκη;")
+        assertTrue("δεν βρήκα δρόμο" in ocean && "Σε ευθεία γραμμή" in ocean, ocean)
+    }
+
+    /** What a service answers to [address], as it comes: the first [lines] of it are printed for whoever has to read such an answer line by line. */
+    private fun shown(address: String, lines: Int, text: (String) -> String = { it }) {
+        println("┄┄┄ $address")
+        try {
+            text(runBlocking { HttpWeb("AirMesh/3.2 (Android)", { "el,en;q=0.7" }).read(address, 400_000) }.text).lines().take(lines).forEach { println("    ┆${it.take(400)}") }
+        } catch (e: ToolException) {
+            println("    ┆ ${e.outcome}: ${e.message}")
+        }
+    }
+
+    private val pages = "action=query&prop=extracts&explaintext=1&redirects=1&format=json&formatversion=2"
+
+    private fun page(answer: String): String = Json.read(answer).of("query").of("pages").items().firstOrNull().let { "${it.of("title").word()}\n${it.of("extract").word().orEmpty()}" }
+
+    @Test
+    fun `what a word means, in the two dictionaries`() {
+        shown("https://el.wiktionary.org/w/api.php?$pages&generator=search&gsrlimit=1&gsrsearch=" + Web.asked("ευδαιμονια"), 12, ::page)
+        shown("https://el.wiktionary.org/w/api.php?$pages&titles=" + Web.asked("τρέχω"), 40, ::page)
+        val greek = told("dictionary", "Τι σημαίνει η λέξη ευδαιμονία;")
+        assertTrue(greek.startsWith("ευδαιμονία (") && greek.endsWith("Από το Βικιλεξικό.") && "\n1. " in greek, greek)
+        // An English word, explained in Greek by the Greek one.
+        val foreign = told("dictionary", "Τι σημαίνει serendipity;")
+        assertTrue(foreign.startsWith("serendipity (") && foreign.endsWith("Από το Βικιλεξικό."), foreign)
+        val english = told("dictionary", "What does serendipity mean?")
+        assertTrue(english.startsWith("serendipity (noun):\n1. ") && english.endsWith("From Wiktionary.") && "<" !in english, english)
+        // A Greek word that is asked about in English.
+        assertTrue(told("dictionary", "What does φιλότιμο mean?").startsWith("φιλότιμο ("))
+        // Words of everyday, whose pages are long: a verb, an adjective, and one with many meanings.
+        listOf("Τι σημαίνει η λέξη τρέχω;", "Τι σημαίνει η λέξη όμορφος;", "Τι σημαίνει η λέξη κεφάλι;", "Τι σημαίνει SMS;", "Τι σημαίνει carpe diem;").forEach { task ->
+            val said = told("dictionary", task)
+            assertTrue(said.lines().size >= 3 && "==" !in said && "Κατηγορία" !in said, said)
+        }
+        // Written without its accent, as many type: the dictionary is asked to look for it.
+        val bare = told("dictionary", "τι σημαινει ευδαιμονια")
+        assertTrue(bare.startsWith("ευδαιμονία ("), bare)
+    }
+
+    @Test
+    fun `what happened on this day, from the two encyclopedias`() {
+        shown("https://el.wikipedia.org/w/api.php?$pages&titles=" + Web.asked("25_Μαρτίου"), 45, ::page)
+        val greek = told("onthisday", "Τι έγινε σαν σήμερα;")
+        val events = greek.lines().filter { it.startsWith("- ") }
+        assertTrue(greek.startsWith("Σαν σήμερα, ") && events.size >= 3, greek)
+        // From the Greek page, and not from the English one in its place.
+        assertTrue(events.all { isGreek(it) }, greek)
+        assertTrue(told("onthisday", "Ποιος γεννήθηκε σαν σήμερα;").startsWith("Γεννήθηκαν σαν σήμερα, "))
+        assertTrue(told("onthisday", "Ποιος πέθανε σαν σήμερα;").startsWith("Πέθαναν σαν σήμερα, "))
+        val march = told("onthisday", "Τι έγινε σαν τις 25 Μαρτίου;")
+        assertTrue(march.startsWith("25 Μαρτίου στην ιστορία:") && march.lines().count { it.startsWith("- ") } >= 3, march)
+        told("onthisday", "Τι έγινε σαν σήμερα το 1989;")
+        val english = told("onthisday", "What happened on this day in history?")
+        assertTrue(english.startsWith("On this day, ") && english.lines().count { it.startsWith("- ") } >= 3 && english.endsWith("From Wikipedia."), english)
+    }
+
+    /** The two that are told where the phone is: here it stands on a square in the middle of Athens, where nobody lives. */
+    @Test
+    fun `what is near a spot, and the weather over it`() {
+        val web = Heard(HttpWeb("AirMesh/3.2 (Android)", { "el,en;q=0.7" }))
+        val square = object : Whereabouts {
+            override suspend fun spot() = Spot(37.9755, 23.7348, Instant.now(), within = 12.0)
+        }
+        val near = told("around", "Ποια φαρμακεία είναι κοντά μου;", Around(web, square))
+        assertTrue("μ." in near || "χλμ." in near, near)
+        told("around", "Where is the nearest cash machine?", Around(web, square))
+        val outside = told("outside", "Τι να φορέσω σήμερα;", Outside(web, square, { true }, Instant::now, { ZoneId.of("Europe/Athens") }))
+        assertTrue("°C" in outside, outside)
     }
 
     @Test

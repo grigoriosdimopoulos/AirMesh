@@ -229,7 +229,7 @@ class Currency(private val web: Web, private val clock: () -> Instant = Instant:
 
     override suspend fun use(input: String): String {
         val greek = isGreek(input)
-        val wish = read(input) ?: return say(
+        val wish = read(input) ?: return aside(
             greek,
             "Name the currencies, like: how many euros are 100 dollars?",
             "Πες μου τα νομίσματα, π.χ.: πόσα ευρώ είναι 100 δολάρια;",
@@ -259,7 +259,7 @@ class Currency(private val web: Web, private val clock: () -> Instant = Instant:
             return say(greek, "1 euro = ", "1 ευρώ = ") + shown.joinToString(" · ") { coin -> rates.getValue(coin.code).let { "${Money.rate(it, greek)} ${coin.name(it, greek)}" } } + ".\n" + source
         }
         listOf(from, to).firstOrNull { it.code !in rates }?.let { missing ->
-            return say(
+            return aside(
                 greek,
                 "The European Central Bank gives no rate for the ${missing.english.first} (${missing.code}).",
                 "Η Ευρωπαϊκή Κεντρική Τράπεζα δεν δίνει ισοτιμία για: ${missing.greek.first} (${missing.code}).",
@@ -269,7 +269,7 @@ class Currency(private val web: Web, private val clock: () -> Instant = Instant:
         fun pair(a: Coin, b: Coin) = worth(one, a, b).let { "1 ${a.name(one, greek)} = ${Money.rate(it, greek)} ${b.name(it, greek)}" }
         val each = pair(from, to) + " · " + pair(to, from) + "."
         val amount = wish.amount?.takeIf { it.compareTo(one) != 0 && it.signum() > 0 } ?: return "$each\n$source"
-        if (amount > BigDecimal("1e15")) return say(greek, "That is more money than there is.", "Τόσα χρήματα δεν υπάρχουν.")
+        if (amount > BigDecimal("1e15")) return aside(greek, "That is more money than there is.", "Τόσα χρήματα δεν υπάρχουν.")
         return "${Money.told(amount, from, greek)} = ${Money.told(worth(amount, from, to), to, greek)}.\n$each\n$source"
     }
 
@@ -333,7 +333,7 @@ class Crypto(private val web: Web, private val zone: () -> ZoneId = ZoneId::syst
 
     override suspend fun use(input: String): String {
         val greek = isGreek(input)
-        val wish = read(input) ?: return say(greek, "Name the cryptocurrency, like: what does Bitcoin cost?", "Πες μου ποιο κρυπτονόμισμα, π.χ.: πόσο έχει το Bitcoin;")
+        val wish = read(input) ?: return aside(greek, "Name the cryptocurrency, like: what does Bitcoin cost?", "Πες μου ποιο κρυπτονόμισμα, π.χ.: πόσο έχει το Bitcoin;")
         // Where people pay in euros, in euros. Somebody who names a currency gets that one.
         val quote = wish.quote ?: if (zone().id.startsWith("Europe/")) Money.euro else Money.dollar
         val asked = wish.tokens.ifEmpty { tokens.take(OVERVIEW) }.take(MOST)

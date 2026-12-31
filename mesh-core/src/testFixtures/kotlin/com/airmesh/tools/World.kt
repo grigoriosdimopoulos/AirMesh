@@ -58,6 +58,15 @@ object World {
 "daily_units":{"time":"iso8601","wind_speed_10m_max":"km/h","wind_direction_10m_dominant":"°"},
 "daily":{"time":["2026-12-29","2026-12-30","2026-12-31"],"wind_speed_10m_max":[41.0,22.3,58.9],"wind_direction_10m_dominant":[38,20,5]}}"""
 
+    /** The weather over the middle of Athens, for a week. */
+    val outside = """{"latitude":38.0,"longitude":23.75,"generationtime_ms":0.2,"utc_offset_seconds":7200,"timezone":"Europe/Athens","timezone_abbreviation":"EET","elevation":92.0,
+"current_units":{"time":"iso8601","interval":"seconds","temperature_2m":"°C","apparent_temperature":"°C","relative_humidity_2m":"%","precipitation":"mm","weather_code":"wmo code","wind_speed_10m":"km/h"},
+"current":{"time":"2026-12-29T09:15","interval":900,"temperature_2m":11.8,"apparent_temperature":9.6,"relative_humidity_2m":71,"precipitation":0.0,"weather_code":2,"wind_speed_10m":14.2},
+"daily_units":{"time":"iso8601","weather_code":"wmo code","temperature_2m_max":"°C","temperature_2m_min":"°C","precipitation_sum":"mm","precipitation_probability_max":"%","wind_speed_10m_max":"km/h"},
+"daily":{"time":["2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02","2027-01-03","2027-01-04"],"weather_code":[61,3,0,1,80,3,0],
+"temperature_2m_max":[13.9,14.5,15.8,16.1,13.2,12.0,13.4],"temperature_2m_min":[8.2,7.9,6.5,7.3,9.1,6.0,5.2],
+"precipitation_sum":[3.4,0.0,0.0,0.0,6.2,0.2,0.0],"precipitation_probability_max":[80,20,5,0,85,40,10],"wind_speed_10m_max":[24.1,18.0,12.3,10.4,35.2,28.0,15.1]}}"""
+
     val quakes = """{"type":"FeatureCollection","metadata":{"count":3},"features":[
 {"geometry":{"type":"Point","coordinates":[25.31,35.12,-10.0]},"type":"Feature","id":"20261229_0000081","properties":{"source_id":"1750001","source_catalog":"EMSC-RTS","lastupdate":"2026-12-29T07:01:12.0Z","time":"2026-12-29T06:50:22.1Z","flynn_region":"CRETE, GREECE","lat":35.12,"lon":25.31,"depth":10.0,"evtype":"ke","auth":"NOA","mag":3.4,"magtype":"ml","unid":"20261229_0000081"}},
 {"geometry":{"type":"Point","coordinates":[22.05,38.31,-8.0]},"type":"Feature","id":"20261228_0000311","properties":{"source_id":"1749880","source_catalog":"EMSC-RTS","lastupdate":"2026-12-28T21:20:00.0Z","time":"2026-12-28T21:10:05.0Z","flynn_region":"GREECE","lat":38.31,"lon":22.05,"depth":8.0,"evtype":"ke","auth":"NOA","mag":2.6,"magtype":"ml","unid":"20261228_0000311"}},
@@ -73,6 +82,9 @@ object World {
     val route = """{"code":"Ok","routes":[{"legs":[{"steps":[],"summary":"","weight":8120.5,"duration":8095.3,"distance":211456.7}],"weight_name":"routability","weight":8120.5,"duration":8095.3,"distance":211456.7}],"waypoints":[{"hint":"x","distance":12.3,"name":"Σταδίου","location":[23.7301,37.9801]},{"hint":"y","distance":4.1,"name":"Μαιζώνος","location":[21.7302,38.2499]}]}"""
     val noRoute = """{"code":"NoRoute","message":"Impossible route between points"}"""
 
+    /** From Athens to New York, as the service answered on 31 December 2026: the far end put on a road in Portugal, 5,535 kilometres from New York. */
+    val overTheOcean = """{"code":"Ok","routes":[{"legs":[{"steps":[],"weight":162388.5,"summary":"","duration":162388.5,"distance":4276116.5}],"weight_name":"routability","weight":162388.5,"duration":162388.5,"distance":4276116.5}],"waypoints":[{"hint":"x","location":[23.729956,37.980007],"name":"Αριστείδου","distance":3.943244434},{"hint":"x","location":[-9.497727,38.78069],"name":"","distance":5535133.817}]}"""
+
     val pharmacies = """{"version":0.6,"generator":"Overpass API 0.7.62.1","osm3s":{"timestamp_osm_base":"2026-12-29T07:00:00Z","copyright":"The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."},"elements":[
 {"type":"node","id":1,"lat":37.9772,"lon":23.7361,"tags":{"amenity":"pharmacy","name":"Φαρμακείο Παπαδάκη","addr:street":"Βουλής","addr:housenumber":"12","opening_hours":"Mo-Fr 08:00-21:00"}},
 {"type":"node","id":2,"lat":37.9741,"lon":23.7320,"tags":{"amenity":"pharmacy","name":"Φαρμακείο Συντάγματος","opening_hours":"24/7"}},
@@ -83,7 +95,40 @@ object World {
     private val name = Regex("[?&]name=([^&]*)")
 
     /** An internet that knows what the tools ask about the world outside, and nothing else. */
-    fun web(): ScriptedWeb = ScriptedWeb { address ->
+    fun web(): ScriptedWeb = ScriptedWeb { address -> looked(address) }
+
+    /** A Greek word in the Greek dictionary, as it answered on 31 December 2026. */
+    val eudaimonia = """{"batchcomplete":true,"query":{"pages":[{"pageid":63487,"ns":0,"title":"ευδαιμονία","extract":"\n== Νέα ελληνικά (el) ==\n\n\n=== Ετυμολογία ===\nευδαιμονία < (διαχρονικό δάνειο) αρχαία ελληνική  εὐδαιμονία\n\n\n=== Προφορά ===\nΔΦΑ : /e.vðe.moˈni.a/\nτυπογραφικός συλλαβισμός : ευ‐δαι‐μο‐νί‐α\n\n\n=== Ουσιαστικό ===\nευδαιμονία θηλυκό\n\nη έντονη ευτυχία\nη κατάσταση άνθισης, καλής τύχης, επιτυχημένης κοινωνικής κατάστασης\n\n\n==== Δείτε επίσης ====\n\nευδαιμονία  στη  Βικιπαίδεια \n\n\n==== Μεταφράσεις ====\n\n\n=== Αναφορές ==="}]}}"""
+
+    /** An English word in the Greek dictionary, which explains it in Greek: what was kept of its answer that morning, closed where the meanings end. */
+    val serendipityInGreek = """{"batchcomplete":true,"query":{"pages":[{"pageid":459392,"ns":0,"title":"serendipity","extract":"\n== Αγγλικά (en) ==\n \n\n\n=== Ετυμολογία ===\nserendipity < Serendip (άλλη μορφή του Serendib: Σερεντίπ, Κεϋλάνη, παλαιότερη ονομασία της Σρι Λάνκα) + -ity < περσική  سرندیپ (sarândīp, Σερεντίπ, Κεϋλάνη) < αραβική  سَرَنْدِيب (sarandīb, Σερεντίπ, Κεϋλάνη) < υστερολατινική  serendivi (κάτοικοι της Σερεντίπ), πληθυντικός αριθμός του serendivus < μεσαιωνική ελληνική  Σιελεδίβα < σανσκριτική  सिंहलद्वीप (siṃhaladvīpaḥ, νησί τόπος-κατοικία των λιονταριών) < सिंहल (siṃhala, Σρι Λάνκα) (< सिंह (siṃha, λιοντάρι) + -ल (-la)) + द्वीप (dvīpá, νησί).\nΟ όρος αποδόθηκε από τον  Άγγλο συγγραφέα Οράτιο Ουόλπολ σε επιστολή του προς τον Αμερικανό πολιτικό Χόρας Μαν το 1754, βασισμένος στο περσικό παραμύθι «Οι τρεις πρίγκιπες της Σερεντίπ», οι οποίοι ανακάλυπταν, είτε τυχαία είτε από αγχίνοια, πράγματα τα οποία δεν αναζητούσαν.\n\n\n=== Προφορά ===\nΔΦΑ : /ˌser.ənˈdɪp.ə.ti/ (βρετανικό)\nΔΦΑ : /ˌser.ənˈdɪp.ə.t̬i/ (ΗΠΑ)\n \n \nτυπογραφικός συλλαβισμός : ser‐en‐dip‐i‐ty\n\n\n=== Ουσιαστικό ===\nserendipity (en) (επίσημο) (μετρήσιμο και μη μετρήσιμο)\n\nσερεντίπιτι, απρόσμενη τυχαία ανακάλυψη\n(κυρίως στους επιστημονικούς τομείς) τύχη, καλοτυχία, τυχαιότητα για αναπάντεχες ανακαλύψεις\nτο ταλέντο, η φυσική ικανότητα κάποιου να κάνει τέτοιες ανακαλύψεις\n≈ συνώνυμα: fortuity, chance, (luck)\n\n\n==== Παράγωγα ====\n\n\n==== Δείτε επίσης ====\n"}]}}"""
+
+    /** The same word in the English dictionary, whose meanings come as pieces of a page. */
+    val serendipity = """{"en":[{"partOfSpeech":"Noun","language":"English","definitions":[{"definition":"The <a rel=\"mw:WikiLink\" href=\"/wiki/phenomenon\" title=\"phenomenon\">phenomenon</a> of making an <a rel=\"mw:WikiLink\" href=\"/wiki/unplanned\" title=\"unplanned\">unplanned</a>, <a rel=\"mw:WikiLink\" href=\"/wiki/fortunate\" title=\"fortunate\">fortunate</a> <a rel=\"mw:WikiLink\" href=\"/wiki/discovery\" title=\"discovery\">discovery</a> through a <a rel=\"mw:WikiLink\" href=\"/wiki/combination\" title=\"combination\">combination</a> of <a rel=\"mw:WikiLink\" href=\"/wiki/unexpected\" title=\"unexpected\">unexpected</a> <a rel=\"mw:WikiLink\" href=\"/wiki/circumstance\" title=\"circumstance\">circumstances</a> and <a rel=\"mw:WikiLink\" href=\"/wiki/insightful\" title=\"insightful\">insightful</a> <a rel=\"mw:WikiLink\" href=\"/wiki/recognition\" title=\"recognition\">recognition</a>."},{"definition":"An unsought, unintended or unexpected, but fortunate, discovery or learning experience that occurs by accident."},{"definition":"The occurrence and development of events by chance in a happy or beneficial way."}]}]}"""
+
+    /** What the Greek dictionary answers when it is asked to look for that word without its accent: the same page, as the first that it found. */
+    val eudaimoniaSought = """{"batchcomplete":true,"query":{"pages":[{"pageid":63487,"ns":0,"title":"ευδαιμονία","extract":"\n== Νέα ελληνικά (el) ==\n\n\n=== Ετυμολογία ===\nευδαιμονία < (διαχρονικό δάνειο) αρχαία ελληνική  εὐδαιμονία\n\n\n=== Προφορά ===\nΔΦΑ : /e.vðe.moˈni.a/\nτυπογραφικός συλλαβισμός : ευ‐δαι‐μο‐νί‐α\n\n\n=== Ουσιαστικό ===\nευδαιμονία θηλυκό\n\nη έντονη ευτυχία\nη κατάσταση άνθισης, καλής τύχης, επιτυχημένης κοινωνικής κατάστασης\n\n\n==== Δείτε επίσης ====\n\nευδαιμονία  στη  Βικιπαίδεια \n\n\n==== Μεταφράσεις ====\n\n\n=== Αναφορές ===","index":1}]}}"""
+
+    /** Two answers of the English dictionary that are written here in the shape of the real one above: a word of English, and one of Greek. */
+    val petrichor = """{"en":[{"partOfSpeech":"Noun","language":"English","definitions":[{"definition":"The distinctive <a rel=\"mw:WikiLink\" href=\"/wiki/scent\" title=\"scent\">scent</a>, usually pleasant, that accompanies the first rain after a long dry spell."},{"definition":""}]}]}"""
+    val filotimo = """{"el":[{"partOfSpeech":"Noun","language":"Greek","definitions":[{"definition":"sense of <a rel=\"mw:WikiLink\" href=\"/wiki/honour\" title=\"honour\">honour</a>, <a rel=\"mw:WikiLink\" href=\"/wiki/pride\" title=\"pride\">pride</a> in doing what is right"}]}]}"""
+
+    /** A word that the Greek dictionary does not have. */
+    val noSuchWord = """{"batchcomplete":true,"query":{"pages":[{"ns":0,"title":"qqqxyzzy","missing":true}]}}"""
+
+    /**
+     * The page that the Greek encyclopedia keeps for a day of the year. Its services refused the computer that was to
+     * fetch a real one for this, so these two are written the way such pages are laid out: what happened under one
+     * heading, a line for each year, with a dash or a hyphen after the year.
+     */
+    val december29 = """{"batchcomplete":true,"query":{"pages":[{"pageid":3121,"ns":0,"title":"29 Δεκεμβρίου","extract":"Η 29η Δεκεμβρίου είναι η 363η ημέρα του έτους κατά το Γρηγοριανό ημερολόγιο (364η σε δίσεκτα έτη). Υπολείπονται 2 ημέρες.\n\n\n== Γεγονότα ==\n1170 - Ο Αρχιεπίσκοπος του Καντέρμπερι Τόμας Μπέκετ δολοφονείται μέσα στον καθεδρικό ναό του.\n1845 - Το Τέξας γίνεται η 28η πολιτεία των ΗΠΑ.\n1890 - Σφαγή στο Γούντεντ Νι: ο αμερικανικός στρατός σκοτώνει περισσότερους από 150 Λακότα.\n1911 - Ο Σουν Γιατ-σεν εκλέγεται πρώτος πρόεδρος της Δημοκρατίας της Κίνας.\n1937 - Το Ιρλανδικό Ελεύθερο Κράτος μετονομάζεται σε Ιρλανδία, με νέο σύνταγμα.\n1949 - Στο Μπρίτζπορτ του Κονέκτικατ εκπέμπει ο πρώτος τηλεοπτικός σταθμός UHF με τακτικό πρόγραμμα.\n1989 - Ο Βάτσλαβ Χάβελ εκλέγεται πρόεδρος της Τσεχοσλοβακίας.\n1996 - Η κυβέρνηση της Γουατεμάλας και οι αντάρτες υπογράφουν ειρήνη, μετά από 36 χρόνια εμφυλίου.\n2006 - Το Ηνωμένο Βασίλειο εξοφλεί τα τελευταία δάνεια του Β΄ Παγκοσμίου Πολέμου.\n\n\n== Γεννήσεις ==\n1809 - Ουίλιαμ Γκλάντστοουν, Βρετανός πολιτικός\n1946 - Μάριαν Φέιθφουλ, Αγγλίδα τραγουδίστρια\n\n\n== Θάνατοι ==\n1926 - Ράινερ Μαρία Ρίλκε, Αυστριακός ποιητής\n\n\n== Αργίες και εορτές ==\n"}]}}"""
+    val march25 = """{"batchcomplete":true,"query":{"pages":[{"pageid":2710,"ns":0,"title":"25 Μαρτίου","extract":"Η 25η Μαρτίου είναι η 84η ημέρα του έτους κατά το Γρηγοριανό ημερολόγιο (85η σε δίσεκτα έτη).\n\n\n== Γεγονότα ==\n421 – Ιδρύεται, κατά την παράδοση, η Βενετία.\n1821 – Ημέρα που γιορτάζεται ως έναρξη της Ελληνικής Επανάστασης.\n1957 – Υπογράφεται η Συνθήκη της Ρώμης, που ιδρύει την Ευρωπαϊκή Οικονομική Κοινότητα.\n\n\n== Γεννήσεις ==\n1881 – Μπέλα Μπάρτοκ, Ούγγρος συνθέτης\n"}]}}"""
+
+    /** What the English encyclopedia chose for a day, in the shape that its service answers in: the newest first. */
+    val chosenForTheDay = """{"selected":[{"text":"The United Kingdom settled its Anglo-American loan, the last of its debts from World War II.","pages":[{"type":"standard","title":"Anglo-American_loan"}],"year":2006},{"text":"The Guatemalan government and guerrilla leaders signed a peace accord, ending the 36-year civil war.","pages":[],"year":1996},{"text":"Playwright and dissident Václav Havel was elected president of Czechoslovakia.","pages":[],"year":1989},{"text":"The Constitution of Ireland came into force, replacing the Irish Free State with Ireland.","pages":[],"year":1937},{"text":"Sun Yat-sen was elected the first provisional president of the Republic of China.","pages":[],"year":1911},{"text":"The U.S. 7th Cavalry Regiment killed more than 150 Lakota at Wounded Knee, South Dakota.","pages":[],"year":1890},{"text":"The Republic of Texas was admitted to the United States as the 28th state.","pages":[],"year":1845},{"text":"Archbishop Thomas Becket was murdered in Canterbury Cathedral by four knights of King Henry II.","pages":[],"year":1170}]}"""
+
+    /** What the services answer that are asked at [address], or nothing where it is none of theirs. */
+    fun looked(address: String): String? =
         when {
             "eurofxref" in address -> rates
             "prices/BTC-EUR/spot" in address -> bitcoin
@@ -97,6 +142,7 @@ object World {
             // Larissa lies in the middle of a plain, and Karditsa where the nearest sea is far.
             "marine-api" in address && "latitude=39.6" in address -> "!marine-api.open-meteo.com answered with an error (400)."
             "marine-api" in address -> at.find(address)?.let { sea.replace("\"latitude\":38.041664,\"longitude\":24.041664", "\"latitude\":${it.groupValues[1]},\"longitude\":${it.groupValues[2]}") } ?: sea
+            "api.open-meteo.com/v1/forecast" in address && "temperature_2m" in address -> outside
             "api.open-meteo.com/v1/forecast" in address && "wind_speed_10m" in address -> wind
             "seismicportal" in address && "minmag=4.5" in address -> "?There is no such page at www.seismicportal.eu."
             "seismicportal" in address -> quakes
@@ -108,12 +154,26 @@ object World {
                 "ραφήνα" -> rafina
                 else -> """{"generationtime_ms":0.3}"""
             }
+            ("routed-car" in address || "project-osrm" in address) && "-74.01" in address -> overTheOcean
             "routed-car" in address || "project-osrm" in address -> route
             "routed-foot" in address -> walk
             "routed-bike" in address -> noRoute
+            "el.wiktionary.org" in address && address.endsWith("gsrsearch=ευδαιμονια") -> eudaimoniaSought
+            // Whoever looks for something and finds nothing is told nothing at all.
+            "el.wiktionary.org" in address && "generator=search" in address -> """{"batchcomplete":true}"""
+            "el.wiktionary.org" in address && address.endsWith("titles=ευδαιμονία") -> eudaimonia
+            "el.wiktionary.org" in address && address.endsWith("titles=serendipity") -> serendipityInGreek
+            "el.wiktionary.org" in address -> noSuchWord
+            "en.wiktionary.org" in address && address.endsWith("/definition/serendipity") -> serendipity
+            "en.wiktionary.org" in address && address.endsWith("/definition/petrichor") -> petrichor
+            "en.wiktionary.org" in address && address.endsWith("/definition/φιλότιμο") -> filotimo
+            "en.wiktionary.org" in address -> "?There is no such page at en.wiktionary.org."
+            "el.wikipedia.org" in address && "prop=extracts&explaintext=1" in address && "titles=29_" in address -> december29
+            "el.wikipedia.org" in address && "prop=extracts&explaintext=1" in address && "titles=25_" in address -> march25
+            "el.wikipedia.org" in address && "prop=extracts&explaintext=1" in address -> "?There is no such page at el.wikipedia.org."
+            "feed/onthisday/selected" in address -> chosenForTheDay
             "interpreter" in address && "pharmacy" in address -> pharmacies
             "interpreter" in address -> nothingAround
             else -> null
         }
-    }
 }

@@ -110,13 +110,23 @@ class ScriptedTool(
 
     override suspend fun sure(words: String): Boolean = suited(words) && certain(words)
 
+    /** The tasks that take what it reads beyond doubt, and ask for more than that. */
+    var feeding: (String) -> Boolean = { false }
+
+    override suspend fun feeds(words: String): Boolean = suited(words) && feeding(words)
+
     /** A tool that is sure of something is given that, as it was written. */
-    override fun asked(input: String, task: String): String = if (narrow && certain(task)) task else input
+    override fun asked(input: String, task: String): String = if (narrow && (certain(task) || feeding(task))) task else input
 
     /** Whether an answer says what it found. */
     var said: (answer: String, found: String) -> Boolean = { _, _ -> true }
 
     override fun says(answer: String, found: String, task: String): Boolean = said(answer, found)
+
+    /** Whether what it found stands as it is: a tool that does things says what it did. */
+    var standing: (String) -> Boolean = { false }
+
+    override fun stands(found: String): Boolean = standing(found)
 
     override suspend fun use(input: String): String {
         uses += input

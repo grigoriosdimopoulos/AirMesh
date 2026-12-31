@@ -197,7 +197,7 @@ class Sky(private val clock: () -> Instant = Instant::now, private val zone: () 
         val lines = ArrayList<String>()
         if (ofSun) {
             val place = Atlas.find(input).firstOrNull() ?: Atlas.home(here)
-                ?: return say(
+                ?: return aside(
                     greek,
                     "I do not know which town this phone is in. Name one: when does the sun set in Larissa?",
                     "Δεν ξέρω σε ποια πόλη είναι το κινητό. Πες μου μια πόλη: πότε δύει ο ήλιος στη Λάρισα;",

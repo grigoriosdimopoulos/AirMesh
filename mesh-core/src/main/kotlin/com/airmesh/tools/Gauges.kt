@@ -30,9 +30,21 @@ class Location(
         beginnings("τοποθεσια|θεση|βρισκ|ειμαστε|διευθυνση|οδο|πολη|περιοχη|χωρα|μεροσ|σημειο|χαρτη|ψηλα|μετρα|location|position|address|street|city|town|area|country|place|map|exact|current|high|meters|metres"),
     )
 
+    /** "Here where I am" says where something else is asked about, and does not ask where that is. */
+    private val pointing = beginnings(
+        "εδω που ειμαι|εδω που βρισκομαι|εδω που ειμαστε|εδω που βρισκομαστε|εκει που ειμαι|εκει που βρισκομαι|εκει που ειμαστε|εκει που βρισκομαστε|" +
+            "οπου ειμαι|οπου βρισκομαι|οπου κι αν ειμαι|οπου και αν ειμαι|εκει οπου ειμαι",
+    )
+
+    private fun asks(flat: String): Boolean = hints.containsMatchIn(pointing.replace(flat, " "))
+
+    override fun hinted(flat: String): Boolean = asks(flat)
+
+    override fun fits(task: String): Boolean = flat(task).let { asks(it) && !general(it) && (mine(it) || loose(task)) }
+
     override suspend fun use(input: String): String {
         val greek = isGreek(input)
-        val spot = whereabouts.spot() ?: return say(
+        val spot = whereabouts.spot() ?: return aside(
             greek,
             "The phone does not know where it is right now. Switch its location on, or go where it sees the sky.",
             "Το κινητό δεν ξέρει πού βρίσκεται αυτή τη στιγμή. Άνοιξε την τοποθεσία του ή βγες κάπου που να βλέπει ουρανό.",
@@ -106,7 +118,7 @@ class Steps(
 
     override suspend fun use(input: String): String {
         val greek = isGreek(input)
-        val walk = pedometer.today() ?: return say(greek, "This phone does not count steps.", "Αυτό το κινητό δεν μετρά βήματα.")
+        val walk = pedometer.today() ?: return aside(greek, "This phone does not count steps.", "Αυτό το κινητό δεν μετρά βήματα.")
         val steps = Facts.written(walk.steps, greek)
         val far = Facts.written(walk.steps * STRIDE / 1000, greek, 1)
         if (walk.wholeDay) return say(greek, "Today so far: $steps steps, about $far km.", "Σήμερα ως τώρα: $steps βήματα, περίπου $far χλμ.")
@@ -144,7 +156,7 @@ class Compass(private val sensors: Sensors, private val open: () -> Boolean = { 
 
     override suspend fun use(input: String): String {
         val greek = isGreek(input)
-        val heading = sensors.feel().heading ?: return say(greek, "This phone has no compass.", "Αυτό το κινητό δεν έχει πυξίδα.")
+        val heading = sensors.feel().heading ?: return aside(greek, "This phone has no compass.", "Αυτό το κινητό δεν έχει πυξίδα.")
         val degrees = ((heading % 360 + 360) % 360).roundToInt() % 360
         val north = when {
             degrees == 0 -> say(greek, "That is north.", "Εκεί είναι ο βορράς.")
@@ -409,7 +421,7 @@ class Apps(private val programs: Programs, private val open: () -> Boolean = { t
         if (meant.isNotEmpty()) {
             return meant.joinToString(" ") { say(greek, "Yes, \"${it.name}\" is installed.", "Ναι, η εφαρμογή «${it.name}» είναι εγκατεστημένη.") }
         }
-        if (all.isEmpty()) return say(greek, "The phone does not say which apps it has.", "Το κινητό δεν λέει ποιες εφαρμογές έχει.")
+        if (all.isEmpty()) return aside(greek, "The phone does not say which apps it has.", "Το κινητό δεν λέει ποιες εφαρμογές έχει.")
         val shown = all.take(MOST)
         val more = (all.size - shown.size).takeIf { it > 0 }?.let { say(greek, ", and $it more", " και $it ακόμη") }.orEmpty()
         return say(greek, "${all.size} apps that can be opened: ", "${all.size} εφαρμογές που ανοίγουν: ") + shown.joinToString(", ") { it.name } + more + "."
@@ -488,11 +500,18 @@ class MeshNumbers(private val ledger: Ledger, private val open: () -> Boolean = 
     /** It takes what the numbers are about, and a word that asks for a number. */
     override val hints = beginnings("πλεγμα|mesh|airmesh|μηνυμα|message|πακετ|packet")
     private val counted = beginnings(
-        "στατιστικ|ποσα|ποσεσ|παραδοθηκ|παραδοθει|παραδοθουν|εφτασαν|εφτασε|αναμεταδ|προωθησ|μετεφερ|περιμενουν|σε αναμονη|εκκρεμ|εχω στειλει|εστειλα|" +
-            "statistics|stats(?![\\p{L}])|how many|delivered|relayed|carried|waiting|pending|have i sent|did i send|on their way",
+        "στατιστικ|ποσα|ποσεσ|παραδοθηκ|παραδοθει|παραδοθουν|εφτασαν|εφτασε|αναμεταδ|προωθησ|μετεφερ|περιμενουν|σε αναμονη|εκκρεμ|" +
+            "statistics|stats(?![\\p{L}])|how many|delivered|relayed|carried|waiting|pending|on their way",
     )
 
-    override fun fits(task: String): Boolean = flat(task).let { hints.containsMatchIn(it) && counted.containsMatchIn(it) && !general(it) && (mine(it) || loose(task)) }
+    /** Whom a message went to, and what it said, is no number: that is read where the messages are. */
+    private val which = beginnings(
+        "σε ποιον|σε ποια|σε ποιουσ|σε ποιεσ|προσ ποιον|προσ ποιουσ|με ποιον|με ποιουσ|ποιον εχω|ποιουσ εχω|τι εγραψ|τι εστειλ|τι εχω στειλει|τι εχω γραψει|τι λεει|τι ελεγε|" +
+            "to whom|who did i|who have i|whom did i|whom have i|with whom|what did i (?:write|send|text|say)|what have i (?:written|sent)|what does it say",
+    )
+
+    override fun fits(task: String): Boolean =
+        flat(task).let { hints.containsMatchIn(it) && counted.containsMatchIn(it) && !which.containsMatchIn(it) && !general(it) && (mine(it) || loose(task)) }
     override val terms get() = listOf(
         counted,
         Days.vocabulary,
@@ -511,13 +530,31 @@ class MeshNumbers(private val ledger: Ledger, private val open: () -> Boolean = 
         val greek = isGreek(input)
         val tally = ledger.tally()
         fun count(number: Long) = Facts.written(number, greek)
-        return say(
+        // How many went out is counted for good. Whether they arrived is known of those that are still in a conversation:
+        // of one that its owner has deleted nothing is left to say, and fifteen sent do not read as none arrived.
+        val kept = tally.delivered + tally.waiting
+        val went = when {
+            kept >= tally.sent -> say(
+                greek,
+                "you sent ${count(tally.sent)} messages, ${count(tally.delivered)} of them arrived and ${count(tally.waiting)} are still on their way.",
+                "έστειλες ${count(tally.sent)} μηνύματα, έφτασαν τα ${count(tally.delivered)} και ${count(tally.waiting)} είναι ακόμη στον δρόμο.",
+            )
+            kept == 0L -> say(
+                greek,
+                "you have sent ${count(tally.sent)} messages in all. None of them is in a conversation any more, so whether they arrived is not kept.",
+                "έχεις στείλει ${count(tally.sent)} μηνύματα συνολικά. Κανένα τους δεν υπάρχει πια σε συνομιλία, οπότε δεν κρατιέται αν έφτασαν.",
+            )
+            else -> say(
+                greek,
+                "you have sent ${count(tally.sent)} messages in all. Of the ${count(kept)} that are still in your conversations, ${count(tally.delivered)} arrived and ${count(tally.waiting)} are still on their way.",
+                "έχεις στείλει ${count(tally.sent)} μηνύματα συνολικά. Από τα ${count(kept)} που υπάρχουν ακόμη στις συνομιλίες σου, έφτασαν τα ${count(tally.delivered)} και ${count(tally.waiting)} είναι ακόμη στον δρόμο.",
+            )
+        }
+        return say(greek, "AirMesh on this phone: ", "AirMesh σε αυτό το κινητό: ") + went + " " + say(
             greek,
-            "AirMesh on this phone: you sent ${count(tally.sent)} messages, ${count(tally.delivered)} of them arrived and ${count(tally.waiting)} are still on their way. " +
-                "You received ${count(tally.received)}. The phone carried ${count(tally.relayed)} messages of other people, and holds ${count(tally.carrying)} of them right now. " +
+            "You received ${count(tally.received)}. The phone carried ${count(tally.relayed)} messages of other people, and holds ${count(tally.carrying)} of them right now. " +
                 "You write with ${tally.contacts} ${if (tally.contacts == 1) "person" else "people"}, and the phone has met ${tally.known} ${if (tally.known == 1) "phone" else "phones"}.",
-            "AirMesh σε αυτό το κινητό: έστειλες ${count(tally.sent)} μηνύματα, έφτασαν τα ${count(tally.delivered)} και ${count(tally.waiting)} είναι ακόμη στον δρόμο. " +
-                "Έλαβες ${count(tally.received)}. Το κινητό μετέφερε ${count(tally.relayed)} μηνύματα άλλων και κρατά ${count(tally.carrying)} από αυτά τώρα. " +
+            "Έλαβες ${count(tally.received)}. Το κινητό μετέφερε ${count(tally.relayed)} μηνύματα άλλων και κρατά ${count(tally.carrying)} από αυτά τώρα. " +
                 "Γράφεις με ${tally.contacts} ${if (tally.contacts == 1) "άτομο" else "άτομα"} και το κινητό έχει συναντήσει ${tally.known} ${if (tally.known == 1) "κινητό" else "κινητά"}.",
         )
     }

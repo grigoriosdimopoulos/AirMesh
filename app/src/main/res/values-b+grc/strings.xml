@@ -350,9 +350,11 @@
     <string name="tool_place">Ποῦ γῆς</string>
     <string name="tool_route">Ὁδός</string>
     <string name="tool_around">Τὰ πλησίον</string>
+    <string name="tool_outside">Καιρὸς ἐνθάδε</string>
     <string name="tool_dictionary">Λεξικόν</string>
     <string name="tool_onthisday">Τῇδε τῇ ἡμέρᾳ</string>
     <string name="tool_around_note">Τὸν τόπον ἔνθα εἶ, οὐκ ἀκριβῶς ἀλλ\' ὡς ἑκατὸν μέτρων, τῷ πίνακι OpenStreetMap πέμπει, ἵνα ἴδῃ τί πλησίον σού ἐστιν. Ἄλλο δὲ τῶν σῶν οὐδὲν συμπέμπεται.</string>
+    <string name="tool_outside_note">Τὸν τόπον ἔνθα εἶ, οὐκ ἀκριβῶς ἀλλ\' ὡς χιλίων μέτρων, τῷ Open-Meteo πέμπει, ἵνα ἴδῃ ὁποῖος ὁ ἐκεῖ καιρός. Ἄλλο δὲ τῶν σῶν οὐδὲν συμπέμπεται.</string>
     <string name="tool_always">Ἀεὶ ἕτοιμον</string>
     <string name="tool_off">Κεκλεισμένον</string>
     <string name="tool_on">Ἀνεῳγμένον</string>

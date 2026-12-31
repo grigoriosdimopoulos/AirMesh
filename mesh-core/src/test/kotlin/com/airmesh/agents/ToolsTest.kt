@@ -40,6 +40,15 @@ class ToolsTest {
 
     // One phone ---------------------------------------------------------------------------------
 
+
+    @Test
+    fun `an empty form is not something to look up`() {
+        listOf("[Place]", "<city>", "{location}", "[City Name]", "[your city]", "(τοποθεσία)", "[πόλη]", "<insert date>").forEach { assertTrue(Calls.hollow(it), it) }
+        listOf("Athens", "[Athens]", "Καποδίστριας", "[Καποδίστριας]", "place", "2 + 2", "αύριο", "the city of Patras").forEach { assertFalse(Calls.hollow(it), it) }
+        // What stands in brackets and is something, is taken out of them as ever. The empty form stays as it was written.
+        assertEquals(listOf(Call("weather", "Athens"), Call("search", "[Place]")), Calls.read("weather: [Athens]\nsearch: [Place]", listOf("weather", "search")))
+    }
+
     @Test
     fun `an agent with tools finds out before it answers`() = town {
         val anna = citizen("Anna")

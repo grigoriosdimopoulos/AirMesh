@@ -156,6 +156,7 @@ internal object Days {
     private val numbers = mapOf(
         "μια" to 1, "ενα" to 1, "ενασ" to 1, "ενοσ" to 1, "μιασ" to 1, "δυο" to 2, "τρεισ" to 3, "τρια" to 3, "τεσσερισ" to 4, "τεσσερα" to 4, "πεντε" to 5,
         "εξι" to 6, "επτα" to 7, "εφτα" to 7, "οκτω" to 8, "οχτω" to 8, "εννεα" to 9, "εννια" to 9, "δεκα" to 10, "δεκαπεντε" to 15, "εικοσι" to 20, "τριαντα" to 30,
+        "τριων" to 3, "τεσσαρων" to 4,
         "one" to 1, "a" to 1, "an" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6, "seven" to 7, "eight" to 8, "nine" to 9, "ten" to 10,
         "fifteen" to 15, "twenty" to 20, "thirty" to 30,
     )
@@ -232,6 +233,23 @@ internal object Days {
     private val isMonths = Regex(MONTHS)
     private val ahead = Regex("(?iu)$B(?:σε|μετα απο|in|after) $N ($DAYS|$WEEKS|$MONTHS|$YEARS)$E(?! ago)")
     private val ago = Regex("(?iu)$B(?:(?:πριν|εδω και)(?: απο)? $N ($DAYS|$WEEKS|$MONTHS|$YEARS)|$N ($DAYS|$WEEKS|$MONTHS|$YEARS) ago)$E")
+
+    /**
+     * The days up to today, counted back from it: "the last three weeks", "των τελευταίων 3ων εβδομάδων", "the past
+     * month". Greek puts an ending on a number that stands in front of a noun. Not "last week", which is the one
+     * from Monday to Sunday that is over: that is said with another word in Greek, and without "the" in English.
+     */
+    private val lately = Regex(
+        "(?iu)$B(?:(τελευται[\\p{L}]*|past)|(περασμεν[\\p{L}]*|προηγουμεν[\\p{L}]*|last|previous)) " +
+            "(?:(?:([0-9]{1,3})(?:ων|ου|ησ|η|οσ|ο|εσ|α)?|(" + numbers.keys.sortedByDescending { it.length }.joinToString("|") + ")|(few|couple of|λιγεσ|λιγουσ|λιγα|λιγων|μερικεσ|μερικουσ|μερικα)) )?" +
+            // Not the last week of August, which is a week of that month.
+            "($DAYS|$WEEKS|$MONTHS|$YEARS)$E(?! (?:του|τησ|των|of)$E)",
+    )
+    private val one = Regex("μερα|ημερα|ε?βδομαδα|μηνα|χρονο|ετοσ|day|week|month|year")
+
+    /** How many of them "the last few" are, where nobody says. */
+    private const val FEW_DAYS = 7
+    private const val FEW = 3
 
     private val week = Regex("(?iu)$B(?:(αυτη[ν]? τη[ν]? |this |)($NEXT|$LAST|) ?(?:ε?βδομαδα[σ]?|week))$E")
     private val weekend = Regex("(?iu)$B(?:($NEXT|$LAST) )?(?:σαββατοκυριακο[υ]?|weekend)$E")
@@ -325,6 +343,22 @@ internal object Days {
             val count = number(match.groupValues[1].ifEmpty { match.groupValues[3] }) ?: return@forEach
             add(match, moved(count, match.groupValues[2].ifEmpty { match.groupValues[4] }, false))
         }
+        lately.findAll(flat).forEach { match ->
+            val unit = match.groupValues[6]
+            val said = match.groupValues[3].toIntOrNull() ?: number(match.groupValues[4])
+            val few = match.groupValues[5]
+            val count = when {
+                said != null -> said
+                few.startsWith("couple") -> 2
+                few.isNotEmpty() -> if (isDays.matches(unit)) FEW_DAYS else FEW
+                // One of them, counted back from today. With the word for the one that is over it is that one, see below.
+                // And "the last day" is the one that something ends with.
+                one.matches(unit) -> if (match.groupValues[1].isNotEmpty() && !isDays.matches(unit)) 1 else return@forEach
+                else -> if (isDays.matches(unit)) FEW_DAYS else FEW
+            }
+            if (count < 1) return@forEach
+            add(match, moved(count, unit, false), today)
+        }
         Feasts.all.forEach { feast ->
             feast.known.findAll(flat).forEach { match ->
                 val day = wanted?.let { feast.day(it) } ?: feast.day(today.year).let { here ->
@@ -404,13 +438,16 @@ internal object Days {
             "εβδομαδ|βδομαδ|σαββατοκυριακ|επομεν|προηγουμεν|ερχομεν|φετοσ|εφετοσ|περσι|περυσι|" +
             "today|tomorrow|yesterday|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|" +
             "january|february|march|april|june|july|august|september|october|november|december|weekend|" +
-            "[0-9]+(?:[:./-][0-9]+)*(?:η|ησ|st|nd|rd|th)?(?![\\p{L}])",
+            "[0-9]+(?:[:./-][0-9]+)*(?:ων|ου|ησ|η|οσ|ο|st|nd|rd|th)?(?![\\p{L}])",
         words = "μαιοσ|μαιο|μαιου|μαη|μαησ|μηνα|μηνεσ|μηνων|μηνασ|χρονο|χρονου|χρονια|χρονων|ετοσ|ετη|αλλη|αλλο|αλλησ|αυτη|αυτο|αυτην|πρωι|μεσημερι|απογευμα|βραδυ|νυχτα|" +
             "μερα|μερεσ|ημερα|ημερεσ|ωρα|ωρεσ|πμ|μμ|π\\.μ\\.?|μ\\.μ\\.?|may|week|weeks|month|months|year|years|next|last|this|coming|morning|noon|afternoon|evening|night|day|days|hour|hours|am|pm|a\\.m\\.?|p\\.m\\.?",
     )
 
     /** The first of [all], or nothing. */
     fun find(text: String, today: LocalDate, past: Boolean = false): Span? = all(text, today, past).firstOrNull()
+
+    /** A day that is named with one word, which means the same wherever it stands in a sentence. */
+    val said: Regex = Regex("(?<![\\p{L}\\p{N}])(?:σημερα|αυριο|μεθαυριο|χθεσ|χτεσ|προχθεσ|προχτεσ|αποψε|today|tomorrow|tonight|yesterday)(?![\\p{L}\\p{N}])")
 
     /** The year that [text] is about, where it says one. */
     fun year(text: String, today: LocalDate): Int? = yearWord.find(flat(text))?.let { match ->

@@ -69,6 +69,9 @@ class Remind(
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : Sense() {
     override val name = "remind"
+
+    /** What it says is what it did, or what it wants to be told. No model says that again in words of its own. */
+    override fun stands(found: String): Boolean = true
     override val title = "Reminders" to "Υπενθύμιση"
     override val about = "reminds the owner of this phone of something at a time, shows the reminders that are set, or cancels one. Give what and when."
     override val shown = listOf("What reminders do I have?" to "reminders", "Θύμισέ μου σε 20 λεπτά να βγάλω το φαγητό." to "σε 20 λεπτά: να βγάλω το φαγητό")
@@ -224,6 +227,7 @@ class Remind(
 /** The light on the back of the phone. */
 class Torch(private val lamp: Lamp, private val open: () -> Boolean = { true }) : Sense() {
     override val name = "torch"
+    override fun stands(found: String): Boolean = true
     override val title = "Flashlight" to "Φακός"
     override val about = "switches the flashlight of this phone on or off, and says whether it is on. Give on or off."
     override val shown = listOf("Is the flashlight on?" to "flashlight", "Άναψε τον φακό." to "άναψε")
@@ -261,6 +265,7 @@ class Torch(private val lamp: Lamp, private val open: () -> Boolean = { true }) 
 /** How loud the phone is, and the keys of whatever plays music on it. */
 class Volume(private val speaker: Speaker, private val open: () -> Boolean = { true }) : Sense() {
     override val name = "sound"
+    override fun stands(found: String): Boolean = true
     override val title = "Volume and music" to "Ένταση και μουσική"
     override val about = "makes this phone louder or quieter, pauses the music or skips a song, and says how loud the phone is. Give what to do."
     override val shown = listOf("How loud is my phone?" to "volume", "Χαμήλωσε τη μουσική." to "χαμήλωσε")
@@ -400,6 +405,7 @@ class Timer(
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : Sense(), Preparing {
     override val name = "timer"
+    override fun stands(found: String): Boolean = true
     override val title = "Alarm and timer" to "Ξυπνητήρι και χρονόμετρο"
     override val about = "gets an alarm or a timer ready in the clock of this phone. Give the time, or how long."
     override val shown = listOf("Set an alarm for 7 in the morning." to "7:00", "Βάλε χρονόμετρο 10 λεπτά." to "10 λεπτά")

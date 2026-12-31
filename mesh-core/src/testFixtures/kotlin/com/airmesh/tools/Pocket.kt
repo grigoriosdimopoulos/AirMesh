@@ -1,5 +1,6 @@
 package com.airmesh.tools
 
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -37,6 +38,29 @@ class Pocket(
         Event("Project review", at("2027-01-12", "11:00"), at("2027-01-12", "12:00"), place = "Room 4"),
         Event("Κομμωτήριο", at("2026-12-23", "17:00"), at("2026-12-23", "18:00")),
     )
+
+    /**
+     * Gives its owner a life that goes by the clock, for whoever wants to see what comes again in a calendar: a run
+     * every morning, reading on working days, the gym three times a week, a lesson on two evenings, of which one
+     * was moved once, and the family on Sundays. From the first of December to the fifth of January.
+     */
+    fun routine() {
+        var day = LocalDate.parse("2026-12-01")
+        val last = LocalDate.parse("2027-01-05")
+        while (!day.isAfter(last)) {
+            val on = day.toString()
+            val weekday = day.dayOfWeek.value
+            events += Event("Τρέξιμο", at(on, "08:00"), at(on, "09:00"))
+            if (weekday <= 5) events += Event("Διάβασμα", at(on, "09:00"), at(on, "10:00"))
+            if (weekday == 1 || weekday == 3 || weekday == 5) events += Event("Γυμναστική", at(on, "10:00"), at(on, "12:00"))
+            if (weekday == 2 || weekday == 4) {
+                val moved = on == "2026-12-17"
+                events += Event("Αγγλικά", at(on, if (moved) "18:00" else "17:00"), at(on, if (moved) "19:30" else "18:30"))
+            }
+            if (weekday == 7) events += Event("Φαγητό με γονείς", at(on, "14:00"), at(on, "16:00"))
+            day = day.plusDays(1)
+        }
+    }
 
     val texts = mutableListOf(
         Sms("Μαρία Παπαδοπούλου", "+306971234567", "Θα αργήσω 10 λεπτά, κράτα μου θέση.", at("2026-12-29", "08:52"), read = false),
@@ -153,7 +177,7 @@ class Pocket(
         diary = object : Diary {
             override suspend fun events(from: Instant, to: Instant) = events.filter { it.from < to && it.to > from }.sortedBy { it.from }
 
-            override fun coming() = events.filter { it.to > now }.map { it.title }
+            override fun coming() = events.filter { it.to > now.minus(Duration.ofDays(35)) }.map { it.title }.distinct()
         },
         inbox = object : Inbox {
             override suspend fun latest(most: Int) = texts.sortedByDescending { it.at }.take(most)

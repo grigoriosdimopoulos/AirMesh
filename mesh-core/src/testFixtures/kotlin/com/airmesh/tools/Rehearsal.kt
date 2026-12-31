@@ -159,7 +159,7 @@ object Rehearsal {
         note("sure of") { (Asking.traps + Asking.clear.map { it.first }).joinToString("\n") { "$it -> ${claims(it)}" } }
         note("one thing after another") {
             (Asking.twofold.map { it.first } + Asking.all).joinToString("\n") { task ->
-                val things = Clauses.of(task) { thing -> own.any { it.suits(thing) } }
+                val things = Clauses.of(task, own)
                 if (things.size == 1) "$task -> one" else "$task\n" + things.joinToString("\n") { "    $it -> ${claims(it)}" }
             }
         }

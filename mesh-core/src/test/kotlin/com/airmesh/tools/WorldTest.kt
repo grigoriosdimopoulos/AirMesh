@@ -1,5 +1,6 @@
 package com.airmesh.tools
 
+import com.airmesh.agents.Aside
 import com.airmesh.agents.Deed
 import com.airmesh.agents.Tool
 import com.airmesh.agents.ToolException
@@ -29,7 +30,12 @@ class WorldTest {
     private fun said(name: String, task: String): String {
         val tool = tool(name)
         assertTrue(tool.suits(task), "$name is not for: $task")
-        return runBlocking { tool.use(tool.asked("", task)) }
+        return Aside.bare(runBlocking { tool.use(tool.asked("", task)) })
+    }
+
+    /** Whether what a tool says to a task stands as it is, and no model makes an answer of it. */
+    private fun stands(name: String, task: String): Boolean = tool(name).let { tool ->
+        runBlocking { tool.use(tool.asked("", task)) }.let { Aside.marks(it) || tool.stands(Aside.bare(it)) }
     }
 
     private fun refused(name: String, task: String): ToolException = assertFailsWith<ToolException> { said(name, task) }
@@ -39,11 +45,11 @@ class WorldTest {
 
     @Test
     fun `the tools that look something up, each with tasks that it is for`() {
-        assertEquals(listOf("currency", "crypto", "air", "sea", "quakes", "place", "route", "around"), tools.map { it.name })
+        assertEquals(listOf("currency", "crypto", "air", "sea", "quakes", "place", "route", "dictionary", "onthisday", "around", "outside"), tools.map { it.name })
         // What only the internet has at this moment, and what a model may know something of by itself.
-        assertEquals(listOf("currency", "crypto", "air", "sea", "quakes", "route", "around"), tools.filter { it.live }.map { it.name })
-        // The one that says where the phone is works for its owner alone, and has a switch for that.
-        assertEquals(listOf("around"), tools.filter { it.personal }.map { it.name })
+        assertEquals(listOf("currency", "crypto", "air", "sea", "quakes", "route", "onthisday", "around", "outside"), tools.filter { it.live }.map { it.name })
+        // The two that say where the phone is work for its owner alone, and each has a switch for that.
+        assertEquals(listOf("around", "outside"), tools.filter { it.personal }.map { it.name })
         tools.forEach { tool ->
             assertTrue(tool.name.length <= Deed.MAX_NAME && tool.name.all { it in 'a'..'z' }, tool.name)
             assertTrue(tool.answers && tool.quoted && !tool.leads && !tool.fetches, tool.name)
@@ -54,7 +60,7 @@ class WorldTest {
         }
         // Without a way there, none of those that anybody may use is ready, and the owner's own waits for its switch alone.
         web.there = false
-        assertEquals(listOf("around"), tools.filter { it.ready() }.map { it.name })
+        assertEquals(listOf("around", "outside"), tools.filter { it.ready() }.map { it.name })
         web.there = true
         val shut = Pocket(hashSetOf("around")).hands(World.web()).first { it.name == "around" }
         assertFalse(shut.ready())
@@ -249,7 +255,7 @@ class WorldTest {
         assertEquals(listOf("https://www.seismicportal.eu/fdsnws/event/1/query?format=json&limit=6&minmag=4.5&start=2026-12-27T22:00:00&orderby=magnitude&nodata=404"), asked())
         // Somebody who asks in English from a phone that is elsewhere is told of the world.
         val abroad = Quakes(World.web(), { pocket.now }, { ZoneId.of("America/New_York") })
-        assertTrue(runBlocking { abroad.use("Any earthquakes today?") }.startsWith("No earthquake of magnitude 4.5 or more in the world, today, Tuesday 29 December."))
+        assertTrue(Aside.bare(runBlocking { abroad.use("Any earthquakes today?") }).startsWith("No earthquake of magnitude 4.5 or more in the world, today, Tuesday 29 December."))
         // The first line with a number in it is what an answer has to say.
         val found = said("quakes", "Έγινε σεισμός πριν από λίγο;")
         assertTrue(tool("quakes").says("Ναι, 3,4 Ρίχτερ κοντά στο Ηράκλειο.", found, "") && !tool("quakes").says("Όχι, κανένας.", found, ""))
@@ -289,6 +295,10 @@ class WorldTest {
         )
         // Whichever stands behind "from" is where the way begins.
         assertTrue(said("route", "Πόση ώρα είναι η Θεσσαλονίκη από την Καβάλα;").startsWith("Καβάλα → Θεσσαλονίκη με αυτοκίνητο:"))
+        // Beyond an ocean there is no way by road, whatever road the service puts the far end on: both of them were asked.
+        asked()
+        assertEquals("Νέα Υόρκη → Αθήνα: δεν βρήκα δρόμο ανάμεσά τους. Σε ευθεία γραμμή 7926 χλμ.", said("route", "Πόσο απέχει η Αθήνα από τη Νέα Υόρκη;"))
+        assertEquals(2, asked().size)
         // On foot, as the map counts a walk.
         asked()
         assertTrue(said("route", "Αθήνα Πάτρα με τα πόδια πόση ώρα;").startsWith("Αθήνα → Πάτρα με τα πόδια: 205 χλμ., περίπου 42 ώρες και 35 λεπτά.\n"))
@@ -348,10 +358,88 @@ class WorldTest {
     }
 
     @Test
-    fun `where the phone is, is told to nobody but the map of what is around it`() {
-        val exact = listOf("37.9755", "23.7348")
-        val rounded = listOf("37.976", "23.735")
-        (Asking.clear.map { it.first } + Asking.all + Asking.traps).forEach { task ->
+    fun `the weather where the phone is, for a task that names no place`() {
+        assertEquals(
+            "Ο καιρός εκεί που είσαι (Αθήνα):\n" +
+                "Τώρα, εκεί η ώρα είναι 09:15: 12 °C (αίσθηση 10 °C), λίγα σύννεφα, άνεμος 14 χλμ/ώρα, υγρασία 71%.\n" +
+                "Σήμερα: από 8 έως 14 °C, ασθενής βροχή, 3,4 χιλιοστά βροχής (πιθανότητα 80%).\n" +
+                "Αύριο, Τετάρτη 30 Δεκεμβρίου: από 8 έως 15 °C, συννεφιά, χωρίς βροχή.",
+            said("outside", "Τι καιρό κάνει;"),
+        )
+        // The phone is at 37.9755, 23.7348. The weather service hears of a point a kilometre or so from there, and of nothing else.
+        assertEquals(
+            listOf(
+                "https://api.open-meteo.com/v1/forecast?latitude=37.98&longitude=23.73&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m" +
+                    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=7",
+            ),
+            asked(),
+        )
+        // The day that was asked about, and nothing else.
+        assertEquals("Ο καιρός εκεί που είσαι (Αθήνα):\nΑύριο, Τετάρτη 30 Δεκεμβρίου: από 8 έως 15 °C, συννεφιά, χωρίς βροχή.", said("outside", "Θα βρέξει αύριο;"))
+        assertEquals(
+            "The weather where you are (Athens):\nSaturday 2 January: 9 to 13 °C, light rain showers, 6.2 mm of rain (chance 85%), wind up to 35 km/h.",
+            said("outside", "Will it rain on Saturday?"),
+        )
+        // Of a week that the forecast only reaches the first day of, that day, and where the forecast ends.
+        assertEquals(
+            "Ο καιρός εκεί που είσαι (Αθήνα):\nΔευτέρα 4 Ιανουαρίου: από 5 έως 13 °C, καθαρός ουρανός, χωρίς βροχή.\nΗ πρόγνωση φτάνει έως Δευτέρα 4 Ιανουαρίου 2027, όχι πιο μακριά.",
+            said("outside", "Τι καιρό θα κάνει την επόμενη εβδομάδα;"),
+        )
+        assertEquals("Η πρόγνωση φτάνει από σήμερα έως Δευτέρα 4 Ιανουαρίου 2027, όχι πιο μακριά.", said("outside", "Τι καιρό θα κάνει στις 20 Ιανουαρίου;"))
+        // The question from a phone that was told where it is for an answer: what to wear is asked of the weather, and not of a map.
+        val wear = "Τι ρούχα να βάλω σήμερα εδώ που είμαι"
+        assertEquals(listOf("outside"), suited(wear))
+        assertEquals(emptyList(), sure(wear), "Degrees are no clothes: a model says what to put on")
+        assertTrue(runBlocking { tool("outside").feeds(wear) })
+        assertEquals(
+            "Ο καιρός εκεί που είσαι (Αθήνα):\nΤώρα, εκεί η ώρα είναι 09:15: 12 °C (αίσθηση 10 °C), λίγα σύννεφα, άνεμος 14 χλμ/ώρα, υγρασία 71%.\n" +
+                "Σήμερα: από 8 έως 14 °C, ασθενής βροχή, 3,4 χιλιοστά βροχής (πιθανότητα 80%).",
+            said("outside", wear),
+        )
+        assertFalse(tool("outside").says("Βάλε μπουφάν.", said("outside", wear), wear), "The weather stands below what a model makes of it")
+        // A place that is named is for the tool that looks the weather of places up, and so are the clothes for a journey.
+        listOf("Τι καιρό έχει στην Αθήνα;", "Θα βρέξει αύριο στην Πάτρα;", "What's the weather in London?", "Τι να φορέσω αύριο στη Θεσσαλονίκη;", "Τι καιρό έχει στην Ελάτη;").forEach {
+            assertEquals(emptyList(), suited(it), it)
+        }
+        // Some way out of a town it says which one it knows nearby, and far from any it names none.
+        pocket.spot = Spot(38.0145, 23.676, pocket.now, within = 12.0)
+        asked()
+        assertTrue(said("outside", "Τι καιρό κάνει;").startsWith("Ο καιρός εκεί που είσαι (πιο κοντινή πόλη που ξέρω: Αθήνα):\nΤώρα"))
+        assertTrue("latitude=38.01&longitude=23.68&" in asked().single())
+        pocket.spot = Spot(-45.0, -30.0, pocket.now)
+        assertTrue(said("outside", "What is the weather like?").startsWith("The weather where you are:\nNow"))
+        // A phone that does not know where it is says so, and asks nobody.
+        pocket.spot = null
+        asked()
+        assertEquals("Το κινητό δεν ξέρει πού βρίσκεται αυτή τη στιγμή. Άνοιξε την τοποθεσία του ή γράψε μου το μέρος.", said("outside", "Τι καιρό κάνει;"))
+        assertEquals(emptyList(), asked())
+        web.there = false
+        assertEquals(Deed.Outcome.OFFLINE, refused("outside", "Τι καιρό κάνει;").outcome)
+        // Closed, as it is until its owner opens it, it says how to ask without it.
+        val shut = Pocket(hashSetOf("outside")).hands(World.web()).first { it.name == "outside" }
+        assertFalse(shut.ready())
+        assertEquals(
+            "Το εργαλείο «Καιρός εδώ» είναι κλειστό. Άνοιξέ το από τα εργαλεία του πράκτορα και ρώτα με ξανά. Ή γράψε μου και το μέρος, για παράδειγμα «στην Αθήνα».",
+            shut.closed(true),
+        )
+        assertEquals(
+            "The tool \"Weather here\" is switched off. Switch it on in the tools of the agent and ask me again. Or name the place as well, for example \"in Athens\".",
+            shut.closed(false),
+        )
+        assertEquals(emptyList(), Hands.all(World.web(), phone = Phone()).filter { it.name == "outside" })
+    }
+
+    @Test
+    fun `where the phone is, is told to nobody but the two tools that have a switch for it`() {
+        // Somewhere that no town of the phone's own table lies, so that nothing looks like it by chance.
+        pocket.spot = Spot(38.4321, 22.8765, pocket.now, within = 12.0)
+        val exact = listOf("38.4321", "22.8765")
+        // To a hundred metres or so, which the map of what is around hears, and to a kilometre or so, which the weather hears.
+        val near = listOf("38.432", "22.877", "22.876")
+        val rough = listOf("38.43", "22.88", "22.87")
+        var maps = 0
+        var skies = 0
+        (Asking.clear.map { it.first } + Asking.all + Asking.traps + Asking.fed.map { it.first }).forEach { task ->
             tools.filter { it.suits(task) }.forEach { tool ->
                 try {
                     runBlocking { tool.use(tool.asked("", task)) }
@@ -360,8 +448,171 @@ class WorldTest {
                 }
                 val addresses = asked()
                 assertTrue(addresses.none { address -> exact.any { it in address } }, "${tool.name} / $task: $addresses")
-                if (tool.name != "around") assertTrue(addresses.none { address -> rounded.any { it in address } }, "${tool.name} / $task: $addresses")
+                when (tool.name) {
+                    "around" -> maps += addresses.size
+                    "outside" -> {
+                        skies += addresses.size
+                        assertTrue(addresses.all { "latitude=38.43&longitude=22.88&" in it } && addresses.none { address -> near.any { it in address } }, "$task: $addresses")
+                    }
+                    else -> assertTrue(addresses.none { address -> rough.any { it in address } }, "${tool.name} / $task: $addresses")
+                }
             }
         }
+        assertTrue(maps > 0 && skies > 0, "Both of them were asked something: $maps, $skies")
+    }
+
+    @Test
+    fun `what a word means, from the dictionary of whoever asks`() {
+        val greek = "https://el.wiktionary.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&formatversion=2"
+        val eudaimonia = "ευδαιμονία (ουσιαστικό):\n1. η έντονη ευτυχία\n2. η κατάσταση άνθισης, καλής τύχης, επιτυχημένης κοινωνικής κατάστασης\nΑπό το Βικιλεξικό."
+        assertEquals(eudaimonia, said("dictionary", "Τι σημαίνει η λέξη ευδαιμονία;"))
+        // The dictionary hears of the word, and of nothing else.
+        assertEquals(listOf("$greek&titles=ευδαιμονία"), asked())
+        // A word that was written without its accent is looked for, and what is found is the same word letter by letter.
+        assertEquals(eudaimonia, said("dictionary", "τι σημαινει ευδαιμονια"))
+        assertEquals(listOf("$greek&titles=ευδαιμονια", "$greek&generator=search&gsrlimit=1&gsrsearch=ευδαιμονια"), asked())
+        // A word of another language, asked about in Greek, is explained in Greek.
+        assertEquals(
+            "serendipity (ουσιαστικό):\n1. σερεντίπιτι, απρόσμενη τυχαία ανακάλυψη\n2. (κυρίως στους επιστημονικούς τομείς) τύχη, καλοτυχία, τυχαιότητα για αναπάντεχες ανακαλύψεις\n" +
+                "3. το ταλέντο, η φυσική ικανότητα κάποιου να κάνει τέτοιες ανακαλύψεις\nΑπό το Βικιλεξικό.",
+            said("dictionary", "Τι θα πει Serendipity;"),
+        )
+        assertEquals(listOf("$greek&titles=Serendipity", "$greek&titles=serendipity"), asked())
+        // Asked about in English, from the English one: its meanings come as pieces of a page, and are told as plain words.
+        assertEquals(
+            "serendipity (noun):\n1. The phenomenon of making an unplanned, fortunate discovery through a combination of unexpected circumstances and insightful recognition.\n" +
+                "2. An unsought, unintended or unexpected, but fortunate, discovery or learning experience that occurs by accident.\n" +
+                "3. The occurrence and development of events by chance in a happy or beneficial way.\nFrom Wiktionary.",
+            said("dictionary", "What does serendipity mean?"),
+        )
+        assertEquals(listOf("https://en.wiktionary.org/api/rest_v1/page/definition/serendipity"), asked())
+        // A Greek word that is asked about in English is explained in English, by the same dictionary.
+        assertEquals("φιλότιμο (noun):\n1. sense of honour, pride in doing what is right\nFrom Wiktionary.", said("dictionary", "What does φιλότιμο mean?"))
+        // And a foreign word that the Greek one does not have is at least explained in its own language, and that is said.
+        assertEquals(
+            "petrichor (noun):\n1. The distinctive scent, usually pleasant, that accompanies the first rain after a long dry spell.\nΑπό το αγγλικό Βικιλεξικό.",
+            said("dictionary", "Τι σημαίνει petrichor;"),
+        )
+        asked()
+        // A word that it does not have: a model may know it, and is told that the dictionary does not.
+        refused("dictionary", "Τι σημαίνει η λέξη κουραφέξαλα;").let {
+            assertEquals(Deed.Outcome.NOTHING, it.outcome)
+            assertEquals("The dictionary has no entry for \"κουραφέξαλα\".", it.message)
+        }
+        assertEquals(2, asked().size, "As it was written, and looked for once")
+        // Which word a task asks about: as it writes it, without what it is called and without the language to explain it in.
+        assertEquals(
+            listOf("ημερολόγιο", "φιλότιμο", "μεράκι", "μεράκι", "ubiquitous", "petrichor", "carpe diem", "ευδαιμονία", "hello", "Γρηγόρης", "SMS", "schadenfreude"),
+            listOf(
+                "Τι σημαίνει η λέξη ημερολόγιο;", "Τι θα πει η λέξη φιλότιμο;", "Τι θα πει μεράκι;", "Ποια είναι η σημασία της λέξης «μεράκι»;", "Define ubiquitous",
+                "What is the meaning of the word petrichor?", "Τι σημαίνει carpe diem;", "Λεξικό: ευδαιμονία", "Τι σημαίνει hello στα ελληνικά;", "Τι σημαίνει το όνομα Γρηγόρης;",
+                "Τι σημαίνει SMS;", "what's the definition of schadenfreude",
+            ).map { task -> assertEquals(listOf("dictionary"), sure(task), task).let { Dictionary.word(task) } },
+        )
+        // And which tasks are for nobody to look up: what "it" means, what people will say, what something is good for.
+        listOf(
+            "Τι σημαίνει αυτό;", "What does it mean?", "Τι σημαίνει το όνειρο που είδα χθες;", "Τι σημαίνει να είσαι καλός άνθρωπος;", "What does this error mean when I start the car?",
+            "Ποιο είναι το νόημα της ζωής;", "What is the meaning of life?", "Γράψε μου ένα λεξικό όρων για τη φυσική", "Τι θα πει ο κόσμος;", "Τι θα πει η μαμά σου;",
+            "Ποια είναι η σημασία του ύπνου;", "Ποια είναι η σημασία της φιλίας;", "Dictionary attack", "Τι σημαίνει 404;", "Τι σημαίνει αυτή η λέξη;", "What does my dream mean?",
+        ).forEach { assertEquals(emptyList(), suited(it).filter { name -> name == "dictionary" }, it) }
+        // Whoever opens it with nothing to look up is told how to ask.
+        assertEquals("Ποια λέξη; Ρώτα με έτσι: τι σημαίνει η λέξη ευδαιμονία;", Aside.bare(runBlocking { tool("dictionary").use("Τι σημαίνει αυτό;") }))
+    }
+
+    @Test
+    fun `what a page of the dictionary says is read the way it is laid out`() {
+        // The line that repeats the word, the examples further in, what the page says about itself and the smaller headings are no meanings.
+        val page = "\n== Νέα ελληνικά (el) ==\n\n\n=== Ετυμολογία ===\nθάλασσα < αρχαία ελληνική θάλασσα\n\n\n=== Ουσιαστικό ===\nθάλασσα θηλυκό\n\n" +
+            "μεγάλη έκταση αλμυρού νερού που καλύπτει το μεγαλύτερο μέρος της επιφάνειας της Γης\n  Το καλοκαίρι πάμε στη θάλασσα.\n※ «θάλασσα πλατιά»\n(μεταφορικά) μεγάλη ποσότητα\n" +
+            "Κατηγορία:Γεωγραφία\n\n\n==== Συνώνυμα ====\nπέλαγος\n\n\n=== Ρήμα ===\nθαλασσώνω\n\n\n== Αρχαία ελληνικά (grc) ==\n\n\n=== Ουσιαστικό ===\nθάλασσα θηλυκό\n\nη θάλασσα\n"
+        val entry = Dictionary.entry("θάλασσα", page)!!
+        assertEquals("θάλασσα", entry.word)
+        assertEquals(
+            listOf("Ουσιαστικό" to listOf("μεγάλη έκταση αλμυρού νερού που καλύπτει το μεγαλύτερο μέρος της επιφάνειας της Γης", "(μεταφορικά) μεγάλη ποσότητα"), "Ρήμα" to listOf("θαλασσώνω")),
+            entry.kinds,
+        )
+        // A page with no meanings in it is no entry.
+        assertEquals(null, Dictionary.entry("θάλασσα", "\n== Νέα ελληνικά (el) ==\n\n=== Ετυμολογία ===\nάγνωστη\n"))
+        assertEquals(null, Dictionary.entry("θάλασσα", ""))
+    }
+
+    @Test
+    fun `what happened on this day, in other years`() {
+        val page = "https://el.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&redirects=1&format=json&formatversion=2&titles="
+        // Seven of what the page lists, from the oldest to the newest, and nobody who was born or died that day.
+        assertEquals(
+            "Σαν σήμερα, 29 Δεκεμβρίου:\n" +
+                "- 1170: Ο Αρχιεπίσκοπος του Καντέρμπερι Τόμας Μπέκετ δολοφονείται μέσα στον καθεδρικό ναό του.\n" +
+                "- 1845: Το Τέξας γίνεται η 28η πολιτεία των ΗΠΑ.\n" +
+                "- 1890: Σφαγή στο Γούντεντ Νι: ο αμερικανικός στρατός σκοτώνει περισσότερους από 150 Λακότα.\n" +
+                "- 1937: Το Ιρλανδικό Ελεύθερο Κράτος μετονομάζεται σε Ιρλανδία, με νέο σύνταγμα.\n" +
+                "- 1949: Στο Μπρίτζπορτ του Κονέκτικατ εκπέμπει ο πρώτος τηλεοπτικός σταθμός UHF με τακτικό πρόγραμμα.\n" +
+                "- 1989: Ο Βάτσλαβ Χάβελ εκλέγεται πρόεδρος της Τσεχοσλοβακίας.\n" +
+                "- 2006: Το Ηνωμένο Βασίλειο εξοφλεί τα τελευταία δάνεια του Β΄ Παγκοσμίου Πολέμου.\n" +
+                "Από τη Βικιπαίδεια.",
+            said("onthisday", "Τι έγινε σαν σήμερα;"),
+        )
+        // The encyclopedia hears of the day, and of nothing else.
+        assertEquals(listOf(page + "29_Δεκεμβρίου"), asked())
+        // A year that the task names: what the page lists for it. And where it lists nothing for it, that is said.
+        assertEquals("Σαν σήμερα, 29 Δεκεμβρίου:\n- 1989: Ο Βάτσλαβ Χάβελ εκλέγεται πρόεδρος της Τσεχοσλοβακίας.\nΑπό τη Βικιπαίδεια.", said("onthisday", "Τι έγινε σαν σήμερα το 1989;"))
+        assertTrue(said("onthisday", "Τι έγινε σαν σήμερα το 1821;").startsWith("Για το 1821 δεν γράφει κάτι. Από άλλες χρονιές:\nΣαν σήμερα, 29 Δεκεμβρίου:\n- 1170: "))
+        // Who was born that day, and who died: from the same page.
+        assertEquals(
+            "Γεννήθηκαν σαν σήμερα, 29 Δεκεμβρίου:\n- 1809: Ουίλιαμ Γκλάντστοουν, Βρετανός πολιτικός\n- 1946: Μάριαν Φέιθφουλ, Αγγλίδα τραγουδίστρια\nΑπό τη Βικιπαίδεια.",
+            said("onthisday", "Ποιος γεννήθηκε σαν σήμερα;"),
+        )
+        assertEquals("Πέθαναν σαν σήμερα, 29 Δεκεμβρίου:\n- 1926: Ράινερ Μαρία Ρίλκε, Αυστριακός ποιητής\nΑπό τη Βικιπαίδεια.", said("onthisday", "Ποιος πέθανε σαν σήμερα;"))
+        asked()
+        // Another day of the year, and a page that writes its years with another dash.
+        assertEquals(
+            "25 Μαρτίου στην ιστορία:\n- 421: Ιδρύεται, κατά την παράδοση, η Βενετία.\n- 1821: Ημέρα που γιορτάζεται ως έναρξη της Ελληνικής Επανάστασης.\n" +
+                "- 1957: Υπογράφεται η Συνθήκη της Ρώμης, που ιδρύει την Ευρωπαϊκή Οικονομική Κοινότητα.\nΑπό τη Βικιπαίδεια.",
+            said("onthisday", "Τι έγινε σαν τις 25 Μαρτίου;"),
+        )
+        assertEquals(listOf(page + "25_Μαρτίου"), asked())
+        // In English from what the English encyclopedia chose for the day, which it lists the other way round.
+        assertEquals(
+            "On this day, 29 December:\n" +
+                "- 1170: Archbishop Thomas Becket was murdered in Canterbury Cathedral by four knights of King Henry II.\n" +
+                "- 1845: The Republic of Texas was admitted to the United States as the 28th state.\n" +
+                "- 1890: The U.S. 7th Cavalry Regiment killed more than 150 Lakota at Wounded Knee, South Dakota.\n" +
+                "- 1911: Sun Yat-sen was elected the first provisional president of the Republic of China.\n" +
+                "- 1937: The Constitution of Ireland came into force, replacing the Irish Free State with Ireland.\n" +
+                "- 1989: Playwright and dissident Václav Havel was elected president of Czechoslovakia.\n" +
+                "- 2006: The United Kingdom settled its Anglo-American loan, the last of its debts from World War II.\n" +
+                "From Wikipedia.",
+            said("onthisday", "What happened on this day in history?"),
+        )
+        assertEquals(listOf("https://en.wikipedia.org/api/rest_v1/feed/onthisday/selected/12/29"), asked())
+        // A day whose Greek page is not there is told from the English one, as that has it.
+        assertTrue(said("onthisday", "Τι έγινε σαν αύριο;").startsWith("30 Δεκεμβρίου στην ιστορία:\n- 1170: Archbishop"))
+        assertEquals(listOf(page + "30_Δεκεμβρίου", "https://en.wikipedia.org/api/rest_v1/feed/onthisday/selected/12/30"), asked())
+        // But who was born then, only the Greek page lists: a model is told that there is nothing.
+        assertEquals("The encyclopedia lists nothing of that kind for 30 December.", refused("onthisday", "Ποιος γεννήθηκε σαν αύριο;").message)
+        // Which tasks are for it. What happened in one year is history, and for whoever knows history; what its owner did is in their calendar.
+        listOf("Τι έγινε σαν σήμερα;", "Σαν σήμερα", "What happened on this day in history?", "Τι έγινε σαν σήμερα στην ιστορία;", "Today in history", "On this day", "Ποιοι διάσημοι γεννήθηκαν σαν σήμερα;")
+            .forEach { assertEquals(listOf("onthisday"), sure(it), it) }
+        listOf(
+            "Τι έγινε την 28η Οκτωβρίου 1940;", "Τι έγινε σήμερα;", "Σαν σήμερα πέρσι ήμασταν στο Παρίσι, θυμάσαι;", "What happened today?", "Is today a holiday?",
+            "Τι έκανα σαν σήμερα πέρσι;", "What do I have on this day next week?", "Who was born on this day in history?", "Είναι σαν την Κρήτη", "Σαν τη μαμά δεν έχει",
+        ).forEach { assertEquals(emptyList(), suited(it).filter { name -> name == "onthisday" }, it) }
+    }
+
+    @Test
+    fun `what a page about a day lists is read line by line, under its own heading`() {
+        val page = "Η 1η Ιανουαρίου είναι η πρώτη ημέρα του έτους.\n\n\n== Γεγονότα ==\n45 π.Χ. – Τίθεται σε ισχύ το Ιουλιανό ημερολόγιο.\n1822: Ψηφίζεται το Προσωρινό Πολίτευμα της Ελλάδος.\n" +
+            "1901 - Ιδρύεται η Κοινοπολιτεία της Αυστραλίας.\n2002 — Κυκλοφορεί το ευρώ σε δώδεκα χώρες.\n1999\nΚαθιερώνεται το ευρώ ως λογιστικό νόμισμα.\n\n\n" +
+            "=== 21ος αιώνας ===\n2007 – Η Βουλγαρία και η Ρουμανία μπαίνουν στην Ευρωπαϊκή Ένωση.\n\n\n== Γεννήσεις ==\n1863 – Πιερ ντε Κουμπερτέν, Γάλλος παιδαγωγός\n\n\n== Θάνατοι ==\n1953 – Χανκ Γουίλιαμς\n"
+        assertEquals(
+            listOf(
+                "45 π.Χ." to "Τίθεται σε ισχύ το Ιουλιανό ημερολόγιο.", "1822" to "Ψηφίζεται το Προσωρινό Πολίτευμα της Ελλάδος.", "1901" to "Ιδρύεται η Κοινοπολιτεία της Αυστραλίας.",
+                "2002" to "Κυκλοφορεί το ευρώ σε δώδεκα χώρες.", "2007" to "Η Βουλγαρία και η Ρουμανία μπαίνουν στην Ευρωπαϊκή Ένωση.",
+            ),
+            OnThisDay.listed(page, "γεγονοτ"),
+        )
+        assertEquals(listOf("1863" to "Πιερ ντε Κουμπερτέν, Γάλλος παιδαγωγός"), OnThisDay.listed(page, "γεννησ"))
+        assertEquals(listOf("1953" to "Χανκ Γουίλιαμς"), OnThisDay.listed(page, "θανατ"))
+        assertEquals(emptyList(), OnThisDay.listed("", "γεγονοτ"))
     }
 }

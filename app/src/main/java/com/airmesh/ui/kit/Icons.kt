@@ -319,6 +319,9 @@ object Icons {
     val Locate = icon(
         "M2 12h3 M19 12h3 M12 2v3 M12 19v3 M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
     )
+    val Umbrella = icon(
+        "M22 12a10 10 0 0 0-20 0z M12 12v8a2 2 0 0 0 4 0 M12 2v1",
+    )
     val BookA = icon(
         "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20 M8 13l4-7 4 7 M9.1 11h5.7",
     )

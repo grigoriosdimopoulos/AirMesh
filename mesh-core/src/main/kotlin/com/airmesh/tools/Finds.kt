@@ -51,7 +51,7 @@ class Place(web: Web) : Afar(web) {
 
     override suspend fun use(input: String): String {
         val greek = isGreek(input)
-        val named = named(input).places.firstOrNull()?.second ?: return say(greek, "Which place? Ask me like this: where is Zermatt?", "Ποιο μέρος; Ρώτα με έτσι: πού είναι το Καρπενήσι;")
+        val named = named(input).places.firstOrNull()?.second ?: return aside(greek, "Which place? Ask me like this: where is Zermatt?", "Ποιο μέρος; Ρώτα με έτσι: πού είναι το Καρπενήσι;")
         val known = named as? Atlas.Place
         val found = places(known?.name(greek) ?: (named as Named.Stranger).words, greek)
         val site = when {
@@ -150,7 +150,7 @@ class Route(web: Web) : Afar(web) {
         val flat = read.flat
         val named = named(input)
         var places = named.places
-        val whence = say(greek, "From where to where? Ask me like this: how far is Patras from Athens?", "Από πού μέχρι πού; Ρώτα με έτσι: πόσο απέχει η Πάτρα από την Αθήνα;")
+        val whence = aside(greek, "From where to where? Ask me like this: how far is Patras from Athens?", "Από πού μέχρι πού; Ρώτα με έτσι: πόσο απέχει η Πάτρα από την Αθήνα;")
         if (places.size == 1) {
             // With one place and one word that nobody here knows, that word may be the other place, written as people type: without a capital.
             val word = named.rest.singleOrNull()?.let { Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(it) + "(?![\\p{L}\\p{N}])").find(flat) } ?: return whence
@@ -167,7 +167,7 @@ class Route(web: Web) : Afar(web) {
             places(stranger.words, greek).minByOrNull { Atlas.distance(start.latitude, start.longitude, it.latitude, it.longitude) }
         } ?: site(ordered[1].second, greek)
         val straight = Atlas.distance(start.latitude, start.longitude, end.latitude, end.longitude)
-        if (straight < 0.05) return say(greek, "That is one and the same place.", "Αυτά είναι το ίδιο μέρος.")
+        if (straight < 0.05) return aside(greek, "That is one and the same place.", "Αυτά είναι το ίδιο μέρος.")
         val (way, how) = when {
             walking.containsMatchIn(flat) -> "foot" to say(greek, "on foot", "με τα πόδια")
             riding.containsMatchIn(flat) -> "bike" to say(greek, "by bike", "με ποδήλατο")
@@ -180,7 +180,11 @@ class Route(web: Web) : Afar(web) {
         var route: Any? = null
         for (server in servers) {
             route = try {
-                Json.read(web.read(server, most = 60_000).text).takeIf { it.of("code").word() == "Ok" }?.of("routes")?.items()?.firstOrNull()
+                Json.read(web.read(server, most = 60_000).text).takeIf { it.of("code").word() == "Ok" }
+                    // An end that has no road near it is put on the nearest one, however far that is: on the shore of
+                    // another continent, for a town beyond an ocean. That is no way between the two.
+                    ?.takeIf { answer -> answer.of("waypoints").items().none { (it.of("distance").number() ?: 0.0) > OFF_ROAD } }
+                    ?.of("routes")?.items()?.firstOrNull()
             } catch (e: ToolException) {
                 if (e.outcome == Deed.Outcome.OFFLINE) throw e
                 null
@@ -198,6 +202,11 @@ class Route(web: Web) : Afar(web) {
         val smooth = if (way == "car") say(greek, " without traffic or stops", " χωρίς κίνηση και στάσεις") else ""
         return "$head $how: ${Told.far(kilometres, greek)}$miles, " + say(greek, "about ${Spans.told(minutes, false)}", "περίπου ${Spans.told(minutes, true)}") + "$smooth.\n" +
             crow + "\n" + say(greek, "Counted over the roads of OpenStreetMap. A stretch by ferry is counted as the map has it.", "Υπολογισμένο στους δρόμους του χάρτη OpenStreetMap. Όπου η διαδρομή έχει πλοίο, μετρά όπως το γράφει ο χάρτης.")
+    }
+
+    private companion object {
+        /** Metres from a place to the nearest road, beyond which the place is not on that road. */
+        const val OFF_ROAD = 20_000.0
     }
 }
 
@@ -266,7 +275,9 @@ class Around(private val web: Web, private val whereabouts: Whereabouts, private
 
     private val nearby = beginnings(
         "κοντα μου|κοντα μασ|εδω κοντα|εδω γυρω|εδω τριγυρω|γυρω μου|γυρω μασ|στη γειτονια|στην περιοχη|τριγυρω|κοντινοτερ|πιο κοντιν|πλησιεστερ|κοντα(?![\\p{L}])(?! σ)|" +
-            "near me|near us|nearby|nearest|closest|around here|around me|close to me|close by|close to here|near here|in the area|in this area",
+            "near me|near us|nearby|nearest|closest|around here|around me|close to me|close by|close to here|near here|in the area|in this area|" +
+            // "Here where I am" is near as well.
+            "εδω που ειμαι|εδω που βρισκομαι|εδω που ειμαστε|εκει που ειμαι|εκει που βρισκομαι|where i am|where we are",
     )
     override val hints get() = nearby
     private val whatever = beginnings("τι εχει|τι υπαρχει|τι βρισκεται|τι μαγαζια|what is there|what's there|what is around|what's around|what is near|what's near|anything")
@@ -296,7 +307,7 @@ class Around(private val web: Web, private val whereabouts: Whereabouts, private
         if (!web.open()) throw ToolException(Deed.Outcome.OFFLINE, Web.NO_WAY)
         val wanted = sorts(flat).ifEmpty { sorts.filter { it.value in usual } }
         val one = wanted.size == 1
-        val here = whereabouts.spot() ?: return say(
+        val here = whereabouts.spot() ?: return aside(
             greek,
             "The phone does not know where it is right now. Switch its location on, or go where it sees the sky.",
             "Το κινητό δεν ξέρει πού βρίσκεται αυτή τη στιγμή. Άνοιξε την τοποθεσία του ή βγες κάπου που να βλέπει ουρανό.",
@@ -317,7 +328,7 @@ class Around(private val web: Web, private val whereabouts: Whereabouts, private
         val range = say(greek, "within ${Told.far(radius / 1000, false)} of where you are", "σε ακτίνα ${Told.far(radius / 1000, true)} από εκεί που είσαι")
         if (spots.isEmpty()) {
             val what = if (one) wanted[0].let { if (greek) it.greek.second else it.english.second } else say(greek, "of what people usually look for", "κάτι από όσα ψάχνει κανείς συνήθως")
-            return say(greek, "The map shows " + (if (one) "no $what" else "nothing $what") + " $range.", "Ο χάρτης δεν δείχνει $what $range.") + " " + SOURCE.let { if (greek) it.second else it.first }
+            return aside(greek, "The map shows " + (if (one) "no $what" else "nothing $what") + " $range.", "Ο χάρτης δεν δείχνει $what $range.") + " " + SOURCE.let { if (greek) it.second else it.first }
         }
         fun line(spot: Shop): String {
             val name = spot.name.ifEmpty { say(greek, "without a name on the map", "χωρίς όνομα στον χάρτη") }

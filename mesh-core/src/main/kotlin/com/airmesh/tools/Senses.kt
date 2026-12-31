@@ -67,15 +67,37 @@ abstract class Sense : Tool {
      */
     protected open suspend fun certain(task: String): Boolean = left(task).isEmpty()
 
+    /**
+     * What asks for something to be made of what this tool reads is for it beyond doubt as well, where it names
+     * nothing else: "work out rules from my calendar of the last three weeks". The tool reads, and a model answers.
+     */
+    final override suspend fun feeds(words: String): Boolean =
+        suits(words) && flat(words).let { !bidden(it) && !Orders.given(it) && weighs(it) } && wanted(words)
+
+    /** Whether a task that is read [flat] asks for something to be made of what this tool reads, and not for what it reads. */
+    protected open fun weighs(flat: String): Boolean = pondering(flat)
+
+    /**
+     * Whether a task that this tool [fits], and that asks for something to be made of what it reads, is about
+     * nothing else: the tool knows every other word of it.
+     */
+    protected open suspend fun wanted(task: String): Boolean = left(task, *Pondering.words).isEmpty()
+
     /** What a task for this tool is made of, besides its [hints]. */
     protected open val terms: List<Regex> get() = emptyList()
+
+    /**
+     * Where in a task, read [flat], something stands that this tool reads as a whole, whatever words it is said
+     * in: a stretch of days, for one that looks at days.
+     */
+    protected open fun apart(flat: String): List<IntRange> = emptyList()
 
     /**
      * The words of [task] that this tool has no use for, read flat: not its own, not those of [more], not the
      * names of [places] for a tool that knows where towns are, and not the small ones that every question is made of.
      */
     protected fun left(task: String, vararg more: Regex, places: Boolean = false): List<String> = flat(task).let { flat ->
-        Rest.of(flat, vocabulary + more, if (places) Atlas.found(flat).map { it.first } else emptyList())
+        Rest.of(flat, vocabulary + more, (if (places) Atlas.found(flat).map { it.first } else emptyList()) + apart(flat))
     }
 
     private val vocabulary: List<Regex> by lazy { listOf(hints) + terms }
@@ -87,7 +109,7 @@ abstract class Sense : Tool {
     internal open fun hinted(flat: String): Boolean = hints.containsMatchIn(flat)
 
     /** Where the words stand in [flat] that this tool has no use for. */
-    internal fun strange(flat: String): List<IntRange> = Rest.spans(flat, knows)
+    internal fun strange(flat: String): List<IntRange> = Rest.spans(flat, knows, apart(flat))
 
     /** Whether the [word] of [flat] is one of this tool's own. */
     internal fun owns(flat: String, word: IntRange): Boolean =
@@ -99,6 +121,17 @@ abstract class Sense : Tool {
 
     /** The task itself, which says more than what a model made of it. */
     override fun asked(input: String, task: String): String = task.trim()
+
+    /** Whether what it reads is of a day, so that a thing which names none takes the day that the task named before it. */
+    protected open val daily: Boolean get() = false
+
+    override fun whole(thing: String, task: String): String {
+        if (!daily || Days.vocabulary.containsMatchIn(flat(thing))) return thing
+        val read = Flat(task)
+        val at = read.flat.indexOf(flat(thing)).takeIf { it > 0 } ?: return thing
+        val day = Days.said.findAll(read.flat.substring(0, at)).lastOrNull() ?: return thing
+        return thing.trim() + " " + read.cut(day.range)
+    }
 
     /** A long task is not shown again in full as what the tool was given. */
     override fun put(text: String, task: String): String = if (text.length > BRIEF && task.contains(text)) clipped(text, BRIEF) else text
@@ -212,7 +245,7 @@ internal object Rest {
     private val small = (
         "ο η το οι τα τον την τη του τησ των τουσ τισ ενα ενασ ενοσ μια μιασ σε με για απο προσ στο στη στην στον στα στουσ στισ στου στησ ωσ εωσ και κι να θα δεν δε μην μη που οτι αν πω " +
             "τι ποιο ποια ποιοσ ποιοι ποιεσ ποιον ποιουσ ποιανου ποτε ποσο ποση ποσα ποσοι ποσεσ ποσουσ ποσων ειναι ειμαι εχω εχει εχουν εχουμε ειχα ειχε υπαρχει υπαρχουν ηταν " +
-            "μου μασ σου αυτο αυτη αυτοσ αυτα αυτον αυτην εδω τωρα στιγμη παρακαλω πεσ πειτε δειξε δωσε δεσ κοιτα ελεγξε θελω ηθελα μπορεισ μπορειτε ξερεισ μαθω δω " +
+            "μου μασ σου αυτο αυτη αυτοσ αυτα αυτον αυτην εδω τωρα στιγμη παρακαλω πεσ πειτε δειξε δωσε δεσ κοιτα ελεγξε θελω ηθελα μπορεισ μπορειτε ξερεισ μαθω δω δεισ πεισ πω " +
             "λιγο κατι τιποτα κανενα κανενασ καμια καποιο καποια ακομα ακομη ακριβωσ περιπου μηπωσ αραγε λοιπον ρε φιλε γρηγορα ολα ολεσ ολοι ολων ολουσ " +
             "the a an is are was were am be been it its this that these those of in on at to for from with by about and or not no do does did have has had i me my mine we our you your " +
             "what whats which who whom whose when where there here any some all please tell show give check get see know can could would will now currently right just still so far yet " +
@@ -269,6 +302,48 @@ private val wonder = beginnings(
         "χρειαζεται να|πρεπει να|why|how come|what's wrong|what is wrong|whats wrong|should i|what should|what can i|how do i|how can i|how could i|how to|" +
         "is it normal|is that normal|is this normal|explain|advice|advise|recommend|suggest|worth|how do you",
 )
+
+/**
+ * Whether a task that is read [flat] asks for something to be made of what a tool reads: advice, an
+ * explanation, a summary, rules. What the tool reads is needed for that, and is no answer to it.
+ */
+internal fun pondering(flat: String): Boolean = wonder.containsMatchIn(flat) || Pondering.made.containsMatchIn(flat)
+
+/** The words of a task that asks for something to be made of what was read. */
+internal object Pondering {
+    /** What is to be made: a summary, a conclusion, rules, habits. */
+    val made: Regex = beginnings(
+        "συνοψ|περιληψ|αναλυσ|συμπερασμ|μοτιβ|συνηθει|συνηθωσ|συγκρι|αξιολογ|σχολια|παρατηρησ|ερμηνευ|βελτιω|" +
+            "τι λεσ|τι πιστευεισ|τι νομιζεισ|τι βλεπεισ|τι παρατηρεισ|τι καταλαβαινεισ|πωσ σου φαινεται|πωσ τα βλεπεισ|τη γνωμη σου|" +
+            "summar|analy[sz]|conclu|pattern|habit|trend|insight|usually|typical|compar|evaluat|interpret|improv|optimi[sz]|" +
+            "what do you (?:think|make|see|notice)|your (?:opinion|view|take)|infer|deduce|derive",
+        words = "κανονεσ|κανονα|κανονασ|κανονων|ταση|τασεισ|rule|rules",
+    )
+
+    /** What goes with those words, and with the ones of somebody who wants advice: "work out", "from", "based on". */
+    private val around: Regex = beginnings(
+        "βγαζ|βγαιν|προκυπτ|βαση|βασει|συμφωνα|σχετικα|γενικ|χρησιμ|καποι|μερικ|βασικ|κυρι|απλ|σιγουρ|καλυτερ|" +
+            "work out|figure out|draw|based|according|general|useful|simple|main|basic|better|best",
+        words = "βγαλε|βγαλεισ|κανε|κανεισ|φτιαξε|φτιαξεισ|γραψε|γραψεισ|βρεσ|βρεισ|δεισ|δω|πω|πεισ|δωσεισ|ετσι|ωστε|οπωσ|αρα|τοσο|πολυ|παρα|κατα|μεσα|" +
+            "make|write|find|some|few|from|out|them|it|me|then|so|think|look|take|over|during|across|too|very|really|quite",
+    )
+
+    /** Every word of them, for whoever wants to know what else a task says. */
+    val words: Array<Regex> by lazy { arrayOf(made, wonder, around) }
+
+    /**
+     * Whether [after], one of the things that a task asks for, only says what to make of the thing [before] it:
+     * "look at my calendar of the last weeks and work out rules for my schedule". Then the two are one thing, which
+     * a model answers from what a tool reads for it. It is that where it names nothing of its own to make something
+     * of: nothing at all, or only what the tools among [narrow] that it could be for read in the thing before it as well.
+     */
+    fun goesOn(before: String, after: String, narrow: List<Tool>): Boolean {
+        val flat = flat(after)
+        if (!pondering(flat) || bidden(flat) || Orders.given(flat)) return false
+        val own = narrow.filter { it.suits(after) }
+        return if (own.isEmpty()) Rest.of(flat, words.toList()).isEmpty() else own.all { it.suits(before) }
+    }
+}
 
 /** Whether a task that is read [flat] begins by asking for something to be remembered. */
 internal fun bidden(flat: String): Boolean = bidding.containsMatchIn(flat)

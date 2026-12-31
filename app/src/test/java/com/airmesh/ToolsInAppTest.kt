@@ -102,7 +102,7 @@ class ToolsInAppTest : AgentsAppTest() {
     private fun ready(count: Int) = string(R.string.tools_ready_count, count, ONLINE.size)
 
     /** How the tools that look things up stand: all the same, but for the one that its owner has to switch on first. */
-    private fun all(standing: Int) = ONLINE.associateWith { string(if (it == OWN) R.string.tool_off else standing) }
+    private fun all(standing: Int) = ONLINE.associateWith { string(if (it in OWN) R.string.tool_off else standing) }
 
     private fun deeds(task: java.util.UUID) = runBlocking { Deed.read(dao.task(task.toString())!!.deeds) }
 
@@ -285,10 +285,10 @@ class ToolsInAppTest : AgentsAppTest() {
     }
 
     private companion object {
-        val ONLINE = listOf("weather", "news", "search", "wikipedia", "page", "currency", "crypto", "air", "sea", "quakes", "place", "route", "around")
+        val ONLINE = listOf("weather", "news", "search", "wikipedia", "page", "currency", "crypto", "air", "sea", "quakes", "place", "route", "dictionary", "onthisday", "around", "outside")
 
-        /** The one of them that tells the internet where its owner is. They switch it on themselves, and it works for nobody else. */
-        const val OWN = "around"
+        /** The two of them that tell the internet where their owner is. They switch each on themselves, and it works for nobody else. */
+        val OWN = setOf("around", "outside")
 
         /** What looks things up for whoever asks, and so for somebody else in the mesh as well. */
         val LENT = ONLINE - OWN

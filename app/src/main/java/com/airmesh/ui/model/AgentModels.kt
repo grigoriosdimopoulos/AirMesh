@@ -106,7 +106,7 @@ enum class ToolGroup(private val order: List<String>) {
     COUNTS(listOf("calculator", "dates", "time", "units", "holidays", "sun", "loan", "random", "words", "notes", "lists")),
 
     /** It needs the internet. */
-    ONLINE(listOf("weather", "news", "search", "wikipedia", "page", "currency", "crypto", "air", "sea", "quakes", "place", "route", "dictionary", "onthisday", "around"));
+    ONLINE(listOf("weather", "news", "search", "wikipedia", "page", "currency", "crypto", "air", "sea", "quakes", "place", "route", "dictionary", "onthisday", "around", "outside"));
 
     /** The tools of this kind as they are shown. One that this app has not heard of comes after the others. */
     fun of(tools: List<ToolLine>): List<ToolLine> =
